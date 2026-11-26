@@ -5,6 +5,11 @@ the 2.1 milestone is closed. The 2.1 list is [todo-2.1.md](todo-2.1.md), kept as
 [owner-decisions-2.1.md](owner-decisions-2.1.md), under "3.0". The orchestrating session keeps this list up to date, checked
 against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 
+## Gathering mode (owner, 2026-11-26)
+- **Log now, fix later in one batch.** 3.0 is stable and new issues are mostly small fixes, so the owner gathers everything first and fixes it all at once when free, to keep it from eating their schedule. Until the owner says go: file and log issues, no fixing, no workers.
+- **3.0.4 = fixes**, announced next week as planned. **3.1 = new languages and features**, for the launch.
+- Gathered since 3.0.3: #133, #134, #135, #136 (favourites with capitals, bigger delete-flick zone), #137 (stronger out-of-date warning; where "latest" comes from and how strong, owner decides later).
+
 ## 3.0.3 released (2026-11-25, ~12:35 UTC, owner: "Publish 3.0.3 too", ahead of the 8:45 slot)
 
 - Play: code 78 on the testers' closed track (alpha) with the 3.0.3 notes; internal also 78.

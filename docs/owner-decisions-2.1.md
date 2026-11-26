@@ -1075,3 +1075,8 @@ Owner, trying Debug 5f4d7224: "Rn chinese suggestion (first word) doesn't get up
   - 3.0.2 (code 65, Play 66): the board name is never filled in (new field ids and autocomplete tokens, and the page's saved form
     data cleared), Custom shows whole coffees after a pause, the list resets after Custom, a rank the page couldn't get shows no
     badge. Built and tested; not released, since 3.0.1 is the launch build and the owner hasn't seen these.
+
+## 2026-11-26: gather first, fix in one batch
+- Owner: 3.0 is now stable and changes are mostly minor fixes, so issues are gathered first and fixed all at once when the owner is free, so the work doesn't interfere with their own schedule. For now everything is only logged.
+- Fixes go to 3.0.4, announced next week as part of the plan. New languages and features go to 3.1 for the launch.
+- #137 (stronger out-of-date warning): details decided later.

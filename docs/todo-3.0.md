@@ -12,6 +12,7 @@ against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 - **For 3.0.4: #138, a language tester sign-up inside the app** (owner, 2026-11-26, ahead of the language test). How it works is decided later: links to the Candidate track (#130, no emails) or a form to our server.
 - **TitanTools #8: its long press overrides TitanKeys' exact typing** (owner, 2026-11-26). A hold in exact typing fires the TitanTools action; holds should go to TitanKeys whenever it's active. Logged only.
 - **TitanTools #9: more keys for hold actions** (owner, 2026-11-26): Space, Enter and the like, not the function keys (Shift, Alt, Sym, fn, Ctrl, programmable). Extends #1. Logged only.
+- **TitanTools #10: keyboard light flickers when the room's brightness is in between** (owner, 2026-11-26). Ideas: two thresholds, a hold before switching, smoothing, a fade. Logged only.
 
 ## 3.0.3 released (2026-11-25, ~12:35 UTC, owner: "Publish 3.0.3 too", ahead of the 8:45 slot)
 

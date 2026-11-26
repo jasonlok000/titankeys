@@ -9,6 +9,7 @@ against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 - **Log now, fix later in one batch.** 3.0 is stable and new issues are mostly small fixes, so the owner gathers everything first and fixes it all at once when free, to keep it from eating their schedule. Until the owner says go: file and log issues, no fixing, no workers.
 - **3.0.4 = fixes**, announced next week as planned. **3.1 = new languages and features**, for the launch.
 - Gathered since 3.0.3: #133, #134, #135, #136 (favourites with capitals, bigger delete-flick zone), #137 (stronger out-of-date warning; where "latest" comes from and how strong, owner decides later).
+- **For 3.0.4: #138, a language tester sign-up inside the app** (owner, 2026-11-26, ahead of the language test). How it works is decided later: links to the Candidate track (#130, no emails) or a form to our server.
 
 ## 3.0.3 released (2026-11-25, ~12:35 UTC, owner: "Publish 3.0.3 too", ahead of the 8:45 slot)
 

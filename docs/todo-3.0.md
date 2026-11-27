@@ -14,6 +14,8 @@ against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 - **TitanTools #9: more keys for hold actions** (owner, 2026-11-26): Space, Enter and the like, not the function keys (Shift, Alt, Sym, fn, Ctrl, programmable). Extends #1. Logged only.
 - **TitanTools #10: keyboard light flickers when the room's brightness is in between** (owner, 2026-11-26). Ideas: two thresholds, a hold before switching, smoothing, a fade. Logged only.
 - **#139: a screen recording in bug reports** (owner, 2026-11-27). Start with attaching a video from the phone's own recorder; size limit ~5.6 MB per report and a privacy preview before sending. 3.0.4 or 3.1 to be sorted. Logged only.
+- **TitanTools #11: shortcut and key action settings are hard to use** (owner, 2026-11-27): adding a widget should land on its settings; more generic toggles. Logged only.
+- **Keyboard shows up in Google Maps** (owner, 2026-11-27): not checked yet, the phone's Tailscale was off. Next time it happens: run `.dev/phone-tools/maps-kb.sh <port>` while the keyboard is showing (focus, IME state, show/hide history).
 
 ## 3.0.3 released (2026-11-25, ~12:35 UTC, owner: "Publish 3.0.3 too", ahead of the 8:45 slot)
 

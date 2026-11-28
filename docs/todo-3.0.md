@@ -8,7 +8,7 @@ against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 ## Gathering mode (owner, 2026-11-26)
 - **Log now, fix later in one batch.** 3.0 is stable and new issues are mostly small fixes, so the owner gathers everything first and fixes it all at once when free, to keep it from eating their schedule. Until the owner says go: file and log issues, no fixing, no workers.
 - **3.0.4 = fixes**, announced next week as planned. **3.1 = new languages and features**, for the launch.
-- Gathered since 3.0.3: #133, #134, #135, #136 (favourites with capitals, bigger delete-flick zone), #137 (stronger out-of-date warning; where "latest" comes from and how strong, owner decides later). Owner 11-27: as aggressive as TitanTools' update check; details to discuss.
+- Gathered since 3.0.3: #133, #134, #135, #136 (favourites with capitals, bigger delete-flick zone), #137 (stronger out-of-date warning; where "latest" comes from and how strong, owner decides later). Owner 11-27: as aggressive as TitanTools' update check; details to discuss. #140 (owner 11-28): tapping the default accent in the accent row does nothing; it should type it. A fix, so 3.0.4.
 - **For 3.0.4: #138, a language tester sign-up inside the app** (owner, 2026-11-26, ahead of the language test). How it works is decided later: links to the Candidate track (#130, no emails) or a form to our server.
 - **TitanTools #8: its long press overrides TitanKeys' exact typing** (owner, 2026-11-26). A hold in exact typing fires the TitanTools action; holds should go to TitanKeys whenever it's active. Logged only.
 - **TitanTools #9: more keys for hold actions** (owner, 2026-11-26): Space, Enter and the like, not the function keys (Shift, Alt, Sym, fn, Ctrl, programmable). Extends #1. Logged only.

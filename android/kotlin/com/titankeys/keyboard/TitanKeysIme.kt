@@ -5257,6 +5257,8 @@ class TitanKeysIme : InputMethodService() {
         if (event.repeatCount == 0 && !touchpad.isGestureKey(event)) closeLiftedRow()
         interruptGesture()
         strip?.gesture?.glowOff()
+        // A key press takes a lifted swipe's trail off the bar at once, no fade (#177).
+        if (!touchpad.isGestureKey(event)) strip?.gesture?.keyPressed()
         wakeIdleBar()
         // A guide slide that doesn't teach this key yet: it does nothing at all, and its release is kept too.
         // With the word menu open, the keys press its buttons, never type: the menu's own handling below decides.

@@ -99,6 +99,7 @@ fun main() {
     thePathFollowsTheTouchSize()
     aSlipCarriesThePathOn()
     aLiftedPathWaitsForTheSlipWindow()
+    aKeyPressClearsTheLiftedPath()
     theGlowCarriesIntoASteer()
     theGlowCarriesIntoASelect()
     theHeldGlowGoesWithTheDisplay()
@@ -1030,6 +1031,32 @@ private fun aLiftedPathWaitsForTheSlipWindow() {
     if (display.reveal >= 1f || display.reveal <= 0f) throw AssertionError("After the window it fades: ${display.reveal}")
     display.advance(700L, 1f)
     same(display.scene, GestureDisplay.Scene.None, "and then it is gone")
+}
+
+/** #177: a key press takes a lifted path away at once, with no fade; a path still being drawn stays. */
+private fun aKeyPressClearsTheLiftedPath() {
+    val drawing = GestureDisplay()
+    drawing.swipePoint(.1f, .1f, 0, 0L)
+    drawing.swipePoint(.3f, .1f, 0, 10L)
+    drawing.keyPressed()
+    same(drawing.scene, GestureDisplay.Scene.Swipe, "A path a finger is still drawing stays at a key press")
+    val lifted = GestureDisplay()
+    lifted.swipePoint(.1f, .1f, 0, 0L)
+    lifted.swipePoint(.3f, .1f, 0, 10L)
+    lifted.advance(100L, 1f)
+    lifted.swipeEnded(100L, 250L)
+    lifted.advance(200L, 1f)
+    lifted.keyPressed()
+    same(lifted.scene, GestureDisplay.Scene.None, "A key press takes the lifted path away at once")
+    val fading = GestureDisplay()
+    fading.swipePoint(.1f, .1f, 0, 0L)
+    fading.swipePoint(.3f, .1f, 0, 10L)
+    fading.advance(100L, 1f)
+    fading.swipeEnded(100L, 250L)
+    fading.advance(500L, 1f)
+    fading.keyPressed()
+    same(fading.scene, GestureDisplay.Scene.None, "and one already fading too")
+    same(fading.swipeCarriesOn(), false, "so no touch after it carries that path on")
 }
 
 /** A tap then a held touch steers: the tap's glow grows to the full width and stays as part of the steering, with no gap. */

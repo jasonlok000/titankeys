@@ -297,4 +297,8 @@ fun theCodeRowAlwaysShows() {
         "a code being built shows its row on an empty home search, in an app with the bar hidden, and with the bar off")
     same(false, CodeRow.barShown(allowed = true, code = true, exact = true), "exact typing has its own bar")
     same(false, CodeRow.barShown(allowed = false, code = true, exact = true), "even with a code")
+    // A held Sym's switcher shows wherever the bar is hidden too (owner, 2026-12-02).
+    same(true, CodeRow.barShown(allowed = false, code = false, exact = false, switcher = true),
+        "the switcher shows on an empty home search, in an app with the bar hidden, and with the bar off")
+    same(false, CodeRow.barShown(allowed = false, code = false, exact = false, switcher = false), "and the bar hides again once it closes")
 }

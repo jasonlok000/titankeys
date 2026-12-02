@@ -62,6 +62,7 @@ fun main(args: Array<String>) {
     aHeldSymWaits()
     overlaysKeepTheTouchpad()
     symWorksAfterTheSwitcher()
+    symWorksWhereTheBarIsHidden()
     symClearsACodeFirst()
     heldKeysShowAsPlainLetters()
     androidsListFollowsTheOnes()
@@ -428,6 +429,37 @@ private fun androidsListFollowsTheOnes() {
  * The phone run's bug: after the switcher, the next Sym did nothing. A held Sym opens it, Android repeats the key while it's
  * held, it's let go, then Sym is pressed again: that press must wait for a hold as any first one does.
  */
+/**
+ * A held Sym where the bar or the window is hidden in a box that's connected (owner, 2026-12-02): it waits for its hold instead of
+ * bringing the bar back, the window comes up for the switcher, and the box goes back to how it was after. With no box, nothing new.
+ */
+private fun symWorksWhereTheBarIsHidden() {
+    val back = SymWhereHidden.Box(hiddenByBack = true, waitingToType = false, waitingForLauncher = false)
+    val waiting = SymWhereHidden.Box(hiddenByBack = true, waitingToType = true, waitingForLauncher = false)
+    val launcher = SymWhereHidden.Box(hiddenByBack = true, waitingToType = true, waitingForLauncher = true)
+    val up = SymWhereHidden.Box(hiddenByBack = false, waitingToType = false, waitingForLauncher = false)
+    for ((name, box) in listOf("after Back" to back, "a waiting box" to waiting, "the home screen's wait" to launcher)) {
+        check("$name: the window is down", box.windowHidden)
+        check("$name: a Sym down waits for its hold", SymWhereHidden.waitsForHold(true, true, box) { true })
+        check("$name: not with one input method on", !SymWhereHidden.waitsForHold(true, true, box) { false })
+        check("$name: other keys bring the bar back as before", !SymWhereHidden.waitsForHold(false, true, box) { true })
+        check("$name: the switcher's window is up", !box.shown().windowHidden)
+    }
+    check("No box at all: Sym is as it was", !SymWhereHidden.waitsForHold(true, false, back) { true })
+    check("A box with the window up: Sym waits as always, in languageKey", !SymWhereHidden.waitsForHold(true, true, up) { true })
+    check("On the home screen's wait, Sym's press still goes to the launcher", SymWhereHidden.passesOn(launcher))
+    check("Elsewhere it doesn't", !SymWhereHidden.passesOn(back) && !SymWhereHidden.passesOn(waiting))
+    same("A tap there: its release goes to the launcher too", SymWhereHidden.tap(true, launcher), SymWhereHidden.Tap.ToLauncher)
+    same("A tap after Back brings the bar back, then Sym as usual", SymWhereHidden.tap(false, back), SymWhereHidden.Tap.BarBack)
+    same("A tap in a waiting box too", SymWhereHidden.tap(false, waiting), SymWhereHidden.Tap.BarBack)
+    same("A tap with the window up is Sym as usual", SymWhereHidden.tap(false, up), SymWhereHidden.Tap.Usual)
+    // The hold itself is SymPress's, the same as in a shown box.
+    val sym = SymPress()
+    same("Hidden or not, the press waits", sym.press(0, false) { true }, SymPress.Press.Wait)
+    check("and the hold opens the switcher", sym.held())
+    same("whose release keeps it", sym.release(), SymPress.Release.Kept)
+}
+
 private fun symWorksAfterTheSwitcher() {
     val sym = SymPress()
     var open = false

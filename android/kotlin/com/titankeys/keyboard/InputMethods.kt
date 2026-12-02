@@ -441,6 +441,41 @@ object SymHold {
 }
 
 /**
+ * A held Sym where TitanKeys hides its bar or its window in a box that's connected (owner, 2026-12-02): an empty home search with
+ * "Hide the bar on an empty home search", a box waiting under "Wait for me to start typing", the home screen's box before the
+ * launcher asks for the keyboard (#181), a box after Back, the apps in "Hide the bar in these apps" and "Show the bar" off. The
+ * switcher shows there all the same, with the keyboard's window if it was down, and once it closes the box goes back to how it
+ * was. With no box at all, Sym is as it always was.
+ */
+object SymWhereHidden {
+    /** How a box keeps the keyboard's window down: Back hid it, it waits for a key or a tap, or the launcher hasn't asked yet. */
+    data class Box(val hiddenByBack: Boolean, val waitingToType: Boolean, val waitingForLauncher: Boolean) {
+        val windowHidden get() = hiddenByBack || waitingToType || waitingForLauncher
+
+        /** The same box with the window up for the switcher. */
+        fun shown() = Box(hiddenByBack = false, waitingToType = false, waitingForLauncher = false)
+    }
+
+    /**
+     * Whether a Sym down in [box] waits to see if it's held, instead of bringing the bar back at once as any key there does. [mayWait]
+     * is whether Sym may wait for a hold at all ([SymHold.whyNot] is null).
+     */
+    fun waitsForHold(sym: Boolean, editing: Boolean, box: Box, mayWait: () -> Boolean) = sym && editing && box.windowHidden && mayWait()
+
+    /** On the home screen's wait every key is the launcher's, Sym's press too: only a hold is the keyboard's. */
+    fun passesOn(box: Box) = box.waitingForLauncher
+
+    /** What a Sym tap (let go before the hold) does where it waited in a hidden box: as before the wait, the launcher's or the bar's. */
+    enum class Tap { ToLauncher, BarBack, Usual }
+
+    fun tap(passedOn: Boolean, box: Box) = when {
+        passedOn -> Tap.ToLauncher
+        box.windowHidden -> Tap.BarBack
+        else -> Tap.Usual
+    }
+}
+
+/**
  * In an input method with its own letters (Georgian, Russian), a letter key without Alt, Ctrl or Meta is the keyboard's,
  * Shift or not: it types the key's letter or its Shift letter, and never reaches the app, whose own handling of a Latin key
  * would be wrong (a Shift + W in Georgian once moved the focus out of the field).

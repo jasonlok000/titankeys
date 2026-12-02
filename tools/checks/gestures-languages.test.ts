@@ -67,3 +67,19 @@ test("page-only overlays take over from Space gestures already underway", () => 
   expect(cancel).toContain("cursorGesture.cancel(SystemClock.uptimeMillis())");
   expect(cancel).toContain("finishHeldTaps(type = typeHeldTaps)");
 });
+
+test("flick up to pick a word is its own setting, off by default, and picks only the bar's three words (#118)", () => {
+  expect(ime).toContain("contact.pickFlicks = field.words && TypingSettings.flickPick(this)");
+  expect(ime).toMatch(/if \(outcome\.picks >= 0\) \{\s*if \(!altOrPanel && openPicker\(\) == null && showSuggestions\(\)\) strip\?\.pickByFlick\(outcome\.picks\)\s*return\s*\}/);
+  // Before the engine's paging, so a pick never turns a page.
+  expect(ime.indexOf("if (outcome.picks >= 0) {")).toBeLessThan(ime.indexOf("pageChoices(outcome.points)) return"));
+  expect(read("android/kotlin/com/titankeys/engine/TypingSettings.java")).toContain('return preferences(context).getBoolean("flick_pick", false);');
+  expect(read("android/kotlin/com/titankeys/keyboard/SettingsReset.kt")).toContain('"flick_pick"');
+  expect(read("android/kotlin/com/titankeys/keyboard/RawLog.kt")).toContain('"flickPick" to TypingSettings.flickPick(context),');
+  const adapters = read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt");
+  expect(adapters).toContain('.put("flickPick", TypingSettings.flickPick(activity))');
+  expect(adapters).toContain('"flickPick" -> TypingSettings.flickPick(activity, value as Boolean)');
+  expect(read("app/settings/index.tsx")).toContain("<Toggle label={flickPickLabel} subtitle={flickPickNote(settings.swipeTyping)} value={settings.flickPick}");
+  // A pick is never part of a word.
+  expect(read("android/kotlin/com/titankeys/keyboard/SwipePieces.kt")).toMatch(/if \(outcome\.picks >= 0\) \{\s*last = null\s*return outcome\s*\}/);
+});

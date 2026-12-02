@@ -39,21 +39,36 @@ public final class WordCase {
      * the sentence or Shift gave it: "Hello" is kept as "hello". Unlike [kept], all capitals stay: a favourite is chosen with care.
      */
     public static String favourite(String word, CharSequence before, String dictionary) {
+        if (capitalInside(word)) return word;
+        if (dictionary != null && dictionary.equalsIgnoreCase(word)) return dictionary;
+        return saved(word, before);
+    }
+
+    /**
+     * [word] as Save in the word menu keeps it: the spelling you meant (owner, 2026-12-02, #136: "basically if we think the user
+     * intentionally types it, save the spelling"; "NAASA" was saved as "naasa"). Capitals typed on purpose stay: all capitals
+     * ("NAASA"), capitals inside the word ("iPhone", "McDonald"), and a first capital in the middle of a sentence ("Sarah"). Only
+     * a capital on the first letter alone at a sentence start goes ([before] is the text before it; null counts as a start): the
+     * automatic capital or Shift gave it there, not the word. Unlike [kept], which learning from typing uses, Caps Lock's all
+     * capitals stay: Save is pressed with care. A word starting with something else, such as "3D", has no sentence capital.
+     */
+    public static String saved(String word, CharSequence before) {
+        if (capitalInside(word)) return word;
+        boolean first = !word.isEmpty() && Character.isUpperCase(word.charAt(0));
+        if (first && (before == null || SentenceCase.startsSentence(before))) return word.toLowerCase(Locale.ROOT);
+        return word;
+    }
+
+    /** Whether [word] has a capital after its first letter: "iPhone", "NASA", "McDonald". */
+    private static boolean capitalInside(String word) {
         int letters = 0;
-        boolean inside = false, first = false;
         for (int i = 0; i < word.length(); i++) {
             char c = word.charAt(i);
             if (!Character.isLetter(c)) continue;
-            if (Character.isUpperCase(c)) {
-                if (letters == 0) first = true;
-                else inside = true;
-            }
+            if (letters > 0 && Character.isUpperCase(c)) return true;
             letters++;
         }
-        if (inside) return word;
-        if (dictionary != null && dictionary.equalsIgnoreCase(word)) return dictionary;
-        if (first && (before == null || SentenceCase.startsSentence(before))) return word.toLowerCase(Locale.ROOT);
-        return word;
+        return false;
     }
 
     /**

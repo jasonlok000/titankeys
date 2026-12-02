@@ -547,26 +547,63 @@ class TitanKeysIme : InputMethodService() {
     /**
      * Types the keys pressed as this box opened, before it connected ([GapKeys], #183): only into an empty box, so a key the app
      * already put there (a launcher's type-to-search) never goes in twice. Posted, so they go in before any key pressed after.
+     * Once the launcher asks ([launcher]), a box that holds exactly the letters they gave it is taken over (#181, option C).
      */
-    private fun typeGapKeys() {
+    private fun typeGapKeys(launcher: Boolean = false) {
         if (gapKeys.size == 0) return
-        val connection = currentInputConnection
-        val empty = connection != null && connection.getTextBeforeCursor(1, 0)?.isEmpty() == true &&
-            connection.getTextAfterCursor(1, 0)?.isEmpty() == true
-        val keys = gapKeys.take(currentInputEditorInfo?.packageName, SystemClock.uptimeMillis(), empty)
+        val keys = gapKeys.take(currentInputEditorInfo?.packageName, SystemClock.uptimeMillis())
         if (keys.isEmpty()) return
-        keyAudit("${keys.size} key(s) pressed as the box opened go into it (#183)")
-        keyToAppCode = -1
+        val passed = GapKeys.passed(keys.map { it.getUnicodeChar(it.metaState) })
         main.post {
             if (!editing || waitingForLauncher) return@post
-            for (key in keys) {
-                val now = SystemClock.uptimeMillis()
-                onKeyDown(key.keyCode, KeyEvent(now, now, KeyEvent.ACTION_DOWN, key.keyCode, 0, key.metaState, key.deviceId,
-                    key.scanCode, key.flags, key.source))
-                onKeyUp(key.keyCode, KeyEvent(now, now, KeyEvent.ACTION_UP, key.keyCode, 0, key.metaState, key.deviceId,
-                    key.scanCode, key.flags, key.source))
+            val connection = currentInputConnection
+            val into = GapKeys.into(launcher, connection?.getTextBeforeCursor((passed?.length ?: 0) + 1, 0),
+                connection?.getTextAfterCursor(1, 0), connection?.getSelectedText(0), passed)
+            keyAudit("${keys.size} key(s) pressed as the box opened: $into (#183, #181)")
+            when (into) {
+                GapKeys.Into.Type -> typeKeys(keys)
+                GapKeys.Into.TakeOver -> if (connection?.deleteSurroundingText(passed!!.length, 0) == true) {
+                    takenOver = keys
+                    takenOverFor = fieldStartedAt
+                    main.postDelayed(typeTakenOverLate, GapKeys.TAKE_OVER_MILLIS)
+                }
+                GapKeys.Into.Leave -> Unit
             }
         }
+    }
+
+    /** Types [keys] as if pressed now. */
+    private fun typeKeys(keys: List<KeyEvent>) {
+        keyToAppCode = -1
+        for (key in keys) {
+            val now = SystemClock.uptimeMillis()
+            onKeyDown(key.keyCode, KeyEvent(now, now, KeyEvent.ACTION_DOWN, key.keyCode, 0, key.metaState, key.deviceId,
+                key.scanCode, key.flags, key.source))
+            onKeyUp(key.keyCode, KeyEvent(now, now, KeyEvent.ACTION_UP, key.keyCode, 0, key.metaState, key.deviceId,
+                key.scanCode, key.flags, key.source))
+        }
+    }
+
+    /** The keys whose letters came out of the launcher's box, to type once it's empty, and that box's start ([typeGapKeys]). */
+    private var takenOver: List<KeyEvent>? = null
+    private var takenOverFor = -1L
+    private val typeTakenOverLate = Runnable { typeTakenOver(emptied = false) }
+
+    /**
+     * Types the launcher's letters again as TitanKeys (#181, option C), with the box's automatic capital and the word on the bar:
+     * once the box tells of its empty cursor ([emptied]), or after [GapKeys.TAKE_OVER_MILLIS] if it hasn't, if it's empty by then.
+     */
+    private fun typeTakenOver(emptied: Boolean) {
+        val keys = takenOver ?: return
+        takenOver = null
+        main.removeCallbacks(typeTakenOverLate)
+        if (!editing || waitingForLauncher || takenOverFor != fieldStartedAt) return
+        if (!emptied) {
+            if (currentInputConnection?.getTextBeforeCursor(1, 0)?.isEmpty() != true) return
+            if (composer.selectionChanged(0, 0)) clearSettlements()
+            if (updateAutoShift()) showModifiers()
+        }
+        typeKeys(keys)
     }
 
     /** The keyboard typed [event]'s key: the same key the app had just had with no field is the double letter. */
@@ -1526,7 +1563,7 @@ class TitanKeysIme : InputMethodService() {
         if (!waitingForLauncher) return
         waitingForLauncher = false
         updateKeyWatch()
-        typeGapKeys()
+        typeGapKeys(launcher = true)
     }
 
     /**
@@ -3010,13 +3047,13 @@ class TitanKeysIme : InputMethodService() {
     }
 
     /**
-     * [held]'s word in the case it is saved in: its own, never one that the sentence start, Shift or Caps Lock gave it (owner,
-     * 2026-11-13: "why is And kept on auto correcting to cap? And AUTO too?"). The text before it says whether it stood at a
-     * sentence start; a word on the bar still has its typed letters before the cursor. See [WordCase].
+     * [held]'s word in the case it is saved in: the spelling you meant, never a sentence start's capital (owner, 2026-12-02, #136:
+     * "NAASA" stays "NAASA"). The text before it says whether it stood at a sentence start; a word on the bar still has its typed
+     * letters before the cursor. See [WordCase.saved].
      */
     private fun keptCase(held: HeldWord): String {
         val text = currentInputConnection?.getTextBeforeCursor(SENTENCE_REACH + held.word.length + held.typed.length + 2, 0)
-        return WordCase.kept(held.word, WordCase.before(text, held.word, held.typed.length), modifiers.shift != Modifiers.Level.Off)
+        return WordCase.saved(held.word, WordCase.before(text, held.word, held.typed.length))
     }
 
     /**
@@ -3201,6 +3238,8 @@ class TitanKeysIme : InputMethodService() {
         // Deleting back to a sentence start, or moving the cursor there, turns the automatic Shift on again.
         if (updateAutoShift()) showModifiers()
         if (editing && field.suggestions) showSelectedWord(newStart, newEnd)
+        // The launcher's letters are out of its box: TitanKeys types them now (#181).
+        if (takenOver != null && newStart == 0 && newEnd == 0) main.post { typeTakenOver(emptied = true) }
     }
 
     /**
@@ -5507,6 +5546,8 @@ class TitanKeysIme : InputMethodService() {
             if (!editing || waitingForLauncher) noteKeyToApp(event)
             return super.onKeyDown(keyCode, event)
         }
+        // The launcher's letters taken over go in before this key (#181).
+        if (takenOver != null) typeTakenOver(emptied = false)
         typedInField = true
         if (touchpad.isGestureKey(event)) return true
         // Keys like volume reach the keyboard too, but they are not typing.

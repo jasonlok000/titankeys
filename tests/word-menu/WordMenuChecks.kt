@@ -875,9 +875,9 @@ private fun theKeyboardMakesTheseCalls() {
         "builtIn = typing.builtInWord(word),",
         "unsaved = typing.unsavedWord(word))",
         "if (typing.builtInWord(held.word)) typing.restoreWord(held.word, done) else typing.addWord(keptCase(held), done)",
-        // The case a saved word is kept in is its own, not the sentence start's, Shift's or Caps Lock's (owner, 2026-11-13).
+        // Save keeps the spelling you meant: all capitals and capitals inside stay, only a sentence start's capital goes (#136).
         "typing.addWord(keptCase(held)) { error ->",
-        "return WordCase.kept(held.word, WordCase.before(text, held.word, held.typed.length), modifiers.shift != Modifiers.Level.Off)",
+        "return WordCase.saved(held.word, WordCase.before(text, held.word, held.typed.length))",
         // A favourite keeps its own capitals only when they belong to the word, and the menu shows the case each step keeps (#136).
         "if (!FavouriteWords.get(this).add(favouriteCase(held))) {",
         "return WordCase.favourite(held.word, WordCase.before(text, held.word, held.typed.length), name)",

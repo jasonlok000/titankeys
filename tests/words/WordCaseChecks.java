@@ -32,6 +32,22 @@ public final class WordCaseChecks {
         same(WordCase.favourite("hello", "", null), "hello", "#136: a lowercase word stays lowercase");
         same(WordCase.favourite("Don't", "", null), "don't", "#136: an apostrophe changes nothing");
 
+        // Save keeps the spelling you meant (owner, 2026-12-02, #136: "NAASA" was saved as "naasa"). Learning keeps [kept]'s rule.
+        same(WordCase.saved("NAASA", ""), "NAASA", "#136: all capitals are typed on purpose, kept even at a sentence start");
+        same(WordCase.saved("NAASA", "we flew with "), "NAASA", "#136: and in the middle of a sentence");
+        same(WordCase.saved("NAASA", WordCase.before("NAASA ", "NAASA", 0)), "NAASA", "#136: and typed then followed by Space");
+        same(WordCase.saved("iPhone", ""), "iPhone", "#136: capitals inside the word stay");
+        same(WordCase.saved("McDonald", "Done. "), "McDonald", "#136: \"McDonald\" at a sentence start keeps both capitals");
+        same(WordCase.saved("Sarah", "I met "), "Sarah", "#136: a first capital mid-sentence was typed on purpose");
+        same(WordCase.saved("Zorbly", ""), "zorbly", "#136: a first capital alone at a sentence start was the start's");
+        same(WordCase.saved("Zorbly", "It works. "), "zorbly", "#136: and after a full stop");
+        same(WordCase.saved("Zorbly", WordCase.before("Zorbly", "Zorbly", 6)), "zorbly", "#136: and still being typed at the start");
+        same(WordCase.saved("Zorbly", null), "zorbly", "#136: with nothing known before it, a first capital counts as the start's");
+        same(WordCase.saved("zorbly", ""), "zorbly", "#136: a lowercase word stays lowercase");
+        same(WordCase.saved("3D", ""), "3D", "#136: a capital after a digit isn't a sentence start's");
+        same(WordCase.saved("Don't", ""), "don't", "#136: an apostrophe changes nothing");
+        same(WordCase.kept("NAASA", "", false), "naasa", "Learning from typing still keeps Caps Lock's capitals out (11-13)");
+
         // The text before the held word (bug hunt #11): a swiped or spaced word is already in the text, so it's what comes before it.
         same(WordCase.kept("Yeet", WordCase.before("Yeet", "Yeet", 0), false), "yeet", "#11: a swiped \"Yeet\" at a field's start is kept as \"yeet\"");
         same(WordCase.kept("Yeet", WordCase.before("Yeet ", "Yeet", 4), false), "yeet", "#11: and one typed and followed by Space");

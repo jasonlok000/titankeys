@@ -1420,6 +1420,7 @@ class TitanKeysIme : InputMethodService() {
             waitIdleBar()
             updateKeyWatch()
             updateHold()
+            watchStatus()
         }
     }
 
@@ -1502,7 +1503,8 @@ class TitanKeysIme : InputMethodService() {
     private val statusWatch = object : Runnable {
         private var failures = 0
         override fun run() {
-            if (destroyed || !statusWanted()) {
+            // Not while the screen is off (#85): the screen coming on starts the watch again.
+            if (destroyed || !statusWanted() || !getSystemService(PowerManager::class.java).isInteractive) {
                 failures = 0
                 return
             }
@@ -1550,14 +1552,22 @@ class TitanKeysIme : InputMethodService() {
             // Only the status is wanted. Before the first frame, this takes the window back off the screen.
             holdWindow()
         } catch (error: RuntimeException) {
-            if (!window.isShowing) hold.hidden()
+            if (!window.isShowing) {
+                hold.hidden()
+                TouchpadHold.showRetry(++holdTries)?.let { main.postDelayed(retryHold, it) }
+            }
             Log.w("TitanKeys", "Could not report the keyboard status", error)
         }
     }
 
+    /** Shows the held status that Android refused, again ([TouchpadHold.showRetry], #95). */
+    private val retryHold = Runnable { updateHold() }
+    private var holdTries = 0
+
     private fun holdWindow() {
         window.hide()
         hold.shown()
+        holdTries = 0
         watchStatus()
     }
 

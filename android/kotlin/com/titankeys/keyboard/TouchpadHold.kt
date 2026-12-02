@@ -124,8 +124,15 @@ class TouchpadHold {
          */
         fun otherDisposition(current: Int) = if (current == 0) 1 else 0
 
-        /** The first try sends the status again; when that didn't bring it back, the held status is shown again (a hide, then the show). */
-        fun reportAgain(failures: Int) = failures in 2..6
+        /**
+         * The first try sends the status again; when that didn't bring it back, the held status is shown again (a hide, then the
+         * show). After six tries the status is only sent again every two seconds, which a hide from Android leaves unshown, so the
+         * keys scrolled the app until the next field or app (#95, YouTube after Back). So once every [SLOW_SHOW_TRIES] slow tries
+         * (ten seconds), the held status is shown again too.
+         */
+        fun reportAgain(failures: Int) = failures in 2..6 || failures > 6 && (failures - 6) % SLOW_SHOW_TRIES == 0
+
+        const val SLOW_SHOW_TRIES = 5
 
         /**
          * True when the keyboard should report itself visible though no field shows it: the hold is on and there is no field.
@@ -136,6 +143,16 @@ class TouchpadHold {
 
         /** Five reads a second while the status comes back; after six tries that didn't, one read every two seconds. */
         fun watchDelay(failures: Int) = if (failures <= 6) WATCH_MILLIS else 2_000L
+
+        /**
+         * The held status couldn't be shown (Android refused the show, as when the app's window changes during a Back): after a
+         * Back, nothing else would bring it back until the next field or app, and the keys scrolled the app meanwhile (#95). So it
+         * tries again after [SHOW_RETRY_MILLIS], up to [SHOW_TRIES] times in a row; null after that.
+         */
+        fun showRetry(tries: Int): Long? = if (tries in 1..SHOW_TRIES) SHOW_RETRY_MILLIS else null
+
+        const val SHOW_RETRY_MILLIS = 500L
+        const val SHOW_TRIES = 10
 
         /**
          * True for the Back events that Android's handler for a shown keyboard makes. A system back also has no device, and it comes

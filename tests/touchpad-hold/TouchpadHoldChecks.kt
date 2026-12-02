@@ -17,6 +17,8 @@ fun main() {
     aBackFromTheHandlerHidesAndPasses()
     oneRealPushIsOneSystemBack()
     onlyAClearedStatusIsSentAgain()
+    aStatusLostAfterBackComesBack()
+    aRefusedShowIsTriedAgain()
     println("Touchpad hold checks passed")
 }
 
@@ -155,6 +157,38 @@ private fun oneRealPushIsOneSystemBack() {
     same(backs, 1, "One push of Back must let go exactly once")
 }
 
+/**
+ * #95: after Back in YouTube, the app's windows kept changing while the hold was shown again, the firmware cleared the status
+ * each time, and after six tries only the bare resend ran, which a hide from Android leaves unshown: the keys scrolled the app
+ * until the next field or app. Now the slow watch shows the held status again every ten seconds.
+ */
+private fun aStatusLostAfterBackComesBack() {
+    var failures = 0
+    var at = 0L
+    var shownAt = -1L
+    // The first six tries come while the app is still changing its windows, so none of them takes.
+    while (failures < 6) {
+        failures++
+        at += TouchpadHold.watchDelay(failures)
+    }
+    while (shownAt < 0 && at < 60_000) {
+        failures++
+        if (TouchpadHold.reportAgain(failures)) shownAt = at
+        at += TouchpadHold.watchDelay(failures)
+    }
+    if (shownAt < 0 || shownAt > 12_000) throw AssertionError("A lost status must be shown again within about 10 s, not at $shownAt ms")
+    val shows = (7..36).count { TouchpadHold.reportAgain(it) }
+    same(shows, 6, "In the slow watch, the held status is shown again once every five tries, not at each")
+}
+
+/** #95: a show of the held status that Android refused is tried again for a while, then left to the next field or app. */
+private fun aRefusedShowIsTriedAgain() {
+    same(TouchpadHold.showRetry(1), TouchpadHold.SHOW_RETRY_MILLIS, "A refused show is tried again soon")
+    same(TouchpadHold.showRetry(TouchpadHold.SHOW_TRIES), TouchpadHold.SHOW_RETRY_MILLIS, "up to its last try")
+    same(TouchpadHold.showRetry(TouchpadHold.SHOW_TRIES + 1), null, "and then no more, so a phone that always refuses isn't asked for ever")
+    same(TouchpadHold.showRetry(0), null, "Nothing to retry before a try")
+}
+
 /** Firmware V02.00.06 writes 0 when an app's window gains focus. Older firmware keeps 1, and other phones have no property. */
 private fun onlyAClearedStatusIsSentAgain() {
     same(TouchpadHold.statusLost("0"), true, "a status the firmware cleared is sent again")
@@ -163,7 +197,7 @@ private fun onlyAClearedStatusIsSentAgain() {
     same(TouchpadHold.statusLost(null), false, "a property that can't be read has nothing to lose")
     same(TouchpadHold.reportAgain(1), false, "the first try only sends the status again")
     same(TouchpadHold.reportAgain(2), true, "when that didn't take, the held status is shown again")
-    same(TouchpadHold.reportAgain(7), false, "a firmware where it never comes back isn't shown again and again")
+    same(TouchpadHold.reportAgain(7), false, "a firmware where it never comes back isn't shown again at every try")
     same(TouchpadHold.watchDelay(0), 200L, "the property is read five times a second")
     same(TouchpadHold.watchDelay(6), 200L, "and while it's being brought back")
     same(TouchpadHold.watchDelay(7), 2_000L, "then every two seconds, never stopping")

@@ -10,7 +10,7 @@ The juice first shows in the thank-you. After that, only the supporter's own boa
 
 ## Settings card (the very bottom of Settings)
 
-- PRE **Title:** Buy me a coffee
+- PRE **Title:** Buy me a sip of coffee
 - PRE **Line:** You made it to the bottom. Fancy a coffee?
 
 ## The popup, once, after about 10 typing days
@@ -20,7 +20,7 @@ The juice first shows in the thank-you. After that, only the supporter's own boa
 - PRE **Line:** Your thumbs have been busy.
 - PRE **Tiles:** Words · Swipes · Fixes · Gestures
 - PRE **Under the stats:** TitanKeys is free. Fancy chipping in?
-- PRE **Button:** Coffee fund
+- PRE **Button:** Join the good people (owner, 2026-12-02)
 - PRE **Dismiss:** Nah
 
 ## The support page

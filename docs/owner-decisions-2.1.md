@@ -1119,3 +1119,4 @@ Owner, trying Debug 5f4d7224: "Rn chinese suggestion (first word) doesn't get up
 - **What's new shows only the update (owner, 2026-12-02):** the current version's notes carry no older 3.0 sections; those stay in the history and the full notes page.
 - **Support wording (owner, 2026-12-02):** the popup's button "Join the good people"; "Buy me a coffee" becomes "Buy me a sip of coffee" (Settings card, support card title, the line under the popup's stats).
 - **Support page (owner, 2026-12-02):** "Keep it going" becomes "Continue supporting" and shows the "You'd be #" place like the other buttons; "Nah" becomes "Nah (never show again)".
+- **Support intro (owner, 2026-12-02):** "Donating gets you nothing, but it motivates me."

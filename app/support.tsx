@@ -15,7 +15,7 @@ import {
 const TEXT = {
   // PRE: the support page.
   lines: [
-    "Donating gets you nothing. Well, a spot on the board.",
+    "Donating gets you nothing, but it motivates me.",
     "What it really buys: time to fix bugs, add languages and build new things.",
     "No ads and no paywall. Ever.",
   ],

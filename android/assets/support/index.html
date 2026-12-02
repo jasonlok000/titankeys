@@ -672,7 +672,7 @@
 // F's words (docs/support-text.md, 47a38854). PRE lines are coffee only; the juice is in SUPPORTER lines alone.
 const T = {
   cardTitle: "Buy me a sip of coffee", cardLine: "You made it to the bottom. Fancy a coffee?",
-  popupLine: "Your thumbs have been busy.", tiles: ["Words", "Swipes", "Fixes", "Gestures"], popupButton: "Join the good people", nah: "Nah",
+  popupLine: "Your thumbs have been busy.", tiles: ["Words", "Swipes", "Fixes", "Gestures"], popupButton: "Join the good people", nah: "Nah (never show again)",
   heading: "Support TitanKeys",
   // Owner: one sentence, no bullets.
   intro: "Donating gets you nothing, but it lets me spend more time on fixes, languages and new tricks.",
@@ -685,7 +685,7 @@ const T = {
   monthlyNote: "Every month · cancel any time in Play",
   // The monthly coffee you have, and switching it (owner, 2026-11-24: easy to see, never two at once).
   yourMonthly: (name, renewing) => renewing ? `You give ${name} each month.` : `Cancelled. ${name[0].toUpperCase() + name.slice(1)} a month, until this month ends.`,
-  manage: "Manage", yours: "Your monthly coffee", switchTo: "Switch to this", keepGoing: "Keep it going",
+  manage: "Manage", yours: "Your monthly coffee", switchTo: "Switch to this", keepGoing: "Continue supporting",
   switchNote: "Replaces the one you have. Play counts what's left of this month.", howMuch: "How much coffee?",
   wholePot: "That's a whole pot. I'll need a bigger table.",
   putsYou: (n, m) => m && m !== n ? `<b>#${n}</b><span class="from"> ▲ from #${m}</span>` : `You'd be <b>#${n}</b>`,
@@ -1012,12 +1012,17 @@ async function drawPay(button) {
   if (mine && state.monthly.id === s.id) {
     // Cancelled but still running: Play restarts it on its own subscriptions page, so the button opens it there.
     const again = !state.monthly.renewing;
-    button.innerHTML = `<span>${again ? T.keepGoing : T.yours} · ${s.price}${T.perMonth}</span>`; button.classList.toggle("owned", !again);
-    if (note) note.textContent = ""; return;
+    if (!again) {
+      button.innerHTML = `<span>${T.yours} · ${s.price}${T.perMonth}</span>`; button.classList.add("owned");
+      if (note) note.textContent = ""; return;
+    }
   }
   button.classList.remove("owned");
-  const head = `<span>${mine ? T.switchTo : T.chipIn} · ${s.price}${monthly ? T.perMonth : ""}</span>`;
-  if (note && button.id === "pay") note.textContent = state.billing !== "ready" ? T.billing : mine ? T.switchNote : monthly ? T.monthlyNote : "";
+  // A cancelled monthly that's still running: Continue supporting, with the place it would reach, as any other button (owner,
+  // 2026-12-02).
+  const continuing = mine && state.monthly.id === s.id;
+  const head = `<span>${continuing ? T.keepGoing : mine ? T.switchTo : T.chipIn} · ${s.price}${monthly ? T.perMonth : ""}</span>`;
+  if (note && button.id === "pay") note.textContent = state.billing !== "ready" ? T.billing : continuing ? "" : mine ? T.switchNote : monthly ? T.monthlyNote : "";
   // The price changes at once; the rank follows when it comes.
   // The rank line's space is kept from the start: the button stays one size while the rank loads or can't load (owner,
   // 2026-11-24: "you'd be flickering size").

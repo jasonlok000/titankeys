@@ -1118,3 +1118,4 @@ Owner, trying Debug 5f4d7224: "Rn chinese suggestion (first word) doesn't get up
 - **Enter that sends fixes nothing (owner, 2026-12-02, restating 12-01):** not contractions, not "i" → "I"; only a new line fixes the last word. #105's send fix was against this and came out of the candidate (a085a8ee).
 - **What's new shows only the update (owner, 2026-12-02):** the current version's notes carry no older 3.0 sections; those stay in the history and the full notes page.
 - **Support wording (owner, 2026-12-02):** the popup's button "Join the good people"; "Buy me a coffee" becomes "Buy me a sip of coffee" (Settings card, support card title, the line under the popup's stats).
+- **Support page (owner, 2026-12-02):** "Keep it going" becomes "Continue supporting" and shows the "You'd be #" place like the other buttons; "Nah" becomes "Nah (never show again)".

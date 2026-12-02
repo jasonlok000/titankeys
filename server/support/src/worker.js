@@ -124,7 +124,9 @@ async function allowed(env, kind, value, limit) {
     return results[0].count <= limit;
 }
 
-const PREVIEWS_PER_HOUR = 30;
+// Every rest of the amount slider asks once, and so does each page that shows a rank: 30 an hour ran out in a few minutes of
+// choosing, and the "You'd be #" line went blank (owner, 2026-12-02).
+const PREVIEWS_PER_HOUR = 300;
 const REPORTS_PER_HOUR = 5;
 const PAGE_LIMIT = 50;
 

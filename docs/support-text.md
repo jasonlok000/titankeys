@@ -15,7 +15,7 @@ The juice first shows in the thank-you. After that, only the supporter's own boa
 
 ## The popup, once, after about 10 typing days
 
-"Nah" hides it for good. Only tiles above zero show.
+"Nah (never show again)" hides it for good. Only tiles above zero show.
 
 - PRE **Line:** Your thumbs have been busy.
 - PRE **Tiles:** Words · Swipes · Fixes · Gestures

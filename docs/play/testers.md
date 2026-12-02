@@ -99,6 +99,7 @@ Do not post this yet. Replace the links in square brackets first.
 > 1. Join the tester group: [Google Group link]
 > 2. Open the test page and tap "Become a tester": [opt-in link]
 > 3. Install TitanKeys from Play: [Play link]
+>    **"Requested URL was not found" or error 1010?** Play needs up to 30 minutes to unlock it after step 2. Grab a coffee, then try again.
 > 4. Open it and follow the guide. Then please stay in the test for at least 14 days.
 >
 > **Already using TitanKeys from GitHub?** The Play version installs over it and keeps your saved words.
@@ -119,6 +120,7 @@ For the Google Group welcome message, the GitHub README and the feedback page.
 >
 > 1. On your Titan 2 Elite, use the same Google account for the group, the test page and the Play Store.
 > 2. Tap "Become a tester" on [opt-in link], then install from [Play link]. If you have TitanKeys from GitHub, Play updates it in place and keeps your words.
+>    **"Requested URL was not found" or error 1010?** Play needs up to 30 minutes to unlock it after you become a tester. Grab a coffee, then try again.
 > 3. Open TitanKeys. The guide sets everything up and teaches the gestures in a few minutes.
 > 4. Use it as your keyboard for at least 14 days. Please don't leave the test early: if you leave and rejoin, Google starts your 14 days again.
 > 5. Try as much as you can: typing, swiping, picking words from the strip, flick to delete, steer and select from Space, symbols, emoji, quick settings, and any language you type in.

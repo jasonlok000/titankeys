@@ -9,7 +9,7 @@ import com.titankeys.keyboard.NoticeBoard.Notice
  */
 fun main() {
     words()
-    oneBubbleADay()
+    eachNoticeOnceADay()
     bubbleTiming()
     newSettings()
     println("Notice checks passed")
@@ -41,26 +41,34 @@ private fun words() {
         listOf(whatsapp.id, critical.id, update.id, english.id, fresh.id), "Importance")
 }
 
-private fun oneBubbleADay() {
+private fun eachNoticeOnceADay() {
     val all = listOf(updated, update, whatsapp, line)
     val day = 20_424L
-    val bubble = NoticeBoard.bubble(all, emptySet(), emptyMap(), null, day)!!
+    val bubble = NoticeBoard.bubble(all, emptySet(), emptyMap(), day)!!
     same(bubble.named, whatsapp.id, "The most important is named")
     same(bubble.text, "Swiping is off in WhatsApp, and 3 more. Open TitanKeys.", "With a count of the others")
-    same(NoticeBoard.bubble(all, emptySet(), emptyMap(), day, day), null, "At most one bubble a day in total")
+    // Each notice at most once a day, and each its own showing (owner, 2026-12-02): once WhatsApp's counted as seen today, the
+    // next box opening names the next notice, and so on, one at a time, never stacked; when all were seen today, none.
+    val today = mapOf(whatsapp.id to listOf(day))
+    same(NoticeBoard.bubble(all, emptySet(), today, day)!!.named, line.id, "Seen today, the next notice gets its own showing")
+    same(NoticeBoard.bubble(all, emptySet(), today, day)!!.text, "Swiping is off in LINE, and 2 more. Open TitanKeys.",
+        "The count is what's still due today")
+    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day) }, day), null, "Each at most once a day")
+    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day - 1) }, day)!!.named, whatsapp.id,
+        "A new day, each is due again")
     // Seen on three days, it drops out of the bubble; the next one is named.
     val seen = mapOf(whatsapp.id to listOf(day - 3, day - 2, day - 1))
-    same(NoticeBoard.bubble(all, emptySet(), seen, day - 1, day)!!.named, line.id, "Seen on 3 days, it leaves the bubble")
-    same(NoticeBoard.bubble(all, emptySet(), seen, day - 1, day)!!.text, "Swiping is off in LINE, and 2 more. Open TitanKeys.",
+    same(NoticeBoard.bubble(all, emptySet(), seen, day)!!.named, line.id, "Seen on 3 days, it leaves the bubble")
+    same(NoticeBoard.bubble(all, emptySet(), seen, day)!!.text, "Swiping is off in LINE, and 2 more. Open TitanKeys.",
         "The count leaves out what's done")
     // Two showings on one day count as one day.
-    same(NoticeBoard.bubble(all, emptySet(), mapOf(whatsapp.id to listOf(day - 1, day - 1, day - 1)), day - 1, day)!!.named, whatsapp.id,
+    same(NoticeBoard.bubble(all, emptySet(), mapOf(whatsapp.id to listOf(day - 1, day - 1, day - 1)), day)!!.named, whatsapp.id,
         "One day seen three times is still one day")
     // Left alone, never in the bubble again.
-    same(NoticeBoard.bubble(all, setOf(whatsapp.id, line.id), emptyMap(), null, day)!!.named, update.id, "Leave it takes it out")
-    same(NoticeBoard.bubble(listOf(whatsapp), setOf(whatsapp.id), emptyMap(), null, day), null, "Nothing left, no bubble")
+    same(NoticeBoard.bubble(all, setOf(whatsapp.id, line.id), emptyMap(), day)!!.named, update.id, "Leave it takes it out")
+    same(NoticeBoard.bubble(listOf(whatsapp), setOf(whatsapp.id), emptyMap(), day), null, "Nothing left, no bubble")
     // Swiping being English only is said once.
-    same(NoticeBoard.bubble(listOf(english), emptySet(), mapOf(english.id to listOf(day - 1)), day - 1, day), null,
+    same(NoticeBoard.bubble(listOf(english), emptySet(), mapOf(english.id to listOf(day - 1)), day), null,
         "English only is said on one day")
     // Days kept: the last three, today once.
     same(NoticeBoard.seen(listOf(1, 2, 3), 4), listOf(2L, 3L, 4L), "The last three days")

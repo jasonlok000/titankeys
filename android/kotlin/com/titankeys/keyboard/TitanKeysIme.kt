@@ -1737,8 +1737,12 @@ class TitanKeysIme : InputMethodService() {
         words.words = barWords
         words.selected = barSelected
         // Exact typing's bar starts hidden and is made before the first check, so a normal field never shows it.
-        val exact = ExactBar(ui, ::exactChip, ::exactBarKey).apply { visibility = View.GONE }
+        val exact = ExactBar(ui, ::exactChip, ::exactBarKey) { openExactPanel(symbols = false) }.apply { visibility = View.GONE }
         exactBar = exact
+        // Exact typing's panel, over its bar (#176): the special keys and the symbols, only ever touched.
+        val exactKeys = ExactPanel(ui, { Keys.symbolGroups().map { it.emoji() } }, ::exactBarKey, ::exactPanelText,
+            { haptics.play(Haptic.PanelPage) }, ::closeExactPanel).apply { visibility = View.GONE }
+        exactPanel = exactKeys
         words.showSuggestions = showSuggestions()
         showModifiers()
         // Chinese's bigger menu, that holding P opens, in the Sym panel's place (docs/languages.md, "Chinese on the bar").
@@ -1782,6 +1786,7 @@ class TitanKeysIme : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             addView(keys)
             addView(choices)
+            addView(exactKeys)
             addView(exact)
             addView(words)
             inputRoot = this
@@ -1854,9 +1859,10 @@ class TitanKeysIme : InputMethodService() {
             keyboard.getLocationInWindow(keyboardAt)
             keyboardAt[1]
         } else decor.height
-        if (!panelOpen) closedTop = top
+        val covering = panelOpen || exactPanelOpen
+        if (!covering) closedTop = top
         // In exact typing a panel covers the app rather than resize it (#176): touches still go to the whole keyboard.
-        val appTop = ExactTyping.insetTop(top, field.exact, panelOpen, closedTop)
+        val appTop = ExactTyping.insetTop(top, field.exact, covering, closedTop)
         outInsets.contentTopInsets = appTop
         outInsets.visibleTopInsets = appTop
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
@@ -1999,6 +2005,7 @@ class TitanKeysIme : InputMethodService() {
         updateOverlay(raise = editing)
         if (!restarting) {
             sticky.clear()
+            closeExactPanel()
         }
         updateExactBar()
         showModifierBar()
@@ -5300,6 +5307,7 @@ class TitanKeysIme : InputMethodService() {
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK && backEcho) return true
+        if (exactPanelKey(event)) return true
         // Back closes the visible Sym panel before the picker hidden beneath it. Repeats from that push stay with the panel.
         if (keyCode == KeyEvent.KEYCODE_BACK && editing && backShown && backKey(event, down = true)) {
             backKept = true
@@ -5811,6 +5819,52 @@ class TitanKeysIme : InputMethodService() {
         } catch (error: RuntimeException) {
             Log.w("TitanKeys", "Could not send exact text", error)
         }
+    }
+
+    /** Exact typing's panel (#176): see [ExactPanel]. */
+    private var exactPanel: ExactPanel? = null
+    private val exactPanelOpen get() = exactPanel?.visibility == View.VISIBLE
+
+    /** Opens exact typing's panel: on the symbols for Sym, as Sym does everywhere, or on the special keys for a swipe up or More. */
+    private fun openExactPanel(symbols: Boolean) {
+        val panel = exactPanel ?: return
+        if (!editing || !field.exact) return
+        if (!inputViewShown) main.post(showStrip)
+        haptics.play(Haptic.PanelPage)
+        panel.open(symbols)
+        panel.visibility = View.VISIBLE
+        logExact("panel open on ${if (symbols) "symbols" else "special keys"}")
+    }
+
+    private fun closeExactPanel() {
+        val panel = exactPanel ?: return
+        if (panel.visibility != View.VISIBLE) return
+        panel.visibility = View.GONE
+        logExact("panel closed")
+    }
+
+    /** A symbol from the panel goes in as text, as one from the Sym panel does in exact typing. */
+    private fun exactPanelText(text: String) {
+        haptics.exactKey()
+        commitExact(text)
+    }
+
+    /**
+     * In exact typing, Sym opens and closes the panel, as a PC has no Sym key (owner, #176), and Back closes it. Their repeats
+     * and releases stay here, through [pickerKey].
+     */
+    private fun exactPanelKey(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (!editing || !field.exact) return false
+        // Alt + Sym keeps its own job, the next keyboard.
+        val sym = code == KeyEvent.KEYCODE_SYM && modifiers.alt == Modifiers.Level.Off
+        if (!sym && !(code == KeyEvent.KEYCODE_BACK && exactPanelOpen && backShown)) return false
+        if (event.repeatCount == 0) {
+            if (code == KeyEvent.KEYCODE_SYM && !exactPanelOpen) openExactPanel(symbols = true) else closeExactPanel()
+            if (code == KeyEvent.KEYCODE_BACK) backLog("Back taken: closed exact typing's panel")
+        }
+        pickerKey = code
+        return true
     }
 
     /** Only TitanKeys Debug writes these lines, to find faults in exact typing. They hold key codes and states, never text. */

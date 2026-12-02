@@ -321,4 +321,68 @@ private fun exactRemote(alt: Int, shift: Int, ctrl: Int, symbol: (Int) -> Int) {
     same(ExactTyping.insetTop(2200, exact = true, panelOpen = false, closedTop = 2200), 2200, "no panel: the keyboard's own top")
     same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = null), 1500, "no top known yet: the keyboard's own")
     same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = 1000), 1500, "never above the keyboard itself")
+    exactPanel()
+}
+
+/** #176, the owner's final spec: the special keys in a PC's layout, then the symbols; Sym opens on the symbols, a swipe up on the keys. */
+private fun exactPanel() {
+    val special = ExactKeys.SPECIAL
+    val byLabel = special.cells.associateBy { it.label }
+    for (n in 1..12) same(byLabel["F$n"]?.let { it.row to it.code }, 0 to KeyEvent.KEYCODE_F1 + n - 1, "F$n on the top row")
+    for ((label, code) in listOf("Ins" to KeyEvent.KEYCODE_INSERT, "Del" to KeyEvent.KEYCODE_FORWARD_DEL, "Home" to KeyEvent.KEYCODE_MOVE_HOME,
+            "End" to KeyEvent.KEYCODE_MOVE_END, "PgUp" to KeyEvent.KEYCODE_PAGE_UP, "PgDn" to KeyEvent.KEYCODE_PAGE_DOWN,
+            "←" to KeyEvent.KEYCODE_DPAD_LEFT, "↑" to KeyEvent.KEYCODE_DPAD_UP, "↓" to KeyEvent.KEYCODE_DPAD_DOWN, "→" to KeyEvent.KEYCODE_DPAD_RIGHT))
+        same(byLabel[label]?.code, code, "$label is on the special keys")
+    for ((over, under) in listOf("Ins" to "Del", "Home" to "End", "PgUp" to "PgDn", "↑" to "↓")) {
+        val top = byLabel.getValue(over)
+        val bottom = byLabel.getValue(under)
+        check(top.row + 1 == bottom.row && top.column == bottom.column && top.span == bottom.span, "$over over $under, as on a PC")
+    }
+    val down = byLabel.getValue("↓")
+    check(byLabel.getValue("←").let { it.row == down.row && it.column + it.span == down.column } &&
+        byLabel.getValue("→").let { it.row == down.row && down.column + down.span == it.column }, "the arrows are an inverted T")
+    val taken = HashSet<Pair<Int, Int>>()
+    for (cell in special.cells) for (column in cell.column until cell.column + cell.span) {
+        check(cell.row in 0 until ExactKeys.ROWS && column in 0 until special.columns, "${cell.label} is inside the page")
+        check(taken.add(cell.row to column), "${cell.label} overlaps no other key")
+    }
+    // A tap finds the key under it, across its whole width, and nothing in a gap.
+    same(ExactKeys.cellAt(special, 0f, 1200f, 0)?.label, "F1", "the left edge of the top row")
+    same(ExactKeys.cellAt(special, 1199f, 1200f, 0)?.label, "F12", "its right edge")
+    same(ExactKeys.cellAt(special, 850f, 1200f, 1)?.label, "↑", "↑ over ↓")
+    same(ExactKeys.cellAt(special, 650f, 1200f, 1), null, "the gap beside ↑")
+    same(ExactKeys.cellAt(special, 1200f, 1200f, 0), null, "past the edge")
+    // The symbols: ten to a row, three rows to a page, a group on as many pages as it needs.
+    val symbols = (1..45).map { "s$it" }
+    same(ExactKeys.symbolPages(45), 2, "45 symbols take two pages")
+    same(ExactKeys.symbolPages(0), 1, "an empty group still shows one page")
+    same(ExactKeys.symbolPage(symbols, 0).cells.size, 30, "a full page")
+    same(ExactKeys.symbolPage(symbols, 1).cells.map { it.text }, symbols.drop(30), "the rest on the next")
+    same(ExactKeys.symbolPage(symbols, 0).cells[12].let { Triple(it.row, it.column, it.text) }, Triple(1, 2, "s13"), "in rows of ten")
+    // Swipes on the screen.
+    same(ExactKeys.swipe(-100f, 10f, 50f), ExactKeys.Swipe.Left, "left")
+    same(ExactKeys.swipe(10f, -100f, 50f), ExactKeys.Swipe.Up, "up")
+    same(ExactKeys.swipe(10f, 100f, 50f), ExactKeys.Swipe.Down, "down")
+    same(ExactKeys.swipe(30f, -30f, 50f), ExactKeys.Swipe.None, "too short")
+    // Sym opens on the symbols, a swipe up on the special keys; sideways switches, up and down turn a group's pages.
+    val state = ExactKeys.State(listOf(symbols, listOf("€", "£")))
+    state.open(symbols = true)
+    check(state.symbols && state.group == 0 && state.sub == 0, "Sym opens on the symbols' first page")
+    same(state.swipe(ExactKeys.Swipe.Up), true, "up turns to the group's next page")
+    same(state.swipe(ExactKeys.Swipe.Up), false, "not past its last")
+    same(state.swipe(ExactKeys.Swipe.Down), true, "down turns back")
+    same(state.swipe(ExactKeys.Swipe.Left), false, "left on the symbols, the last page, does nothing")
+    same(state.pickGroup(1), true, "a group's mark opens it")
+    same(state.page.cells.map { it.label }, listOf("€", "£"), "with its symbols")
+    same(state.swipe(ExactKeys.Swipe.Right), true, "right goes to the special keys")
+    same(state.page, ExactKeys.SPECIAL, "which show")
+    same(state.swipe(ExactKeys.Swipe.Up), false, "up on the special keys does nothing")
+    same(state.swipe(ExactKeys.Swipe.Left), true, "left goes back to the symbols")
+    same(state.group to state.sub, 0 to 0, "at their first page")
+    state.open(symbols = false)
+    same(state.page, ExactKeys.SPECIAL, "a swipe up on the bar opens on the special keys")
+    val none = ExactKeys.State(emptyList())
+    none.open(symbols = true)
+    same(none.page, ExactKeys.SPECIAL, "with no symbols the special keys show")
+    same(none.swipe(ExactKeys.Swipe.Left), false, "and there's nothing to swipe to")
 }

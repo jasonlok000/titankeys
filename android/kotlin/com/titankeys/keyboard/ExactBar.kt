@@ -7,21 +7,25 @@ import android.graphics.drawable.InsetDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.WindowInsets
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import kotlin.math.abs
 
 /**
  * The bar for exact typing (experimental), as tall as the strip and worked by touch: chips for Shift, Alt and Ctrl, then Esc, Tab
- * and "more", which flips to the arrows, Home, End, Page up, Page down and F1 to F12. A tap on a chip turns it on for the next key,
- * a long press locks it. Like the strip, it keeps clear of the screen's rounded corners and the gesture handle, and its labels sit
- * on the bar's line ([StripFit.LINE_DP]), in the same place by the screen's border; a chip's box hugs its label there, inside the
+ * and "more". "More", or a swipe up on the bar, opens exact typing's panel on its special keys ([ExactPanel], #176), as a swipe up
+ * opens the Chinese bar's bigger menu. A tap on a chip turns it on for the next key, a long press locks it. Like the strip, it
+ * keeps clear of the screen's rounded corners and the gesture handle, and its labels sit on the bar's line ([StripFit.LINE_DP]), in the same place by the screen's border; a chip's box hugs its label there, inside the
  * bar, while the whole cell still takes the touch.
  */
 internal class ExactBar(
     context: Context,
     private val chip: (ExactTyping.BarKey, Boolean) -> Unit,
     private val key: (Int) -> Unit,
+    /** A swipe up on the bar, or More: the panel opens on its special keys. */
+    private val more: () -> Unit,
 ) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
     // The labels are made just below and read these, so they come first.
@@ -39,32 +43,17 @@ internal class ExactBar(
             onHold { chip(barKey, true); true }
         }
     }
-    private val first = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-    private val second = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-    private val secondScroll = HorizontalScrollView(context).apply {
-        isHorizontalScrollBarEnabled = false
-        addView(second)
-    }
     private var navigationInset = 0
     private var corners = Corners.None
 
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        for (view in chips.values) first.addView(view, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        first.addView(keyView("Esc", KeyEvent.KEYCODE_ESCAPE), LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        first.addView(keyView("Tab", KeyEvent.KEYCODE_TAB), LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        first.addView(label(context.getString(R.string.exact_bar_more)).apply { setOnClickListener { page(second = true) } },
+        for (view in chips.values) addView(view, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        addView(keyView("Esc", KeyEvent.KEYCODE_ESCAPE), LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        addView(keyView("Tab", KeyEvent.KEYCODE_TAB), LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        addView(label(context.getString(R.string.exact_bar_more)).apply { setOnClickListener { more() } },
             LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        second.addView(label("‹").apply { setOnClickListener { page(second = false) } }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-        for ((name, code) in listOf("←" to KeyEvent.KEYCODE_DPAD_LEFT, "↑" to KeyEvent.KEYCODE_DPAD_UP,
-                "↓" to KeyEvent.KEYCODE_DPAD_DOWN, "→" to KeyEvent.KEYCODE_DPAD_RIGHT, "Home" to KeyEvent.KEYCODE_MOVE_HOME,
-                "End" to KeyEvent.KEYCODE_MOVE_END, "PgUp" to KeyEvent.KEYCODE_PAGE_UP, "PgDn" to KeyEvent.KEYCODE_PAGE_DOWN) +
-                (1..12).map { "F$it" to KeyEvent.KEYCODE_F1 + it - 1 })
-            second.addView(keyView(name, code), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-        addView(first, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        addView(secondScroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        page(second = false)
         setOnApplyWindowInsetsListener { _, insets ->
             navigationInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
             corners = Corners.of(insets, display)
@@ -98,9 +87,41 @@ internal class ExactBar(
         }
     }
 
-    private fun page(second: Boolean) {
-        first.visibility = if (second) GONE else VISIBLE
-        secondScroll.visibility = if (second) VISIBLE else GONE
+    /** Where a finger landed, for a swipe up on the bar, which opens the panel and types nothing. */
+    private var downX = 0f
+    private var downY = 0f
+    private var swiping = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                swiping = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val up = downY - event.y
+                if (!swiping && up > touchSlop && up > abs(event.x - downX)) swiping = true
+            }
+        }
+        return swiping
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                swiping = false
+            }
+            MotionEvent.ACTION_UP -> {
+                if (swiping && ExactKeys.swipe(event.x - downX, event.y - downY, dp(SWIPE_UP)) == ExactKeys.Swipe.Up) more()
+                swiping = false
+            }
+            MotionEvent.ACTION_CANCEL -> swiping = false
+        }
+        return true
     }
 
     /**
@@ -151,5 +172,7 @@ internal class ExactBar(
         const val SMALLEST_TEXT = Strip.SMALLEST_TEXT
         /** The room in a chip's box above and below its label, in dp. */
         private const val PAD = 4f
+        /** How far a finger swipes up on the bar to open the panel, in dp: the Sym panel's screen swipe. */
+        private const val SWIPE_UP = 40f
     }
 }

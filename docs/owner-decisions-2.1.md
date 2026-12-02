@@ -1135,3 +1135,6 @@ Owner, trying Debug 5f4d7224: "Rn chinese suggestion (first word) doesn't get up
   - Typing a space before a mark ("like :") is fixed like an autocorrection that can be undone, never refused.
   - #118 final: flick to pick is unreliable with swiping on, so it's on by default with swiping off and can't be turned on while swiping is on.
   - Try it must use the language's Chinese input methods too.
+- **Undo scope (owner, 2026-12-02):** an undo restores the word and protects only the occurrences of it already in the text; new occurrences are judged fresh. Replaces "blocked for the rest of the message" (#105).
+- **Marks decide waiting words (owner, 2026-12-02):** a word waiting for its apostrophe is decided at any mark with at least one other word ("its fine." → "it's fine.").
+- **Mark spacing (owner, 2026-12-02):** a space before a mark is fixed at the next space ("like : " → "like: ", "like :this " → "like: this "), undone by Backspace; never fixed while typing the mark.

@@ -90,7 +90,10 @@ internal object InputMethodList {
      * The Rime schemas of the input methods that are on (Settings > Languages), `"engine": { "rime": "<schema>" }`: what
      * Rime's data copy keeps (RimeAssets.schemasOn; docs/studies/3.0-storage.md).
      */
-    fun rimeSchemasOn(context: Context): Set<String> = index(context).on(TypingSettings.inputMethods(context))
+    fun rimeSchemasOn(context: Context): Set<String> = index(context).let { index ->
+        // A Try it box's input method counts as on while it's tried (PracticeInputMethod.trying).
+        PracticeInputMethod.onWhileTrying(index.on(TypingSettings.inputMethods(context)), PracticeInputMethod.method(PracticeInputMethod.trying, index))
+    }
         .filter { it.engine == com.titankeys.rime.RimeEngine.ENGINE }
         .mapNotNull { entry -> load(context, entry.id)?.engineArg }
         // A schema with lazy sounds brings its strict twin, which the setting may pick at any time (RimeEngine.LAZY_SOUNDS).

@@ -1058,6 +1058,26 @@ private fun aKeyPressClearsTheLiftedPath() {
     fading.keyPressed()
     same(fading.scene, GestureDisplay.Scene.None, "and one already fading too")
     same(fading.swipeCarriesOn(), false, "so no touch after it carries that path on")
+    // The owner's phone check (2026-12-02): the finger pressing a key touches the touchpad first, soon enough after the lift to
+    // carry the path on, so the path wasn't leaving when the key came, and it faded.
+    val touched = GestureDisplay()
+    touched.swipePoint(.1f, .1f, 0, 0L)
+    touched.swipePoint(.3f, .1f, 0, 10L)
+    touched.advance(100L, 1f)
+    touched.swipeEnded(100L, 250L)
+    touched.advance(150L, 1f)
+    same(touched.swipeCarriesOn(), true, "A touch soon after the lift carries the path on")
+    touched.keyPressed()
+    same(touched.scene, GestureDisplay.Scene.None, "A key pressed by that touch takes the path away at once")
+    val drawnOn = GestureDisplay()
+    drawnOn.swipePoint(.1f, .1f, 0, 0L)
+    drawnOn.swipePoint(.3f, .1f, 0, 10L)
+    drawnOn.advance(100L, 1f)
+    drawnOn.swipeEnded(100L, 250L)
+    drawnOn.swipeCarriesOn()
+    drawnOn.swipePoint(.5f, .1f, 0, 150L)
+    drawnOn.keyPressed()
+    same(drawnOn.scene, GestureDisplay.Scene.Swipe, "A carried path the finger draws on stays: it is being drawn")
 }
 
 /** A tap then a held touch steers: the tap's glow grows to the full width and stays as part of the steering, with no gap. */

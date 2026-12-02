@@ -119,6 +119,7 @@ internal class Languages(
         val index = InputMethodList.index(context)
         val setting = TypingSettings.inputMethods(context)
         val sample = PracticeInputMethod.method(sampleId, index)
+        PracticeInputMethod.trying = sample?.id
         val enabled = PracticeInputMethod.onWhileTrying(index.on(setting), sample)
         if (on.any { old -> old.engine == RimeEngine.ENGINE && enabled.none { it.id == old.id } }) rimeAssetsPending = true
         on = enabled
@@ -192,7 +193,9 @@ internal class Languages(
     fun variant() {
         barWords()
         val engine = loadedEngine ?: return
-        val chosen = TypingSettings.chineseVariant(context)
+        val setting = TypingSettings.chineseVariant(context)
+        // A Try it box types characters even before a variant is picked ([PracticeInputMethod.chineseVariant]).
+        val chosen = if (practising) PracticeInputMethod.chineseVariant(loaded.id, setting) else setting
         for (option in CHINESE_VARIANTS) engine.option(option, option == chosen)
         engine.option(ChineseKeys.PLAIN_PUNCTUATION, TypingSettings.chinesePlainPunctuation(context))
         engine.option(com.titankeys.rime.RimeEngine.LAZY_SOUNDS, TypingSettings.lazySounds(context, current.id))

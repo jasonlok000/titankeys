@@ -179,29 +179,60 @@ class Autocorrect(
     /** Called for each typed key, so the word data loads when it is needed and is freed when it is not. */
     val using: () -> Unit = {},
 ) {
+    /**
+     * The undone words protected for the word being looked at now ([protectAt]): the correctors read this set. An undo protects the
+     * occurrences of its word already in the text, not the ones typed after it (owner, 2026-12-02).
+     */
     val rejected = HashSet<String>()
     val recent = RecentWords()
     var corrector: TypedCorrector? = null
 
+    /** An undone [word], in lower case, protected where it occurs before [end] in the field. */
+    private class Protection(val word: String, val end: Int)
+    private val protections = ArrayList<Protection>()
+
     /** Another field starts another session, in which undone words get a new chance. */
-    fun newField() = rejected.clear()
+    fun newField() = clearProtections()
 
     /**
-     * The message was sent, or its field emptied: an undo blocks a fix for the message it was in, not for the whole chat box,
+     * The message was sent, or its field emptied: an undo protects words in the message it was in, not in the whole chat box,
      * where a chat app keeps one field all day (#105, owner 2026-12-01).
      */
-    fun messageSent() = rejected.clear()
+    fun messageSent() = clearProtections()
+
+    private fun clearProtections() {
+        protections.clear()
+        rejected.clear()
+    }
+
+    /**
+     * The word about to be looked at starts at [position] in the field: an undone word is protected there only if that occurrence
+     * was already in the text at its undo, that is if it starts before where the undo left the cursor. A new occurrence typed after
+     * the undo is judged fresh, as any word (owner, 2026-12-02). A negative [position], for a place not known, protects them all.
+     */
+    fun protectAt(position: Int) {
+        rejected.clear()
+        for (protection in protections) if (position < 0 || position < protection.end) rejected += protection.word
+    }
 
     /** [word] in lower case as the corrector lowers it: by Turkish's rules in Turkish ([TypedCorrector.lowered]). */
     private fun lowered(word: String) = corrector?.lowered(word) ?: word.lowercase()
 
-    fun undone(word: String) {
-        rejected += lowered(word)
+    /**
+     * Backspace put [word] back as typed, with the cursor at [end] in the field: that occurrence, and the others already before it,
+     * stay as they are ([protectAt]). Nothing permanent changes here: [keep] learns a word kept twice.
+     */
+    fun undone(word: String, end: Int = Int.MAX_VALUE) {
+        val lower = lowered(word)
+        protections += Protection(lower, end)
+        rejected += lower
     }
 
     /** The user took a fix back and then changed the word, so they were only editing. */
     fun notKept(word: String) {
-        rejected -= lowered(word)
+        val lower = lowered(word)
+        protections.removeAll { it.word == lower }
+        rejected -= lower
     }
 
     /** The user kept a word they had undone: noted the first time, learned the second. [before] is the text before it. */
@@ -422,8 +453,8 @@ class TypedCorrector(
      * The waiting [word]'s form with an apostrophe, or null to keep it. [before] is the text before it and [after] the words after it,
      * each with its space. It runs the model, which takes a while, so it runs away from the keyboard's thread.
      */
-    fun contextApostrophe(before: String, word: String, after: String): String? =
-        apostrophes?.takeIf { on(FixKind.CONTEXT_APOSTROPHES) }?.decide(before, word, after)
+    fun contextApostrophe(before: String, word: String, after: String, marked: Boolean = false): String? =
+        apostrophes?.takeIf { on(FixKind.CONTEXT_APOSTROPHES) }?.decide(before, word, after, marked)
             // The word is behind the cursor by now. Small fixes only puts in an apostrophe ("its" to "it's", "were" to "we're"),
             // never other letters ("their" to "they're", "your" to "you're"): that's Bold's (owner, 2026-11-20).
             ?.takeIf { lexicon.earlierWords() != EarlierWords.SMALL || EarlierWords.apostropheOnly(word, it) }

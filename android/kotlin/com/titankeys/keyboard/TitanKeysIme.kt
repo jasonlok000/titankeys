@@ -175,8 +175,10 @@ class TitanKeysIme : InputMethodService() {
     private var typedInField = false
     private var fieldStartedAt = 0L
     private val backPush = BackPush()
-    /** Back hid the strip, so it stays hidden in this field until you tap the field or type. */
+    /** Back hid the strip, so it stays hidden in this field until you tap the field or type. An app's own hide does too (#189). */
     private var hiddenByBack = false
+    /** The box whose app hid the keyboard itself ([AppHide], #189). */
+    private val appHide = AppHide()
     /** This new box waits for a key or a tap, as after Back, and the touchpad acts as with no field until then. See [WaitForTyping]. */
     private var waitingToType = false
     /** It's the home screen's box, and the launcher hasn't asked for the keyboard: no box yet, keys go to the launcher (#181). */
@@ -189,6 +191,8 @@ class TitanKeysIme : InputMethodService() {
     private val lastUp = WaitForTyping.LastUp()
     /** A field the keys and the touchpad type in: one that isn't waiting. */
     private val typingField get() = editing && !waitingToType
+    /** A field typed in with the bar up: not waiting, nor hidden by Back or its app. Any other is held as no field (#191). */
+    private val typingShown get() = TouchpadHold.typingShown(editing, waitingToType, hiddenByBack)
     /** The home app is in front: the last input started there (#148). */
     private var onHome = false
     private var inLauncher = false
@@ -222,6 +226,10 @@ class TitanKeysIme : InputMethodService() {
     /** Where the current Sym press is: waiting for a hold, or the switcher it opened or closes ([SymPress]). */
     private val symPress = SymPress()
     private val symHeld = Runnable { openSwitchOverlay() }
+    /** A held Sym brought the switcher up in a box whose window was down: how the box was, to go back to ([SymWhereHidden]). */
+    private var switcherFrom: SymWhereHidden.Box? = null
+    /** The Sym press waiting for its hold went on to the launcher too, as every key on the home screen's wait does (#181). */
+    private var symPassedOn = false
     /** In Smart Launcher's search field the Back service hears the keys first and takes them for the keyboard. See [updateKeyWatch]. */
     private var watchingKeys = false
     private val panelKeys = PanelKeyFilter()
@@ -1544,7 +1552,7 @@ class TitanKeysIme : InputMethodService() {
 
     private val releaseHighTouchpad = Runnable { BackService.releaseTouchpad(overlayEvent) }
 
-    private fun holdWanted() = TouchpadHold.wanted(TypingSettings.touchpadOnlyInFields(this), typingField, overlay.up,
+    private fun holdWanted() = TouchpadHold.wanted(TypingSettings.touchpadOnlyInFields(this), typingShown, overlay.up,
         BackService.enabled(this), hold.lettingGo, homeFree())
 
     /** The home screen is in front with its shortcuts kept, so the touchpad and the keys are the phone's there (#148). */
@@ -1596,7 +1604,7 @@ class TitanKeysIme : InputMethodService() {
         val wasHeld = hold.held
         hold.hidden()
         // With a field, the strip takes over the window that is already up.
-        if (wasHeld && !typingField) hideHeldWindow()
+        if (wasHeld && !typingShown) hideHeldWindow()
     }
 
     /**
@@ -2029,6 +2037,9 @@ class TitanKeysIme : InputMethodService() {
         main.removeCallbacks(symHeld)
         symDown = null
         symPress.reset()
+        symPassedOn = false
+        // A new box has its own hidden state: a switcher's from the box before is no longer to go back to.
+        if (!restarting) switcherFrom = null
         closePicker()
         // A subtype restart can follow replay before Space commits its syllable.
         if (code == null) languages.engine?.reset()
@@ -2050,8 +2061,10 @@ class TitanKeysIme : InputMethodService() {
             fieldStartedAt = SystemClock.uptimeMillis()
             if (editing && fieldStartedAt - keyToAppAt < KEY_TWICE_MILLIS)
                 keyAudit("A field started ${fieldStartedAt - keyToAppAt} ms after a key went to the app with no field (${info.packageName})")
-            // Apps also restart input on the field that stays, so only a new start ends what Back did.
-            hiddenByBack = false
+            // Apps also restart input on the field that stays, so only a new start ends what Back did; not one of the box the app
+            // just hid itself (#189).
+            hiddenByBack = editing && appHide.keepsHidden(info.packageName, info.fieldId, restarting = false, now = fieldStartedAt)
+            if (!hiddenByBack) appHide.clear()
         }
         // Up now, or up in this very box a moment ago: Android starting it again, as when a held Sym switches language (#185).
         val keyboardUp = window.window?.decorView?.windowVisibility == View.VISIBLE ||
@@ -2321,7 +2334,7 @@ class TitanKeysIme : InputMethodService() {
     // In an app where the user hid the bar, the strip draws nothing and keeps one pixel, so the keyboard's window stays up: keys,
     // holds, Alt and the panel work as before, and the app never sees the keyboard go away. The panel opens over it as usual.
     // While an engine's code is being built, its row shows wherever the bar is hidden (#135): see [CodeRow].
-    private fun showSuggestions() = CodeRow.barShown(barAllowed(), codeOnBar(), field.exact)
+    private fun showSuggestions() = CodeRow.barShown(barAllowed(), codeOnBar(), field.exact, picker is LanguagePicker.Switch)
 
     /** The bar may show here: the setting, the empty home search and the apps where the user hid it. */
     private fun barAllowed() = TypingSettings.suggestionBar(this) && (!inLauncher || launcherFieldHasText) && !barHidden
@@ -2411,6 +2424,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     override fun onWindowHidden() {
+        val recycled = recycling || recycleAwaitsHide
         noteLeftBox()
         windowShown = false
         titanTools.idle(this)
@@ -2446,8 +2460,15 @@ class TitanKeysIme : InputMethodService() {
         // A delayed hide from the previous app arrives just after this field starts. A later hide, or one
         // after you have typed, is the app's own, such as a tap outside the field or a Done key.
         cancelShowStrip()
-        if (editing && !typedInField && SystemClock.uptimeMillis() - fieldStartedAt < STALE_HIDE_MILLIS) {
+        val stale = editing && !typedInField && SystemClock.uptimeMillis() - fieldStartedAt < STALE_HIDE_MILLIS
+        if (stale) {
             main.post(showStrip)
+        } else if (AppHide.isAppsOwn(editing, field.exact, hiddenByBack || waitingToType, recycled, stale)) {
+            // The app hid the keyboard itself, as Google Maps does: it stays hidden as after Back, until a key, a tap or the app's
+            // own show. Before, the box starting again brought the bar back over the app's hide (#189).
+            currentInputEditorInfo?.let { appHide.hid(it.packageName, it.fieldId, SystemClock.uptimeMillis()) }
+            hiddenByBack = true
+            keyAudit("The app hid the keyboard itself: it stays hidden in this box until a key or a tap")
         }
         updateHold()
     }
@@ -2462,6 +2483,9 @@ class TitanKeysIme : InputMethodService() {
     private fun showStripAfterBack() {
         if (!hiddenByBack) return
         hiddenByBack = false
+        appHide.clear()
+        // The hold gives way to the bar (#191).
+        updateHold()
         stopWaiting()
         main.post(showStrip)
     }
@@ -2470,10 +2494,12 @@ class TitanKeysIme : InputMethodService() {
         cancelShowStrip()
         cancelRecycle()
         main.removeCallbacks(sendBack)
-        // The app has lost the keyboard, so coming back to it counts as a new start.
+        // The app has lost the keyboard, so coming back to it counts as a new start: an app's own hide too (#189).
         hiddenByBack = false
+        appHide.clear()
         waitingToType = false
         waitingForLauncher = false
+        switcherFrom = null
         super.onUnbindInput()
     }
 
@@ -3122,6 +3148,17 @@ class TitanKeysIme : InputMethodService() {
     /** The selection the bar shows, for a strip that is made after it, as [barWords] is. */
     private var barSelected: String? = null
 
+    /**
+     * The box ended: the bar keeps none of its words or selection, so the frame Android shows as the keyboard comes back, in
+     * this app or another, is neutral; the next box's own come with its start (#187).
+     */
+    private fun clearBarForNextBox() {
+        barWords = emptyList()
+        barSelected = null
+        strip?.words = emptyList()
+        strip?.selected = null
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         noteLeftBox()
         windowShown = false
@@ -3130,6 +3167,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        clearBarForNextBox()
         backKept = false
         engineEditor = null
         clearKeyPreview()
@@ -3154,6 +3192,7 @@ class TitanKeysIme : InputMethodService() {
         numbers = null
         waitingToType = false
         waitingForLauncher = false
+        switcherFrom = null
         updateKeyWatch()
         rawLog?.finish()
         rawLog = null
@@ -3191,7 +3230,7 @@ class TitanKeysIme : InputMethodService() {
      * that all wrote 0). Android builds the reported status from this method, so while the hold is on with no field it says
      * visible. The window itself stays off the screen, as [holdWindow] leaves it.
      */
-    override fun isInputViewShown(): Boolean = super.isInputViewShown() || TouchpadHold.reportsVisible(hold.held, typingField)
+    override fun isInputViewShown(): Boolean = super.isInputViewShown() || TouchpadHold.reportsVisible(hold.held, typingShown)
 
     /** Android calls this when you tap the field, so the tap also brings the strip back after Back. */
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
@@ -3212,7 +3251,9 @@ class TitanKeysIme : InputMethodService() {
             }
         }
         hiddenByBack = false
+        appHide.clear()
         stopWaiting()
+        updateHold()
         return editing
     }
 
@@ -4588,6 +4629,7 @@ class TitanKeysIme : InputMethodService() {
         // was (an engine state that didn't change) is still the one on the bar, and Enter still types its code.
         if (strip?.notice == open.notice) return open
         picker = null
+        if (open is LanguagePicker.Switch) switcherClosed()
         setPaging()
         return null
     }
@@ -4595,6 +4637,7 @@ class TitanKeysIme : InputMethodService() {
     private fun showPicker(open: LanguagePicker) {
         if (open !is LanguagePicker.Choices || !open.state.composing || open.state.commit.isNotEmpty()) replayedCode = false
         closeMenu()
+        if (picker is LanguagePicker.Switch && open !is LanguagePicker.Switch) switcherClosed()
         picker = open
         if (open is LanguagePicker.Switch) {
             val row = open.opened?.methods?.joinToString(",") { it.id }
@@ -4628,6 +4671,7 @@ class TitanKeysIme : InputMethodService() {
         heldRowKey = -1
         val open = picker ?: return
         picker = null
+        if (open is LanguagePicker.Switch) switcherClosed()
         strip?.pickerMark = -1
         if (strip?.notice == open.notice) strip?.notice = null
         setPaging()
@@ -4984,7 +5028,9 @@ class TitanKeysIme : InputMethodService() {
      * 2026-11-17: "The Yale Chinese indicator is not showing in the suggestion").
      */
     private fun showInputMark() {
-        strip?.inputMark = if (languages.current.isEnglish) "" else markLabel()
+        // The input method being switched to, at once: while it loads, the bar never shows the last one's mark (#187).
+        strip?.inputMark = SwitchOverlay.markAtStart(languages.on, languages.target, languages.current.id, languages.current.label,
+            languages.englishOnly)
     }
 
     /** The mark at Q: the language's where it has one input method on, else the input method's ([SwitchOverlay.markLabel]). */
@@ -5224,12 +5270,79 @@ class TitanKeysIme : InputMethodService() {
                 symLog("Sym held: two languages, so ${destination.id} types now")
                 languages.on.firstOrNull { it.id == destination.id }?.let(::switchLanguage)
             }
-            is SwitchPick.Row -> showPicker(LanguagePicker.Switch(on, destination.language, current))
+            is SwitchPick.Row -> {
+                showSwitcherWindow()
+                showPicker(LanguagePicker.Switch(on, destination.language, current))
+            }
             null -> {
                 symLog("Sym held: the input method overlay opens")
+                showSwitcherWindow()
                 showPicker(LanguagePicker.Switch(on, SwitchOverlay.opening(on), current))
             }
         }
+    }
+
+    private fun hiddenBox() = SymWhereHidden.Box(hiddenByBack, waitingToType, waitingForLauncher)
+
+    /**
+     * A held Sym in a box whose window is down (after Back, a waiting box, the home screen's wait): the window comes up for the
+     * switcher, and [switcherClosed] puts the box back as it was (owner, 2026-12-02). Where only the bar is hidden, the window is up
+     * already and the bar shows for the switcher ([showSuggestions]).
+     */
+    private fun showSwitcherWindow() {
+        val box = hiddenBox()
+        if (!box.windowHidden || switcherFrom != null) return
+        switcherFrom = box
+        symLog("Sym held in a hidden box ($box): the window comes up for the switcher")
+        val shown = box.shown()
+        hiddenByBack = shown.hiddenByBack
+        waitingToType = shown.waitingToType
+        waitingForLauncher = shown.waitingForLauncher
+        updateKeyWatch()
+        updateHold()
+        main.removeCallbacks(restoreHiddenBox)
+        main.post(showStrip)
+    }
+
+    /** The switcher closed: once it hasn't opened again straight away (a language's own row), the box goes back to how it was. */
+    private fun switcherClosed() {
+        if (switcherFrom == null) return
+        main.removeCallbacks(restoreHiddenBox)
+        main.post(restoreHiddenBox)
+    }
+
+    private val restoreHiddenBox = Runnable {
+        val box = switcherFrom ?: return@Runnable
+        if (picker is LanguagePicker.Switch) return@Runnable
+        switcherFrom = null
+        symLog("Switcher closed: the box hides again as it was ($box)")
+        cancelShowStrip()
+        hiddenByBack = box.hiddenByBack
+        waitingToType = box.waitingToType
+        waitingForLauncher = box.waitingForLauncher
+        updateKeyWatch()
+        updateHold()
+        if (editing && inputViewShown) try {
+            requestHideSelf(0)
+        } catch (error: RuntimeException) {
+            Log.w(LOG_TAG, "Could not hide the keyboard after the switcher", error)
+        }
+    }
+
+    /**
+     * Sym on the home screen's wait (#181): its press goes on to the launcher as every key there does, and a hold opens the
+     * switcher as anywhere. True if the key is taken here: a repeat of a press waiting for its hold, or of the one that opened it.
+     */
+    private fun launcherSym(event: KeyEvent): Boolean {
+        if (event.repeatCount > 0) return symPassedOn && (symPress.waiting || picker is LanguagePicker.Switch)
+        if (!SymWhereHidden.passesOn(hiddenBox()) || symWhyNot() != null) return false
+        if (symPress.press(0, false) { true } != SymPress.Press.Wait) return false
+        symDown = KeyEvent(event)
+        symPassedOn = true
+        val millis = TypingSettings.holdSymbolMillis(this).toLong()
+        symLog("Sym on the home screen's wait: it goes on to the launcher, and waits ${millis} ms for a hold")
+        main.postDelayed(symHeld, millis)
+        return false
     }
 
     /**
@@ -5293,7 +5406,16 @@ class TitanKeysIme : InputMethodService() {
         main.removeCallbacks(symHeld)
         symLog("Sym let go${down?.let { " after ${SystemClock.uptimeMillis() - it.downTime} ms" }.orEmpty()}: " +
             if (release == SymPress.Release.Kept) "the switcher's" else "Sym as usual")
+        val passedOn = symPassedOn
+        symPassedOn = false
         if (release == SymPress.Release.Kept || down == null) return true
+        when (SymWhereHidden.tap(passedOn, hiddenBox())) {
+            // Its press went on to the launcher already: so does its release.
+            SymWhereHidden.Tap.ToLauncher -> return false
+            // As any key in a box hidden by Back or waiting: the bar comes back, then Sym does what it does.
+            SymWhereHidden.Tap.BarBack -> showStripAfterBack()
+            SymWhereHidden.Tap.Usual -> {}
+        }
         // A tap steps back: with a code pending it clears the code and opens nothing (owner, 2026-11-17).
         if (SymHold.tap(codePending()) == SymHold.Tap.ClearCode) {
             clearCode()
@@ -5540,7 +5662,7 @@ class TitanKeysIme : InputMethodService() {
             pickerKey = keyCode
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingField) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingShown) {
             if (event.repeatCount == 0) backLog("Back to the touchpad hold")
             return heldBack(event, down = true)
         }
@@ -5552,6 +5674,8 @@ class TitanKeysIme : InputMethodService() {
         }
         if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) backLog("Back passed on to the app: " +
             if (!editing) "no field" else if (inputViewShown) "the keyboard's window is hidden (stale shown flag)" else "the keyboard is hidden")
+        // A held Sym there opens the switcher all the same; its press still goes on to the launcher (owner, 2026-12-02).
+        if (keyCode == KeyEvent.KEYCODE_SYM && editing && waitingForLauncher && launcherSym(event)) return true
         // A home box the launcher hasn't asked the keyboard for is no box: its keys are the launcher's (#181).
         if (!editing || waitingForLauncher || keyCode == KeyEvent.KEYCODE_BACK) {
             if (keyCode == KeyEvent.KEYCODE_SYM) symLog("Sym outside a field went on to Android")
@@ -5562,8 +5686,10 @@ class TitanKeysIme : InputMethodService() {
         if (takenOver != null) typeTakenOver(emptied = false)
         typedInField = true
         if (touchpad.isGestureKey(event)) return true
-        // Keys like volume reach the keyboard too, but they are not typing.
-        if (!event.isSystem) showStripAfterBack()
+        // Keys like volume reach the keyboard too, but they are not typing. A Sym that may be held waits: its hold shows the
+        // switcher and leaves the box hidden, its tap brings the bar back as any key ([symReleased]).
+        if (!event.isSystem && !SymWhereHidden.waitsForHold(keyCode == KeyEvent.KEYCODE_SYM, editing, hiddenBox()) { symWhyNot() == null })
+            showStripAfterBack()
         // An exact typing app can hide the keyboard by itself, as AnyDesk's own keyboard button does. A key brings the bar back.
         if (field.exact && !event.isSystem && !inputViewShown && !hiddenByBack) {
             logExact("bar back for a key")
@@ -5713,7 +5839,7 @@ class TitanKeysIme : InputMethodService() {
             return true
         }
         if (KeyCapture.waiting?.invoke(event) == true) return true
-        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingField) return heldBack(event, down = false)
+        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingShown) return heldBack(event, down = false)
         // A kept Back push keeps its release, and a push the app had gets its release, whatever changed in between: before, the
         // two were decided by the keyboard's state at each, so the app could get a press with no release or the reverse (key audit,
         // 2026-11-20).
@@ -5733,6 +5859,8 @@ class TitanKeysIme : InputMethodService() {
                     keyAudit("Back: hiding the keyboard, the app stays")
                     hiddenByBack = editing
                     requestHideSelf(0)
+                    // The bar goes and, with Scroll assistant off, the hold keeps the keys from scrolling the app (#191).
+                    updateHold()
                 } else {
                     // The keyboard went while Back was down: the app or Android hid it on the push (WhatsApp, YouTube, ChatGPT and
                     // Smart Launcher all do). The push was for the keyboard, and the keyboard is gone, so nothing else happens: the
@@ -5741,6 +5869,7 @@ class TitanKeysIme : InputMethodService() {
                     // hides the keyboard and immediately back off in the app").
                     keyAudit("Back released after the keyboard hid: nothing more, the app stays")
                     hiddenByBack = editing
+                    updateHold()
                 }
             }
             return true

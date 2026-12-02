@@ -156,7 +156,8 @@ test("the row shows no hover; the bigger menu does", () => {
 });
 
 test("the mark shows whenever an input method that isn't English types, the idle bar included", () => {
-  expect(body(ime, "showInputMark")).toContain("strip?.inputMark = if (languages.current.isEnglish) \"\" else markLabel()");
+  // The input method being switched to marks the bar at once, English none (#187: SwitchOverlay.markAtStart).
+  expect(body(ime, "showInputMark")).toContain("strip?.inputMark = SwitchOverlay.markAtStart(languages.on, languages.target, languages.current.id");
   expect(body(ime, "inputMethodChanged")).toContain("showInputMark()");
   expect(body(strip, "dispatchDraw")).toContain("drawInputMark(canvas)");
 });
@@ -272,7 +273,8 @@ test("the mark over Q takes a tap over the choices row too, not only on the idle
 });
 
 test("while a code is being built, its row shows wherever the bar is hidden (#135, option B)", () => {
-  expect(ime).toContain("private fun showSuggestions() = CodeRow.barShown(barAllowed(), codeOnBar(), field.exact)");
+  // A held Sym's switcher shows there too (owner, 2026-12-02).
+  expect(ime).toContain("private fun showSuggestions() = CodeRow.barShown(barAllowed(), codeOnBar(), field.exact, picker is LanguagePicker.Switch)");
   // The bar is worked out again as the engine's row changes and as it closes, so it hides again once the code is gone.
   expect(body(ime, "showPicker")).toContain("strip?.showSuggestions = showSuggestions()");
   expect(body(ime, "closePicker")).toContain("strip?.showSuggestions = showSuggestions()");

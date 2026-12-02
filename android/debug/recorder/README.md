@@ -107,6 +107,7 @@ In a `text` line, `del` characters before the cursor and `aft` characters after 
 | `choose` | | A word chosen from the strip |
 | `command` | | A key the app handles itself, such as paste. The `sel` lines after it show what changed |
 | `lookalike`, `fullstop`, `spacedrop` | | Automatic changes, with `auto` true: a look-alike swap, two spaces that became a full stop, and a space removed before punctuation or Enter |
+| `spacedropundo` | | Backspace put back, before its mark, a typed space that Space had moved behind it, with `auto` true |
 
 ### Pull the logs over adb (Debug only)
 

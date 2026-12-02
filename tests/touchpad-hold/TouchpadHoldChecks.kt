@@ -25,6 +25,7 @@ fun main() {
     theSameBoxStartingAgainIsNoNewBox()
     aStatusLostAfterBackComesBack()
     aRefusedShowIsTriedAgain()
+    aBoxHiddenByBackOrItsAppIsHeld()
     println("Touchpad hold checks passed")
 }
 
@@ -365,4 +366,23 @@ private fun launcherLettersTakenOver() {
     same(GapKeys.into(true, null, "", null, "h"), GapKeys.Into.Leave, "A box that can't be read is left alone")
     same(GapKeys.into(true, "", null, null, "h"), GapKeys.Into.Leave, "either way")
     check(GapKeys.TAKE_OVER_MILLIS in 100L..GapKeys.WINDOW_MILLIS) { "The box is waited for briefly, not for long" }
+}
+
+/**
+ * #191: with Scroll assistant off, Back in a box hid the bar and the keys then scrolled the app: only a box with no field was held.
+ * A box hidden by Back, or by its app (#189: no bar comes back), is held as no field is; a box with the bar up, or a key or a tap
+ * after Back, gives the touchpad back to typing.
+ */
+private fun aBoxHiddenByBackOrItsAppIsHeld() {
+    fun held(editing: Boolean, waiting: Boolean, hidden: Boolean) = TouchpadHold.wanted(settingOn = true,
+        editing = TouchpadHold.typingShown(editing, waiting, hidden), overlayUp = true, backServiceOn = true)
+    same(held(editing = true, waiting = false, hidden = false), false, "A box with the bar up types: no hold")
+    same(held(editing = true, waiting = false, hidden = true), true, "Back hid the bar: the keys stay blocked")
+    same(held(editing = true, waiting = true, hidden = true), true, "A waiting box: held, as before")
+    same(held(editing = false, waiting = false, hidden = false), true, "No box: held, as before")
+    same(TouchpadHold.reportsVisible(held = true, editing = TouchpadHold.typingShown(true, false, true)), true,
+        "The held status reports the keyboard visible there, so firmware V02.00.06 keeps it on")
+    same(TouchpadHold.typingShown(editing = true, waiting = false, hidden = false), true, "A key or a tap after Back: the bar types again")
+    same(TouchpadHold.wanted(settingOn = false, editing = TouchpadHold.typingShown(true, false, true), overlayUp = true,
+        backServiceOn = true), false, "With Scroll assistant on, nothing is held")
 }

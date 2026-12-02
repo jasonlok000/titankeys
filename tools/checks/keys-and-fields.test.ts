@@ -64,7 +64,9 @@ test("#134: a waiting box shows nothing and types nothing until a key or a tap",
   expect(ime).toContain("private val typingField get() = editing && !waitingToType");
   expect(ime).toContain("(editing && touchpad.accepts(event)).also { if (it && typingField) motion(event) }");
   expect(body("private val overlayEvent")).toContain("if (it && typingField) {");
-  expect(body("private fun holdWanted()")).toContain("typingField");
+  // The hold also treats a box hidden by Back or by its app as no field (#191, #189).
+  expect(body("private fun holdWanted()")).toContain("typingShown");
+  expect(ime).toContain("private val typingShown get() = TouchpadHold.typingShown(editing, waitingToType, hiddenByBack)");
   // A key ends the wait as it ends Back's, and a tap does; an app's hint doesn't.
   expect(body("private fun showStripAfterBack()")).toContain("stopWaiting()");
   const show = body("override fun onShowInputRequested(");

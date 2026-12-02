@@ -9,8 +9,9 @@ package com.titankeys.keyboard
  */
 object CodeRow {
     /**
-     * Whether the bar shows: where it's [allowed] (the setting, the empty home search, the app's own choice), or while a code is
-     * being built ([code]); never in exact typing ([exact]), which has its own bar.
+     * Whether the bar shows: where it's [allowed] (the setting, the empty home search, the app's own choice), while a code is
+     * being built ([code]), or while a held Sym's [switcher] is open (owner, 2026-12-02, [SymWhereHidden]); never in exact typing
+     * ([exact]), which has its own bar.
      */
-    fun barShown(allowed: Boolean, code: Boolean, exact: Boolean) = (allowed || code) && !exact
+    fun barShown(allowed: Boolean, code: Boolean, exact: Boolean, switcher: Boolean = false) = (allowed || code || switcher) && !exact
 }

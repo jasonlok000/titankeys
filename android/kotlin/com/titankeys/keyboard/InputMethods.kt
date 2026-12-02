@@ -208,6 +208,18 @@ object SwitchOverlay {
      * instead"): the language's own mark where it has one input method on (中 with only Yale on, СР with only Serbian
      * Cyrillic), else the input method's (耶, 粵 with two Chinese on).
      */
+    /**
+     * The mark at Q as a box starts: the input method being switched to ([target]) at once, while its files may still load and
+     * [current] is still the last one's, so the first frame never shows the old language (#187). English, or a field that types
+     * English ([englishOnly]), has none.
+     */
+    fun markAtStart(on: List<InputMethodIndex.Entry>, target: String, current: String, currentLabel: String, englishOnly: Boolean): String {
+        if (englishOnly) return ""
+        val entry = on.firstOrNull { it.id == target }
+        if (entry != null) return if (entry.id == InputMethod.ENGLISH_ID) "" else markLabel(on, entry.id, entry.label)
+        return if (current == InputMethod.ENGLISH_ID) "" else markLabel(on, current, currentLabel)
+    }
+
     fun markLabel(on: List<InputMethodIndex.Entry>, current: String, currentLabel: String): String {
         val entry = on.firstOrNull { it.id == current } ?: return currentLabel
         val language = entry.language
@@ -441,6 +453,41 @@ object SymHold {
 }
 
 /**
+ * A held Sym where TitanKeys hides its bar or its window in a box that's connected (owner, 2026-12-02): an empty home search with
+ * "Hide the bar on an empty home search", a box waiting under "Wait for me to start typing", the home screen's box before the
+ * launcher asks for the keyboard (#181), a box after Back, the apps in "Hide the bar in these apps" and "Show the bar" off. The
+ * switcher shows there all the same, with the keyboard's window if it was down, and once it closes the box goes back to how it
+ * was. With no box at all, Sym is as it always was.
+ */
+object SymWhereHidden {
+    /** How a box keeps the keyboard's window down: Back hid it, it waits for a key or a tap, or the launcher hasn't asked yet. */
+    data class Box(val hiddenByBack: Boolean, val waitingToType: Boolean, val waitingForLauncher: Boolean) {
+        val windowHidden get() = hiddenByBack || waitingToType || waitingForLauncher
+
+        /** The same box with the window up for the switcher. */
+        fun shown() = Box(hiddenByBack = false, waitingToType = false, waitingForLauncher = false)
+    }
+
+    /**
+     * Whether a Sym down in [box] waits to see if it's held, instead of bringing the bar back at once as any key there does. [mayWait]
+     * is whether Sym may wait for a hold at all ([SymHold.whyNot] is null).
+     */
+    fun waitsForHold(sym: Boolean, editing: Boolean, box: Box, mayWait: () -> Boolean) = sym && editing && box.windowHidden && mayWait()
+
+    /** On the home screen's wait every key is the launcher's, Sym's press too: only a hold is the keyboard's. */
+    fun passesOn(box: Box) = box.waitingForLauncher
+
+    /** What a Sym tap (let go before the hold) does where it waited in a hidden box: as before the wait, the launcher's or the bar's. */
+    enum class Tap { ToLauncher, BarBack, Usual }
+
+    fun tap(passedOn: Boolean, box: Box) = when {
+        passedOn -> Tap.ToLauncher
+        box.windowHidden -> Tap.BarBack
+        else -> Tap.Usual
+    }
+}
+
+/**
  * In an input method with its own letters (Georgian, Russian), a letter key without Alt, Ctrl or Meta is the keyboard's,
  * Shift or not: it types the key's letter or its Shift letter, and never reaches the app, whose own handling of a Latin key
  * would be wrong (a Shift + W in Georgian once moved the focus out of the field).
@@ -670,4 +717,24 @@ internal object PracticeInputMethod {
     /** The input methods on while a Try it editor types [tried]: the user's own ([enabled]), and [tried] with them for now. */
     fun onWhileTrying(enabled: List<InputMethodIndex.Entry>, tried: InputMethodIndex.Entry?): List<InputMethodIndex.Entry> =
         if (tried == null || enabled.any { it.id == tried.id }) enabled else enabled + tried
+
+    /**
+     * The input method the Try it editor typing now asks for, or null in any other field. Rime's data copy keeps its files while
+     * it's tried (InputMethodList.rimeSchemasOn): an engine's input method that's off had none, so Rime didn't start and the box
+     * typed English (owner, 2026-12-02). The next field clears it, and Rime's next start lets the files go again.
+     */
+    @Volatile var trying: String? = null
+
+    /**
+     * How Chinese characters come out in a Try it box: the user's choice ([setting]), or, with none picked yet, the usual one
+     * for the tried input method, so the box types characters at once instead of asking for a choice in Settings first:
+     * Hong Kong for Cantonese, Cangjie and Quick, Taiwan for Zhuyin, Simplified for Pinyin. Only for that box: nothing is saved.
+     */
+    fun chineseVariant(tried: String, setting: String): String = setting.ifEmpty {
+        when {
+            tried.startsWith("yue-") || tried == "zh-cangjie" || tried == "zh-quick" -> "zh_hk"
+            tried == "zh-zhuyin" -> "zh_tw"
+            else -> "zh_hans"
+        }
+    }
 }

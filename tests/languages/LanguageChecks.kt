@@ -62,6 +62,8 @@ fun main(args: Array<String>) {
     aHeldSymWaits()
     overlaysKeepTheTouchpad()
     symWorksAfterTheSwitcher()
+    symWorksWhereTheBarIsHidden()
+    theMarkIsTheNewLanguageAtOnce()
     symClearsACodeFirst()
     heldKeysShowAsPlainLetters()
     androidsListFollowsTheOnes()
@@ -428,6 +430,53 @@ private fun androidsListFollowsTheOnes() {
  * The phone run's bug: after the switcher, the next Sym did nothing. A held Sym opens it, Android repeats the key while it's
  * held, it's let go, then Sym is pressed again: that press must wait for a hold as any first one does.
  */
+/**
+ * A held Sym where the bar or the window is hidden in a box that's connected (owner, 2026-12-02): it waits for its hold instead of
+ * bringing the bar back, the window comes up for the switcher, and the box goes back to how it was after. With no box, nothing new.
+ */
+private fun symWorksWhereTheBarIsHidden() {
+    val back = SymWhereHidden.Box(hiddenByBack = true, waitingToType = false, waitingForLauncher = false)
+    val waiting = SymWhereHidden.Box(hiddenByBack = true, waitingToType = true, waitingForLauncher = false)
+    val launcher = SymWhereHidden.Box(hiddenByBack = true, waitingToType = true, waitingForLauncher = true)
+    val up = SymWhereHidden.Box(hiddenByBack = false, waitingToType = false, waitingForLauncher = false)
+    for ((name, box) in listOf("after Back" to back, "a waiting box" to waiting, "the home screen's wait" to launcher)) {
+        check("$name: the window is down", box.windowHidden)
+        check("$name: a Sym down waits for its hold", SymWhereHidden.waitsForHold(true, true, box) { true })
+        check("$name: not with one input method on", !SymWhereHidden.waitsForHold(true, true, box) { false })
+        check("$name: other keys bring the bar back as before", !SymWhereHidden.waitsForHold(false, true, box) { true })
+        check("$name: the switcher's window is up", !box.shown().windowHidden)
+    }
+    check("No box at all: Sym is as it was", !SymWhereHidden.waitsForHold(true, false, back) { true })
+    check("A box with the window up: Sym waits as always, in languageKey", !SymWhereHidden.waitsForHold(true, true, up) { true })
+    check("On the home screen's wait, Sym's press still goes to the launcher", SymWhereHidden.passesOn(launcher))
+    check("Elsewhere it doesn't", !SymWhereHidden.passesOn(back) && !SymWhereHidden.passesOn(waiting))
+    same("A tap there: its release goes to the launcher too", SymWhereHidden.tap(true, launcher), SymWhereHidden.Tap.ToLauncher)
+    same("A tap after Back brings the bar back, then Sym as usual", SymWhereHidden.tap(false, back), SymWhereHidden.Tap.BarBack)
+    same("A tap in a waiting box too", SymWhereHidden.tap(false, waiting), SymWhereHidden.Tap.BarBack)
+    same("A tap with the window up is Sym as usual", SymWhereHidden.tap(false, up), SymWhereHidden.Tap.Usual)
+    // The hold itself is SymPress's, the same as in a shown box.
+    val sym = SymPress()
+    same("Hidden or not, the press waits", sym.press(0, false) { true }, SymPress.Press.Wait)
+    check("and the hold opens the switcher", sym.held())
+    same("whose release keeps it", sym.release(), SymPress.Release.Kept)
+}
+
+/** #187: as a box starts, the mark at Q is the input method being switched to, while the last one may still be loaded. */
+private fun theMarkIsTheNewLanguageAtOnce() {
+    val index = InputMethodIndex.parse(File("android/assets/im/index.json").readText())
+    val on = index.on("en,ru,de")
+    val russian = on.first { it.id == "ru" }
+    val german = on.first { it.id == "de" }
+    same("German loading, Russian still loaded: German's mark", SwitchOverlay.markAtStart(on, "de", "ru", russian.label, false),
+        SwitchOverlay.markLabel(on, "de", german.label))
+    same("English being switched to: no mark, though Russian is still loaded", SwitchOverlay.markAtStart(on, "en", "ru", russian.label, false), "")
+    same("Russian loaded and typing: its mark", SwitchOverlay.markAtStart(on, "ru", "ru", russian.label, false),
+        SwitchOverlay.markLabel(on, "ru", russian.label))
+    same("The guide types English: no mark", SwitchOverlay.markAtStart(on, "ru", "ru", russian.label, true), "")
+    same("A target no longer on: the loaded one's", SwitchOverlay.markAtStart(on, "fr", "ru", russian.label, false),
+        SwitchOverlay.markLabel(on, "ru", russian.label))
+}
+
 private fun symWorksAfterTheSwitcher() {
     val sym = SymPress()
     var open = false
@@ -1913,6 +1962,21 @@ private fun practiceOnlyUsesEnabledMethods(folder: File) {
         listOf("en", "ko"))
     same("normal field uses the saved method after practice",
         InputMethodChoice.atFieldStart(index, "en,zh-pinyin", "en", null).id, "en")
+    // Try it with Chinese and Japanese (owner, 2026-12-02): the tried engine's method is on for its box, so Rime keeps its files and
+    // its engine warms and starts; with no variant picked yet the box gets the method's usual one, and the user's choice wins.
+    for (id in listOf("yue-yale", "yue-jyutping", "zh-pinyin", "zh-cangjie", "zh-quick", "zh-zhuyin", "ja")) {
+        val tried = PracticeInputMethod.method(id, index)
+        same("$id can be tried", tried?.id, id)
+        val on = PracticeInputMethod.onWhileTrying(index.on("en"), tried)
+        check("$id's engine warms for its box", WarmEngines.wanted(on).values.any { it.id == id })
+    }
+    same("Cantonese tries in Hong Kong characters", PracticeInputMethod.chineseVariant("yue-yale", ""), "zh_hk")
+    same("Cangjie too", PracticeInputMethod.chineseVariant("zh-cangjie", ""), "zh_hk")
+    same("Quick too", PracticeInputMethod.chineseVariant("zh-quick", ""), "zh_hk")
+    same("Zhuyin in Taiwan's", PracticeInputMethod.chineseVariant("zh-zhuyin", ""), "zh_tw")
+    same("Pinyin in Simplified", PracticeInputMethod.chineseVariant("zh-pinyin", ""), "zh_hans")
+    same("the user's own choice wins", PracticeInputMethod.chineseVariant("zh-pinyin", "zh_tw"), "zh_tw")
+    check("and nothing is tried outside a Try it box until a field says so", PracticeInputMethod.trying == null)
 }
 
 /**

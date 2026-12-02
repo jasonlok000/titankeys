@@ -99,14 +99,36 @@ test("#181: a home screen's box is no box until the launcher asks for the keyboa
 
 test("#183: keys pressed as a box opens are kept and typed into it once", () => {
   expect(body("private fun noteKeyToApp(event: KeyEvent)")).toContain("gapKeys.wentToApp(currentInputEditorInfo?.packageName");
-  const type = body("private fun typeGapKeys()");
-  // Only into an empty box, so a letter the app put there itself never goes in twice; posted so they come before later keys.
-  expect(type).toContain("getTextBeforeCursor(1, 0)?.isEmpty() == true");
-  expect(type).toContain("getTextAfterCursor(1, 0)?.isEmpty() == true");
+  const type = body("private fun typeGapKeys(launcher: Boolean = false)");
+  // Only into an empty box, so a letter the app put there itself never goes in twice (GapKeys.into decides, with JVM checks);
+  // posted so they come before later keys.
+  expect(type).toContain("val into = GapKeys.into(launcher, connection?.getTextBeforeCursor(");
+  expect(type).toContain("connection?.getTextAfterCursor(1, 0), connection?.getSelectedText(0), passed)");
+  expect(type).toContain("GapKeys.Into.Type -> typeKeys(keys)");
   expect(type).toContain("main.post {");
   const start = body("override fun onStartInput(info: EditorInfo, restarting: Boolean)");
   expect(start).toContain("if (editing && !restarting && !waitingForLauncher) typeGapKeys()");
-  expect(body("private fun launcherAsked()")).toContain("typeGapKeys()");
+});
+
+test("#181 option C: the launcher's own copy of the passed letters is taken over, only once the launcher asks", () => {
+  // Only the launcher path takes over; any other box only gets keys when it's empty.
+  expect(body("private fun launcherAsked()")).toContain("typeGapKeys(launcher = true)");
+  const type = body("private fun typeGapKeys(launcher: Boolean = false)");
+  expect(type).toContain("val passed = GapKeys.passed(keys.map { it.getUnicodeChar(it.metaState) })");
+  expect(type).toContain("GapKeys.Into.TakeOver -> if (connection?.deleteSurroundingText(passed!!.length, 0) == true) {");
+  expect(type).toContain("takenOverFor = fieldStartedAt");
+  // The keys go in once the box says it's empty, or after a short wait if it's empty then, and only in that same box.
+  expect(body("override fun onUpdateSelection(")).toContain(
+    "if (takenOver != null && newStart == 0 && newEnd == 0) main.post { typeTakenOver(emptied = true) }");
+  const again = body("private fun typeTakenOver(emptied: Boolean)");
+  expect(again).toContain("if (!editing || waitingForLauncher || takenOverFor != fieldStartedAt) return");
+  expect(again).toContain("if (currentInputConnection?.getTextBeforeCursor(1, 0)?.isEmpty() != true) return");
+  expect(again).toContain("typeKeys(keys)");
+  // A key pressed meanwhile comes after them.
+  const key = body("private fun keyDown(keyCode: Int, event: KeyEvent): Boolean");
+  expect(key.indexOf("if (takenOver != null) typeTakenOver(emptied = false)")).toBeGreaterThan(
+    key.indexOf("if (!editing || waitingForLauncher) noteKeyToApp(event)"));
+  expect(key.indexOf("if (takenOver != null) typeTakenOver(emptied = false)")).toBeLessThan(key.indexOf("typedInField = true"));
 });
 
 test("#185: the same box started again a moment after TitanKeys was up in it doesn't wait", () => {

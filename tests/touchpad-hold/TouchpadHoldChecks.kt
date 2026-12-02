@@ -21,6 +21,7 @@ fun main() {
     aWaitingBoxWaitsForYou()
     aHomeBoxWaitsForItsLauncher()
     keysPressedAsABoxOpensGoIn()
+    launcherLettersTakenOver()
     theSameBoxStartingAgainIsNoNewBox()
     aStatusLostAfterBackComesBack()
     aRefusedShowIsTriedAgain()
@@ -337,4 +338,31 @@ private fun keysPressedAsABoxOpensGoIn() {
     same(keys.size, GapKeys.MAX_KEYS, "It keeps a handful, no more")
     keys.clear()
     same(keys.take("search", 9_100, boxEmpty = true), emptyList<Int>(), "A key that wasn't typing ends the run")
+    keys.wentToApp("launcher", 10_000, h)
+    keys.wentToApp("launcher", 10_090, i)
+    same(keys.take("launcher", 10_300), listOf(h, i), "The keys for a box, whatever it holds, so the box decides")
+    same(keys.take("launcher", 10_310), emptyList<Int>(), "and only once")
+}
+
+/** #181 option C (owner, 2026-12-02): the launcher's box that holds just the letters it was passed is taken over by TitanKeys. */
+private fun launcherLettersTakenOver() {
+    same(GapKeys.passed(listOf('h'.code, 'i'.code)), "hi", "The letters the keys gave the launcher")
+    same(GapKeys.passed(listOf('h'.code, ' '.code, 'i'.code)), "h i", "Space between them too")
+    same(GapKeys.passed(listOf('h'.code, 0)), null, "A key with no character gives nothing to compare")
+    same(GapKeys.passed(listOf(Int.MIN_VALUE or '`'.code)), null, "nor an accent waiting for its letter")
+
+    same(GapKeys.into(true, "h", "", null, "h"), GapKeys.Into.TakeOver, "The launcher's box holds just the letter passed: TitanKeys takes it over")
+    same(GapKeys.into(true, "hel", "", null, "hel"), GapKeys.Into.TakeOver, "and the same with several letters")
+    same(GapKeys.into(true, "", "", null, "h"), GapKeys.Into.Type, "An empty box gets the keys typed, as before (#183)")
+    same(GapKeys.into(false, "", "", null, "h"), GapKeys.Into.Type, "in any app")
+    same(GapKeys.into(false, "h", "", null, "h"), GapKeys.Into.Leave, "Only on the home screen's launcher path: another app's text stays")
+    same(GapKeys.into(true, "H", "", null, "h"), GapKeys.Into.Leave, "A box whose letter differs is left alone")
+    same(GapKeys.into(true, "xh", "", null, "h"), GapKeys.Into.Leave, "and one that holds more than the letters passed")
+    same(GapKeys.into(true, "he", "", null, "h"), GapKeys.Into.Leave, "or other letters after them")
+    same(GapKeys.into(true, "h", "x", null, "h"), GapKeys.Into.Leave, "or text after the cursor")
+    same(GapKeys.into(true, "h", "", "h", "h"), GapKeys.Into.Leave, "or a selection")
+    same(GapKeys.into(true, "h", "", null, null), GapKeys.Into.Leave, "Keys with no characters to compare are left")
+    same(GapKeys.into(true, null, "", null, "h"), GapKeys.Into.Leave, "A box that can't be read is left alone")
+    same(GapKeys.into(true, "", null, null, "h"), GapKeys.Into.Leave, "either way")
+    check(GapKeys.TAKE_OVER_MILLIS in 100L..GapKeys.WINDOW_MILLIS) { "The box is waited for briefly, not for long" }
 }

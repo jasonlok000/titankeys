@@ -173,10 +173,11 @@ class Composer(
     private class FullStop(val time: Long, val snapshot: Snapshot)
     /**
      * One Backspace puts [restored] back in place of [replaced], which ends the text in [snapshot]. [spacing] marks the spaces
-     * that went in after a mark, which Backspace takes out again.
+     * that went in after a mark, which Backspace takes out again. [unspaced] marks a typed space that Space moved from before a
+     * mark to after it, which Backspace puts back as typed ([MovableMark]).
      */
     private class Undo(val replaced: String, val restored: String, val word: String, val keptAsTyped: Boolean, val snapshot: Snapshot,
-                       val expansion: Boolean = false, val spacing: Boolean = false)
+                       val expansion: Boolean = false, val spacing: Boolean = false, val unspaced: Boolean = false)
     /**
      * [spaces] went in after [mark] when the letter after it was typed. [at] is where the mark ends. The letter was typed as
      * [typed] and went in as [put], with any capital. [corrected] is the fix of the word before the mark, if it had one.
@@ -225,6 +226,19 @@ class Composer(
     private var undo: Undo? = null
     /** The text up to a mark that took the place of the space before it, so that a snippet or a shortcode can still start there. */
     private var markAfterSpace: String? = null
+    /**
+     * A mark typed straight after a typed space, as in "like :", with [before] the text up to the mark and [end] where the mark
+     * ends. Nothing changes as the mark is typed: the next Space, straight after it or after the word typed against it, moves the
+     * space behind the mark ("like : " to "like: ", "like :this " to "like: this "), as autocorrect fixes a word on Space, and
+     * Backspace straight after undoes it (owner, 2026-12-02).
+     */
+    private class MovableMark(val before: String, val end: Int)
+    private var movableMark: MovableMark? = null
+    /**
+     * Backspace put a space before a mark back as typed: a space typed before a mark then stays, in this box until its message is
+     * sent (owner, 2026-12-02: fixed like an autocorrection that can be undone).
+     */
+    private var spaceBeforeMarkKept = false
     private var typedKey: TypedKey? = null
     /** The last typed word to end, until the word after it has ended too. */
     private var endedWord: EndedWord? = null
@@ -403,12 +417,14 @@ class Composer(
         selectionConfirmed = selectionStart >= 0 && selectionEnd >= 0
         reset(predicts = false)
         lookAlikeChangedAt = -1
+        movableMark = null
         identity = next
         // Another field, or a password, starts with nothing remembered.
         val owner = next?.let { it.packageName to it.fieldId }
         if (owner != rememberedField) {
             (autocorrect ?: shorthandOnly)?.newField()
             lowercaseI = null
+            spaceBeforeMarkKept = false
             // Words from the last field mean nothing here. A restart of this field keeps its words until new ones arrive.
             show(emptyList())
         }
@@ -543,6 +559,7 @@ class Composer(
             sentWithField()
             // An undo lasted for that message only (#105).
             (autocorrect ?: shorthandOnly)?.messageSent()
+            spaceBeforeMarkKept = false
         }
         selection = updated
         selectionConfirmed = start >= 0 && end >= 0
@@ -841,9 +858,12 @@ class Composer(
         // A no-break space before ? ! : ; or », and after «, where the language's rules want one (French, #154). It keeps a space
         // already there, typed or a swipe's, rather than taking it out.
         val spacing = markSpacing(anchor, text, letter && spaces.isEmpty(), letterTap)
-        // Like a swiped word's space, a space typed after a word moves behind the punctuation.
-        val dropsSpace = spacing == null && (automaticSpace == anchor || typedSpace == anchor && autoPunctuation())
-            && anchor.before?.endsWith(" ") == true && text[0] in ".,!?;:)]}…"
+        // A swiped word's space moves behind the punctuation at once. A space typed after a word stays as typed: the next Space
+        // moves it behind the mark, a fix that Backspace undoes (owner, 2026-12-02, [MovableMark]).
+        val afterSpace = spacing == null && anchor.before?.endsWith(" ") == true && text[0] in WORD_CLOSERS
+        val dropsSpace = afterSpace && automaticSpace == anchor
+        val movesLater = afterSpace && !dropsSpace && !letterTap && text.length == 1 && typedSpace == anchor && autoPunctuation()
+            && !spaceBeforeMarkKept
         val before = anchor.before
         val prefix = if (letterTap && !anchor.selected) wordSpace(before.orEmpty()) else spaces
         val capitals = autoCapitalise() || spaces.isNotEmpty() && sentenceCapitals()
@@ -859,6 +879,9 @@ class Composer(
         if (letterTap && text.any(Char::isLetter)) onWordTyped()
         if ((autoCapital || cased != text) && cased.firstOrNull()?.isUpperCase() == true) onAutomaticCapital()
         if (dropsSpace) markAfterSpace = editor.before()
+        if (movesLater) snapshot().let { after ->
+            movableMark = after.before?.takeIf { after.knownSelection }?.let { MovableMark(it, after.selection.end) }
+        }
         automaticSpace = if (letterTap) snapshot() else null
         // Holding the key takes the spaces out with the letter, so its symbol lands straight after the mark.
         // A no-break space that went in with it goes too, but never one that was the user's own space.
@@ -993,6 +1016,7 @@ class Composer(
         invalidate(false)
         if (!repeated && expandSnippet(snapshot())) return
         if (!unspaceAddress(" ")) return
+        val moved = if (repeated) null else moveMark() ?: return
         val anchor = snapshot()
         holdForNextWord(composition as? Composition.Swiped, anchor)
         val shown = (composition as? Composition.Typed)?.takeIf { it.snapshot == anchor && restoredWord == null }?.space
@@ -1036,11 +1060,70 @@ class Composer(
         automaticSpace = null
         val ended = wordEnded(ending, fix, " ", completed) ?: return
         val learned = ended.learn
-        if (ended.changed || field.learning && !learned.isNullOrEmpty()) {
+        if (moved != null && moved.moved) offerMarkUndo(moved)
+        if (moved?.moved == true || ended.changed || field.learning && !learned.isNullOrEmpty()) {
             confirmState(snapshot()) { confirmed -> if (confirmed) learnWord(learned, correction) }
             return
         }
         predictLater()
+    }
+
+    /**
+     * What Space did to a [MovableMark]: [moved] the typed space from before the mark to after it, where [from] in the text before
+     * the cursor the change starts, with [typed] what was typed there before the Space.
+     */
+    private class MarkMove(val moved: Boolean, val from: Int = 0, val typed: String = "", val tail: String = "")
+
+    /**
+     * Space ends a [MovableMark]'s mark, or the word typed against it: before the Space goes in, the space before the mark moves
+     * behind it, "like :" to "like:" and "like :this" to "like: this", so the Space then ends the word as usual, fixing it too
+     * (owner, 2026-12-02). Not for a smiley, a number or more marks after the mark (":)", ":D", ".5", "..."). Null if an edit
+     * failed.
+     */
+    private fun moveMark(): MarkMove? {
+        val none = MarkMove(false)
+        val record = movableMark ?: return none
+        movableMark = null
+        if (spaceBeforeMarkKept || !autoPunctuation() || !field.fullStops) return none
+        val now = snapshot()
+        val text = now.before ?: return none
+        if (!now.available || now.selected || !now.knownSelection || !text.startsWith(record.before)) return none
+        if (now.after?.firstOrNull()?.isLetterOrDigit() == true) return none
+        val tail = text.substring(record.before.length)
+        if (now.selection.end - tail.length != record.end || tail.any(Char::isWhitespace)) return none
+        if (tail.isNotEmpty() && (tail.length < 2 || !tail[0].isLetter() || !tail[1].isLetter())) return none
+        if (record.before.length < 2 || record.before[record.before.length - 2] != ' ') return none
+        val mark = record.before.last()
+        val spaces = when {
+            tail.isEmpty() -> 0
+            !field.markSpaces -> 1
+            sentenceMark(mark) -> sentenceSpaces()
+            mark in ",;:" -> if (commaSpace()) 1 else 0
+            else -> 1
+        }
+        val typed = record.before.length - 2
+        if (!edit(EditCause.DropSpace, tail.length + 2, "$mark${" ".repeat(spaces)}$tail")) return null
+        markAfterSpace = record.before.dropLast(2) + mark
+        // The word after the mark is a word of its own now, which this Space ends and may fix.
+        if (manualWord.current() == "$mark$tail") {
+            manualWord.clear()
+            if (tail.isNotEmpty() && spaces > 0) manualWord.edit(tail, null, false)
+        }
+        return MarkMove(true, typed, " $mark$tail", tail)
+    }
+
+    /**
+     * Backspace straight after a Space that moved a mark ([moveMark]) puts back what was typed: the space before the mark, and the
+     * word after it as typed if the Space fixed it too.
+     */
+    private fun offerMarkUndo(move: MarkMove) {
+        val now = snapshot()
+        val text = now.before ?: return
+        if (!now.available || text.length < move.from) return
+        val replaced = text.substring(move.from)
+        val wordFix = undo?.takeIf { move.tail.isNotEmpty() && it.snapshot == now && !it.spacing && !it.expansion && !it.unspaced
+            && replaced.endsWith(it.replaced) }
+        undo = Undo(replaced, move.typed, wordFix?.word ?: "", false, now, unspaced = true)
     }
 
     fun backspace(word: Boolean) {
@@ -2093,12 +2176,26 @@ class Composer(
         endedWord = null
         endedBeforeSwipe = null
         val cause = when {
+            pending.unspaced -> EditCause.DropSpaceUndo
             pending.spacing -> EditCause.MarkSpaceUndo
             pending.expansion -> EditCause.ExpandUndo
             else -> EditCause.AutocorrectUndo
         }
         if (!replaceBehind(showing, anchor, cause, pending.replaced.length, pending.restored)) return true
-        if (!pending.spacing && !pending.expansion && field.learning) count("${fixKind(pending.replaced, pending.restored)}.undone")
+        if (!pending.spacing && !pending.expansion && !pending.unspaced && field.learning)
+            count("${fixKind(pending.replaced, pending.restored)}.undone")
+        if (pending.unspaced) {
+            // The space is back before the mark, as typed, and it stays: so do the next ones typed before a mark in this message.
+            spaceBeforeMarkKept = true
+            markAfterSpace = null
+            // The word after the mark went back as typed too, if this Space had fixed it.
+            if (pending.word.isNotEmpty()) {
+                onRestored?.invoke()
+                (autocorrect ?: shorthandOnly)?.undone(pending.word)
+            }
+            confirmState(snapshot())
+            return true
+        }
         if (pending.spacing) {
             // The user wants the letter straight after the mark, so it stays there.
             typedMark = null

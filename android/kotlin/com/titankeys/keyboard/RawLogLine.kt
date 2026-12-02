@@ -16,6 +16,8 @@ enum class EditCause(val cause: String, val via: String? = null, val automatic: 
     LookAlike("lookalike", automatic = true),
     FullStop("fullstop", automatic = true),
     DropSpace("spacedrop", automatic = true),
+    /** A typed space that Space moved behind a mark, put back before it by Backspace. */
+    DropSpaceUndo("spacedropundo", automatic = true),
     Autocorrect("autocorrect", automatic = true),
     AutocorrectUndo("autocorrectundo", automatic = true),
     /** A snippet or an emoji shortcode took the place of its code. */

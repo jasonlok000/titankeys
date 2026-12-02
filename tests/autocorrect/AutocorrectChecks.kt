@@ -616,10 +616,36 @@ private fun composerFlow(world: Realistic) {
     same(typed("doesnt ").text, "doesn't ", "A missing apostrophe is fixed")
 
     // Auto-punctuation.
-    same(typed("hello ,").text, "hello,", "A comma moves in front of a typed space")
-    same(typed("hello  ,").text, "hello  ,", "Only the space straight after the word moves")
+    // A space typed before a mark is fixed as a word is, at the next Space, and Backspace undoes it (owner, 2026-12-02): nothing
+    // changes while the mark is typed; "like : " becomes "like: ", and "like :this " becomes "like: this ".
+    same(typed("hello ,").text, "hello ,", "A comma typed after a space goes in as typed")
+    same(typed("hello , ").text, "hello, ", "Space after it moves the typed space in front of the comma")
+    same(typed("like :").text, "like :", "A colon typed after a space goes in as typed, never refused")
+    same(typed("like : ").text, "like: ", "Space after the colon fixes it")
+    same(typed("like : ").backspace().text, "like :", "Backspace straight after the fix puts back what was typed")
+    same(typed("like : ").backspace().type(" this : ").text, "like : this : ",
+        "After that undo, a space typed before a mark stays in this message")
+    same(typed("like :this").text, "like :this", "The word typed against the mark changes nothing while it's typed")
+    same(typed("like :this ").text, "like: this ", "Its Space reaches back: the space moves behind the mark")
+    same(typed("like :this ").backspace().text, "like :this", "and Backspace straight after puts back what was typed")
+    same(typed("like :this ").backspace().type(" and so ,on ").text, "like :this and so ,on ", "and a later one stays as typed")
+    same(typed("like :thsi ").text, "like: this ", "The word's own fix and the mark's go in on the same Space")
+    same(typed("like :thsi ").backspace().text, "like :thsi", "One Backspace puts back both, as typed")
+    same(typed("hi .how are you").text, "hi. how are you", "A full stop too")
+    same(typed("wait ! ok ?yes ").text, "wait! ok? yes ", "! and ? too")
+    same(typed("one ;two ").text, "one; two ", "and ;")
+    same(typed("like : ").type("x").backspace().text, "like: ", "A later Backspace is a normal one")
+    same(typed("so ? ").backspace().type(" ok").text, "so ? ok", "Typing goes on after the undo")
+    same(typed("like :) ").text, "like :) ", "A smiley after a space stays as typed")
+    same(typed("like :D ").text, "like :D ", "and a letter smiley")
+    same(typed("costs .50 ").text, "costs .50 ", "A number after the mark stays as typed")
+    same(typed("wait ... ").text, "wait ... ", "Marks after the mark stay as typed")
+    same(typed("hello  , ").text, "hello  , ", "Only the space straight after the word moves")
+    same(Typist(world).swipe("hello").type(",").text, "hello,", "A swiped word's own space still moves at once")
     fun noPunctuation() = Typist(world).also { it.composer.autoPunctuation = { false } }
     same(noPunctuation().type("hello ,").text, "hello ,", "With the setting off, a typed space stays")
+    same(noPunctuation().type("hello , ").text, "hello , ", "and Space doesn't move it")
+    same(noPunctuation().type("like :this ").text, "like :this ", "nor the word's Space")
     same(typed("hello ").quickSpace().text, "hello. ", "Two quick spaces type a full stop")
     same(noPunctuation().type("hello ").quickSpace().text, "hello  ", "With the setting off, two quick spaces stay spaces")
 
@@ -1204,8 +1230,9 @@ private fun expansions(world: Realistic) {
     same(typist().type("ok :smile:").backspace().text, "ok :smile:", "Backspace puts the shortcode back")
     same(typist().type("ok :+1: ").text, "ok 👍 ", "A name with a plus")
     same(typist().type("at 12:30:").text, "at 12:30:", "A time is not a shortcode")
-    same(unspaced().type("ok :nothing:").text, "ok:nothing:", "An unknown name stays")
-    same(typist().type("ok :nothing:").text, "ok: nothing:", "An unknown name stays, with the space after its colon")
+    same(unspaced().type("ok :nothing:").text, "ok :nothing:", "An unknown name stays as typed")
+    same(unspaced().type("ok :nothing: ").text, "ok:nothing: ", "and its Space moves the space behind the colon")
+    same(typist().type("ok :nothing: ").text, "ok: nothing: ", "with the space after its colon")
     same(typist().type("Note :smile:").text, "Note 😄", "A shortcode still works after a colon that got its space")
     typist().type("at ;a").also {
         same(it.bar, listOf("1 Main Street"), "The strip offers a snippet after a mark that got its space")
@@ -1294,7 +1321,17 @@ private fun frenchSpaces(world: Realistic) {
     same(typist().type("ca va?").backspace().text, "ca va$nb", "Backspace takes the mark, and leaves the space")
     same(typist(MarkSpacing.Marks(":»", "«")).type("ca va?").text, "ca va?", "Canada: nothing before ?")
     same(typist(MarkSpacing.Marks(":»", "«")).type("note:oui").text, "note$nb: oui", "Canada: before :")
-    same(typist(MarkSpacing.Marks.NONE).type("ca va ?").text, "ca va?", "Switzerland and English: the space moves behind the mark, as ever")
+    same(typist(MarkSpacing.Marks.NONE).type("ca va ?").text, "ca va ?", "Switzerland and English: a space typed before ? stays as typed")
+    same(typist(MarkSpacing.Marks.NONE).type("ca va ? ").text, "ca va? ", "and the next Space moves it behind the mark")
+    same(typist(MarkSpacing.Marks.NONE).type("ca va ? ").backspace().text, "ca va ?", "which Backspace undoes")
+    same(typist(MarkSpacing.Marks(":»", "«")).type("ca va ? ").text, "ca va? ", "Canada: the same before ?")
+    same(typist().type("oui , non").text, "oui, non", "France: a space typed before a comma moves on Space, as in English")
+    same(typist().type("oui ,non ").text, "oui, non ", "and on the next word's Space")
+    same(typist().type("oui , ").backspace().text, "oui ,", "and Backspace puts back what was typed")
+    same(typist().type("oui , ").backspace().type(" ca va ? ").text, "oui , ca va$nb? ",
+        "An undone comma leaves French's own space before ? as it was")
+    same(typist().type("ca va ?oui ").text, "ca va$nb? oui ", "French's own space before ? stays where it is")
+    same(typist().type("ca va ? ").backspace().text, "ca va$nb?", "A no-break space isn't moved by Space: Backspace takes the space after")
     same(typist(field = Field.of(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, 0)).type("site?").text, "site?",
         "Not in an address field")
 }
@@ -1334,7 +1371,9 @@ private fun markSpacing(world: Realistic) {
     same(typist(comma = false).type("one,two;three:four").text, "One,two;three:four", "Off, the marks stay against the letter")
     same(typist(sentence = 0).type("one,two.three").text, "One, two.three", "The comma setting works with Don't add spaces")
     same(typist(comma = false).type("one,two.three").text, "One,two. Three", "Space after a sentence works with the comma setting off")
-    same(typist().type("hello ,world").text, "Hello, world", "A space typed before a comma moves after it")
+    same(typist().type("hello ,world ").text, "Hello, world ", "A space typed before a comma moves after it at the next Space")
+    same(typist(comma = false).type("hello ,world ").text, "Hello,world ", "With Space after , ; : off, the space goes")
+    same(typist(sentence = 2).type("hi .there ").text, "Hi.  there ", "Two spaces after a sentence")
 
     // Double Space types a full stop, on and off.
     fun quick(typist: Typist) = typist.type("hi ").quickSpace()

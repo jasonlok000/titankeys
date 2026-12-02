@@ -7,7 +7,7 @@ import { Needs, needs, useRecheck } from "../../lib/system-needs";
 import { exactAppsLabel } from "./exact-apps";
 
 export const keysTitle = "Keys";
-export const keysNote = "Shift and Alt locks, Backspace shortcuts, Alt + Sym, exact typing";
+export const keysNote = "Locks, Backspace, exact typing";
 
 /**
  * Settings > Keys (#173): what the keys themselves do. The held shortcuts are built in, each with its switch (owner,

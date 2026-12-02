@@ -6,7 +6,7 @@ import { useOpened } from "../../lib/notice-rows";
 import { badge } from "../../lib/new-settings";
 
 export const gesturesTitle = "Gestures";
-export const gesturesNote = "Double Space, Triple Space, flick to delete";
+export const gesturesNote = "Space taps, flick to delete";
 
 /** Settings > Gestures (#173): double Space, triple Space and the flick, each with its own switch, for every language (#120). */
 export default function Gestures() {

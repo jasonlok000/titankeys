@@ -10,7 +10,7 @@ import { contributeLabel } from "../contribute";
 import { rawLogLabel } from "../rawlog";
 
 export const dataTitle = "Your words and privacy";
-export const dataNote = "Learn my words, names, saved and blocked words, backup, sharing";
+export const dataNote = "Your words, backup, sharing";
 
 /**
  * Settings > Your words and privacy (#173): what TitanKeys learns and keeps, and what it shares. Learn my words moved here from

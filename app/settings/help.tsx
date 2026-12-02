@@ -4,7 +4,7 @@ import { Needs, needs, useRecheck } from "../../lib/system-needs";
 import { setupLabel } from "./setup";
 
 export const helpTitle = "Help and feedback";
-export const helpNote = "Setup, the guides, send feedback or record a bug, about";
+export const helpNote = "Setup, guides, feedback, bugs";
 
 /**
  * Settings > Help and feedback (#173). Record a bug sits in Send feedback now, next to Report a bug, as both end in the same

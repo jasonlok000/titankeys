@@ -6,7 +6,7 @@ import { useOpened } from "../../lib/notice-rows";
 import { badge } from "../../lib/new-settings";
 
 export const symbolsTitle = "Symbols and emoji";
-export const symbolsNote = "Keep symbols or emoji open, larger emoji, :name:";
+export const symbolsNote = "Panels, emoji size, :name:";
 
 /**
  * Settings > Symbols and emoji (#173): the Sym panel's settings in one place. Emoji was in three sections before: :name: under

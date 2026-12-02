@@ -67,7 +67,7 @@ export default function Settings() {
     {/* First in Settings (owner, 2026-11-16: "Languages shd be first in settings"). Each language's page has its input methods,
         its fixes and its punctuation (#173). */}
     <Row title="Languages" badge={groupBadge(settings, "/settings/languages")}
-      subtitle={`${languagesLabel(settings)}. Input methods, fixes and punctuation`} wrapSubtitle
+      subtitle={`${languagesLabel(settings)}. Methods, fixes`} wrapSubtitle
       endIcon={chevronRight} href="/settings/languages" />
     {GROUPS.map(group => {
       const snippets = group.page === "/settings/snippets";

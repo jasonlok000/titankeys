@@ -6,7 +6,7 @@ import { barTextSizeLabel, barTextSizeTitle } from "./bar-text-size";
 import { hiddenBarLabel, hiddenBarTitle } from "./hidden-bar";
 
 export const barTitle = "The bar";
-export const barNote = "Show the bar, hide it on home or in apps, its text size";
+export const barNote = "Show, hide, text size";
 
 /**
  * Settings > The bar (#173). The bar is words, the Shift, Alt and Ctrl chips and the clip offer. Each setting here hides all of

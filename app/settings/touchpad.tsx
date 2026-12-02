@@ -10,7 +10,7 @@ import { tapKeysLabel } from "./tap-keys";
 
 export const touchpadTitle = "Swiping and touchpad";
 /** The group's line on the top of Settings, naming what's inside (#173). F: draft. */
-export const touchpadNote = "Swipe to type, swipe trail, type by tapping the keys, Scroll assistant";
+export const touchpadNote = "Swipe, trail, Scroll assistant";
 
 /**
  * Settings > Swiping and touchpad (#173, option A): everything the touchpad does that isn't a gesture. Swiping left Gestures, as

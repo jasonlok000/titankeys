@@ -17,7 +17,8 @@ import javax.net.ssl.HttpsURLConnection
 /**
  * TitanKeys' only ways to use the internet, each strictly limited:
  *
- * - **Announcements** ([Announcements]): once a day at most, it downloads one signed file from the TitanKeys website.
+ * - **Announcements** ([Announcements]): once a day, and as the app opens (at most every 10 minutes, #137), it downloads one
+ *   signed file from the TitanKeys website.
  *   It sends nothing about the user: no identifier, no cookie, and a plain user agent.
  * - **Contributions** ([Contributions]): only if the user agrees, sealed swipe examples go to the project, on Wi-Fi.
  * - **Bug reports** ([ReportUpload]): only when the user presses Send in the report form (#97), sealed the same way.

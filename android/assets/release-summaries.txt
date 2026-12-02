@@ -1,4 +1,4 @@
-3.0.4	Restructured settings, notices for what needs you, and lots of fixes.
+3.0.4	TitanTools, lots of fixes, and some optimizations.
 3.0.3	Sym can stay open, pick your accent colour, and a switch for each gesture.
 3.0.2	
 3.0.1	

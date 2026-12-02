@@ -27,7 +27,7 @@ The juice first shows in the thank-you. After that, only the supporter's own boa
 
 - PRE **Heading:** Support TitanKeys
 - PRE **Lines:**
-  - Donating gets you nothing, but it motivates me. (owner, 2026-12-02)
+  - Donating gets you nothing, but it motivates me to spend more time on fixes, languages and new tricks. (owner, 2026-12-02)
   - It buys time: fixes, languages, new tricks.
   - No ads. No paywall. Ever.
 

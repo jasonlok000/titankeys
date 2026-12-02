@@ -1,6 +1,6 @@
 # 3.0.4
 
-> Restructured settings, notices for what needs you, and lots of fixes.
+> TitanTools, lots of fixes, and some optimizations.
 
 ## New in 3.0.4
 

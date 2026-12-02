@@ -22,6 +22,7 @@ fun main() {
     anEnglishWordOnlyWhenRimeCantRead()
     theEnglishWordIsNeverFirst()
     englishAlternativesUseTheirShownIndex()
+    theCodeRowAlwaysShows()
     println("Chinese checks passed")
 }
 
@@ -286,4 +287,14 @@ private fun radicalPreviewFollowsTheFingerAfterTheFirstRest() {
         same(true, follow(), "$schema waits for a rest on the next touch")
         same("", preview.shown, "$schema does not bring back the old preview on landing")
     }
+}
+
+/** #135, option B: while a code is being built, its row shows wherever the bar is hidden; never in exact typing. */
+fun theCodeRowAlwaysShows() {
+    same(true, CodeRow.barShown(allowed = true, code = false, exact = false), "the bar shows where it's allowed")
+    same(false, CodeRow.barShown(allowed = false, code = false, exact = false), "and hides where it isn't, with no code")
+    same(true, CodeRow.barShown(allowed = false, code = true, exact = false),
+        "a code being built shows its row on an empty home search, in an app with the bar hidden, and with the bar off")
+    same(false, CodeRow.barShown(allowed = true, code = true, exact = true), "exact typing has its own bar")
+    same(false, CodeRow.barShown(allowed = false, code = true, exact = true), "even with a code")
 }

@@ -2150,7 +2150,8 @@ class TitanKeysIme : InputMethodService() {
     // so that Shift, Alt and Ctrl show on it and the gestures draw there (issue 45).
     // In an app where the user hid the bar, the strip draws nothing and keeps one pixel, so the keyboard's window stays up: keys,
     // holds, Alt and the panel work as before, and the app never sees the keyboard go away. The panel opens over it as usual.
-    private fun showSuggestions() = barAllowed() && !field.exact
+    // While an engine's code is being built, its row shows wherever the bar is hidden (#135): see [CodeRow].
+    private fun showSuggestions() = CodeRow.barShown(barAllowed(), codeOnBar(), field.exact)
 
     /** The bar may show here: the setting, the empty home search and the apps where the user hid it. */
     private fun barAllowed() = TypingSettings.suggestionBar(this) && (!inLauncher || launcherFieldHasText) && !barHidden
@@ -4369,6 +4370,7 @@ class TitanKeysIme : InputMethodService() {
         }
         strip?.pickerMark = -1
         strip?.notice = open.notice
+        strip?.showSuggestions = showSuggestions()
         updateKeyWatch()
         setPaging()
     }
@@ -4403,6 +4405,7 @@ class TitanKeysIme : InputMethodService() {
             reofferingBar = true
             try { offerBarWords(barWords) } finally { reofferingBar = false }
         }
+        strip?.showSuggestions = showSuggestions()
     }
 
     /** [closePicker] is giving the bar's words back to the engine's row: a row that closes again meanwhile doesn't ask twice. */

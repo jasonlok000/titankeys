@@ -267,3 +267,13 @@ test("the mark over Q takes a tap over the choices row too, not only on the idle
   expect(tap).toBeGreaterThan(-1);
   expect(tap).toBeLessThan(touch.indexOf("notice is Notice.Picker && pickerTap != null"));
 });
+
+test("while a code is being built, its row shows wherever the bar is hidden (#135, option B)", () => {
+  expect(ime).toContain("private fun showSuggestions() = CodeRow.barShown(barAllowed(), codeOnBar(), field.exact)");
+  // The bar is worked out again as the engine's row changes and as it closes, so it hides again once the code is gone.
+  expect(body(ime, "showPicker")).toContain("strip?.showSuggestions = showSuggestions()");
+  expect(body(ime, "closePicker")).toContain("strip?.showSuggestions = showSuggestions()");
+  // Only the row: a notice takes the whole bar, so no words, starters, chips or clip show with it.
+  expect(strip).toContain("val confirm = (if (demo != null) demoNotice else notice).takeIf { showSuggestions }");
+  expect(strip).toContain("val offer = clip.takeIf { showSuggestions && confirm == null");
+});

@@ -109,6 +109,14 @@ class TouchpadHold {
         fun wanted(settingOn: Boolean, editing: Boolean, overlayUp: Boolean, backServiceOn: Boolean, lettingGo: Boolean = false,
             homeFree: Boolean = false) = settingOn && !editing && overlayUp && backServiceOn && !lettingGo && !homeFree
 
+        /**
+         * Whether a box has the keyboard up for typing, so the hold gives way to the bar: there's a box ([editing]), it isn't
+         * waiting for a key or a tap ([waiting]), and neither Back nor its app hid the keyboard ([hidden]). A hidden box is held
+         * as no box is: with Scroll assistant off, the keys stay blocked after Back instead of scrolling the app (#191), and a
+         * box its app hid (#189) shows no bar, only the held status.
+         */
+        fun typingShown(editing: Boolean, waiting: Boolean, hidden: Boolean) = editing && !waiting && !hidden
+
         /** True if the touchpad's overlay should be up with no field: the setting is on, and not on a home screen that keeps its shortcuts. */
         fun overlayWithoutField(settingOn: Boolean, homeFree: Boolean) = settingOn && !homeFree
 

@@ -191,6 +191,8 @@ class TitanKeysIme : InputMethodService() {
     private val lastUp = WaitForTyping.LastUp()
     /** A field the keys and the touchpad type in: one that isn't waiting. */
     private val typingField get() = editing && !waitingToType
+    /** A field typed in with the bar up: not waiting, nor hidden by Back or its app. Any other is held as no field (#191). */
+    private val typingShown get() = TouchpadHold.typingShown(editing, waitingToType, hiddenByBack)
     /** The home app is in front: the last input started there (#148). */
     private var onHome = false
     private var inLauncher = false
@@ -1513,7 +1515,7 @@ class TitanKeysIme : InputMethodService() {
 
     private val releaseHighTouchpad = Runnable { BackService.releaseTouchpad(overlayEvent) }
 
-    private fun holdWanted() = TouchpadHold.wanted(TypingSettings.touchpadOnlyInFields(this), typingField, overlay.up,
+    private fun holdWanted() = TouchpadHold.wanted(TypingSettings.touchpadOnlyInFields(this), typingShown, overlay.up,
         BackService.enabled(this), hold.lettingGo, homeFree())
 
     /** The home screen is in front with its shortcuts kept, so the touchpad and the keys are the phone's there (#148). */
@@ -1565,7 +1567,7 @@ class TitanKeysIme : InputMethodService() {
         val wasHeld = hold.held
         hold.hidden()
         // With a field, the strip takes over the window that is already up.
-        if (wasHeld && !typingField) hideHeldWindow()
+        if (wasHeld && !typingShown) hideHeldWindow()
     }
 
     /**
@@ -2434,6 +2436,8 @@ class TitanKeysIme : InputMethodService() {
         if (!hiddenByBack) return
         hiddenByBack = false
         appHide.clear()
+        // The hold gives way to the bar (#191).
+        updateHold()
         stopWaiting()
         main.post(showStrip)
     }
@@ -3178,7 +3182,7 @@ class TitanKeysIme : InputMethodService() {
      * that all wrote 0). Android builds the reported status from this method, so while the hold is on with no field it says
      * visible. The window itself stays off the screen, as [holdWindow] leaves it.
      */
-    override fun isInputViewShown(): Boolean = super.isInputViewShown() || TouchpadHold.reportsVisible(hold.held, typingField)
+    override fun isInputViewShown(): Boolean = super.isInputViewShown() || TouchpadHold.reportsVisible(hold.held, typingShown)
 
     /** Android calls this when you tap the field, so the tap also brings the strip back after Back. */
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
@@ -3201,6 +3205,7 @@ class TitanKeysIme : InputMethodService() {
         hiddenByBack = false
         appHide.clear()
         stopWaiting()
+        updateHold()
         return editing
     }
 
@@ -5606,7 +5611,7 @@ class TitanKeysIme : InputMethodService() {
             pickerKey = keyCode
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingField) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingShown) {
             if (event.repeatCount == 0) backLog("Back to the touchpad hold")
             return heldBack(event, down = true)
         }
@@ -5779,7 +5784,7 @@ class TitanKeysIme : InputMethodService() {
             return true
         }
         if (KeyCapture.waiting?.invoke(event) == true) return true
-        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingField) return heldBack(event, down = false)
+        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingShown) return heldBack(event, down = false)
         // A kept Back push keeps its release, and a push the app had gets its release, whatever changed in between: before, the
         // two were decided by the keyboard's state at each, so the app could get a press with no release or the reverse (key audit,
         // 2026-11-20).
@@ -5799,6 +5804,8 @@ class TitanKeysIme : InputMethodService() {
                     keyAudit("Back: hiding the keyboard, the app stays")
                     hiddenByBack = editing
                     requestHideSelf(0)
+                    // The bar goes and, with Scroll assistant off, the hold keeps the keys from scrolling the app (#191).
+                    updateHold()
                 } else {
                     // The keyboard went while Back was down: the app or Android hid it on the push (WhatsApp, YouTube, ChatGPT and
                     // Smart Launcher all do). The push was for the keyboard, and the keyboard is gone, so nothing else happens: the
@@ -5807,6 +5814,7 @@ class TitanKeysIme : InputMethodService() {
                     // hides the keyboard and immediately back off in the app").
                     keyAudit("Back released after the keyboard hid: nothing more, the app stays")
                     hiddenByBack = editing
+                    updateHold()
                 }
             }
             return true

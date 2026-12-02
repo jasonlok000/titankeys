@@ -128,7 +128,8 @@ test("#177: a key press takes a lifted swipe's trail off the bar at once", () =>
 test("#134 and #148: the settings, their defaults and where they show", () => {
   const typing = read("android/kotlin/com/titankeys/engine/TypingSettings.java");
   expect(typing).toContain('return preferences(context).getBoolean("wait_for_typing", false);');
-  expect(typing).toContain("return preferences(context).getBoolean(HOME_SHORTCUTS, true);");
+  // Off by default (owner, 2026-12-02, round 2 review: "Keep the home screen's shortcuts is off by default").
+  expect(typing).toContain("return preferences(context).getBoolean(HOME_SHORTCUTS, false);");
   // Settings > Swiping and touchpad (#173): right under Scroll assistant, and only while it's off; then the wait.
   const touchpad = read("app/settings/touchpad.tsx");
   expect(touchpad).toContain("label={waitLabel}");

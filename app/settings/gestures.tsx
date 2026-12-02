@@ -22,8 +22,9 @@ export default function Gestures() {
       onChange={tripleSpaceSelect => save.run({ tripleSpaceSelect })} />
     <Toggle label={deleteFlickLabel} badge={badge(settings, "deleteFlick")} value={settings.deleteFlick}
       onChange={deleteFlick => save.run({ deleteFlick })} />
-    {/* Off to start (#118): a quick flick up picks a bar word; with swipe typing on it starts on the bottom row. */}
-    <Toggle label={flickPickLabel} badge={badge(settings, "flickPick")} subtitle={flickPickNote(settings.swipeTyping)} value={settings.flickPick}
-      onChange={flickPick => save.run({ flickPick })} />
+    {/* On to start, but only while swipe typing is off (#118 final, owner 2026-12-02): with swiping on it shows off, can't be
+        turned on, and says why. A stored "on" stays stored, so it's back as it was when swiping goes off. */}
+    <Toggle label={flickPickLabel} badge={badge(settings, "flickPick")} subtitle={flickPickNote(settings.swipeTyping)}
+      value={settings.flickPick && !settings.swipeTyping} disabled={settings.swipeTyping} onChange={flickPick => save.run({ flickPick })} />
   </Screen>;
 }

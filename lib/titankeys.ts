@@ -125,7 +125,7 @@ export type State = {
   tripleSpaceSelect: boolean;
   /** A flick left from Backspace deletes a word. */
   deleteFlick: boolean;
-  /** A quick flick up on the keys picks the bar word above it (#118). */
+  /** A quick flick up on the keys picks the bar word above it (#118), as stored: it only works while swipe typing is off. */
   flickPick: boolean;
   /** A swipe draws its trail on the suggestion bar. */
   swipeTrail: boolean;

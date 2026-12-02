@@ -50,10 +50,13 @@ export const cursorLabel = "Space taps move and select";
 export const doubleSpaceLabel = "Double Space moves the cursor";
 export const tripleSpaceLabel = "Triple Space selects";
 export const deleteFlickLabel = "Flick from Backspace deletes a word";
-/** Flick up to pick one of the bar's three words (#118); with swipe typing on, the flick starts on the bottom row. */
+/**
+ * Flick up to pick one of the bar's three words (#118): on to start, and only while swipe typing is off, where it's reliable
+ * (owner, 2026-12-02, #118 final). With swipe typing on the switch shows off and can't be turned on, and its line says why.
+ */
 export const flickPickLabel = "Flick up to pick a word";
 export const flickPickNote = (swipeTyping: boolean) => swipeTyping
-  ? "Flick up from the bottom row, under the word you want. Swipe typing has the rest of the keys."
+  ? "Off while swipe typing is on, so it never gets in a swipe's way."
   : "Flick up on the keys, under the word you want.";
 export const swipeTrailLabel = "Swipe trail on the bar";
 

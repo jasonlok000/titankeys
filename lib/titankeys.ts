@@ -115,6 +115,8 @@ export type State = {
   tripleSpaceSelect: boolean;
   /** A flick left from Backspace deletes a word. */
   deleteFlick: boolean;
+  /** A quick flick up on the keys picks the bar word above it (#118). */
+  flickPick: boolean;
   /** A swipe draws its trail on the suggestion bar. */
   swipeTrail: boolean;
   /** The Sym panel stays open after a pick, until Sym or Back closes it. */
@@ -267,7 +269,7 @@ export type HapticsLab = {
   selectionEnds: { id: string; label: string }[];
 };
 
-export type Settings = Pick<State, "learning" | "contactNames" | "tapKeys" | "holdSymbols" | "holdSymbolMillis" | "altBackspaceForward" | "shiftBackspaceWord" | "altSymNextKeyboard" | "doublePressLocks" | "autoCapitalise" | "autoPunctuation" | "sentenceSpaces" | "commaSpace" | "autocorrect" | "fixToggles" | "fixOnlyWhenSure" | "earlierWords" | "suggestionBar" | "launcherHidesBar" | "cursorControl" | "swipeTyping" | "doubleSpaceCursor" | "tripleSpaceSelect" | "deleteFlick" | "swipeTrail" | "symbolsStay" | "emojiStays" | "largerEmoji" | "touchpadOnlyInFields" | "accentColour" | "barTextSize" | "enterKey" | "snippetStart" | "shortcodes" | "exactRealAlt" | "expandShorthand" | "haptics" | "hapticToggles" | "spelling" | "rawLog" | "inputMethods" | "chineseVariant" | "inputMethodVariants"> & {
+export type Settings = Pick<State, "learning" | "contactNames" | "tapKeys" | "holdSymbols" | "holdSymbolMillis" | "altBackspaceForward" | "shiftBackspaceWord" | "altSymNextKeyboard" | "doublePressLocks" | "autoCapitalise" | "autoPunctuation" | "sentenceSpaces" | "commaSpace" | "autocorrect" | "fixToggles" | "fixOnlyWhenSure" | "earlierWords" | "suggestionBar" | "launcherHidesBar" | "cursorControl" | "swipeTyping" | "doubleSpaceCursor" | "tripleSpaceSelect" | "deleteFlick" | "flickPick" | "swipeTrail" | "symbolsStay" | "emojiStays" | "largerEmoji" | "touchpadOnlyInFields" | "accentColour" | "barTextSize" | "enterKey" | "snippetStart" | "shortcodes" | "exactRealAlt" | "expandShorthand" | "haptics" | "hapticToggles" | "spelling" | "rawLog" | "inputMethods" | "chineseVariant" | "inputMethodVariants"> & {
   /** Switches listed shorthand on or off, by its shorthand. A write sends only the ones that changed. */
   shorthandToggles: Record<string, boolean>;
   /** A language's page: its own values, by language id. A write sends only the ones that changed. */

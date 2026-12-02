@@ -9,6 +9,7 @@ private const val KEY_WIDTH = .1f
 private const val ROW_HEIGHT = .25f
 
 fun main() {
+    flickUpPicksAWord()
     typingBlocksATouch()
     cancellingAFeedKeyKeepsTheNewerPress()
     panelTakesATouchDuringAKey()
@@ -442,4 +443,46 @@ private fun aSwipeStillTicks() {
     check(played.drop(1).all { it.second == Haptic.SwipeKey }) { "The later ticks are keys crossed" }
     check((ticked.first().x - .15f) * 10 >= Contact.SWIPE_KEYS - 1e-4f) { "The first tick should wait for a swipe's distance, came at ${ticked.first()}" }
     check(ticked.size >= 3) { "A long swipe should tick as it goes, ticked ${ticked.size} times" }
+}
+
+/**
+ * #118: a quick straight flick up picks the bar word above where it started. With swipe typing on it starts on the bottom row;
+ * with it off, anywhere on the keys. Off unless turned on.
+ */
+private fun flickUpPicksAWord() {
+    // From Space, about 1.5 rows up in 100 ms: the middle word.
+    fun up(x: Float, from: Float, rows: Float, millis: Long, start: Long = 1_000) =
+        (0..10).map { at(x, from - rows * ROW_HEIGHT * it / 10, start + millis * it / 10) }
+    val space = up(.5f, .8f, 1.5f, 100)
+    same(PickFlick.place(space, anywhere = false), 1, "A flick up from Space picks the middle word")
+    same(PickFlick.place(up(.2f, .8f, 1.5f, 100), anywhere = false), 0, "From the left of the bottom row, the left word")
+    same(PickFlick.place(up(.8f, .8f, 1.5f, 100), anywhere = false), 2, "From the right of the bottom row, the right word")
+    same(PickFlick.place(up(.5f, .6f, 1.5f, 100), anywhere = false), null, "With swipe typing on, a flick from the letters is a word")
+    same(PickFlick.place(up(.5f, .6f, 1.5f, 100), anywhere = true), 1, "With swipe typing off, a flick from the letters picks")
+    same(PickFlick.place(up(.5f, .8f, .5f, 60), anywhere = true), null, "Half a row up is too short")
+    same(PickFlick.place(up(.5f, .8f, 1.5f, 400), anywhere = true), null, "A slow stroke is no flick")
+    same(PickFlick.place(up(.5f, .95f, 3f, 150), anywhere = true), null, "Three rows up is too long for a flick")
+    val slanted = (0..10).map { at(.5f - .1f * it / 10, .8f - .3f * it / 10, 1_000L + 10 * it) }
+    same(PickFlick.place(slanted, anywhere = true), null, "Mostly across is no flick up")
+    val down = (0..10).map { at(.5f, .4f + .3f * it / 10, 1_000L + 10 * it) }
+    same(PickFlick.place(down, anywhere = true), null, "A flick down picks nothing")
+
+    // Through Contact: off by default, then a pick that never types a word or deletes.
+    val off = Contact()
+    val word = off.touch(*space.toTypedArray()) as? Contact.Outcome.Swipe
+    same(word?.picks ?: -1, -1, "Off by default: the stroke is no pick")
+    val on = Contact()
+    on.pickFlicks = true
+    val pick = on.touch(*up(.5f, .8f, 1.5f, 100, 5_000).toTypedArray()) as? Contact.Outcome.Swipe
+    same(pick?.picks, 1, "On: a flick up from Space picks the middle word")
+    same(pick?.deletesWord, false, "A pick deletes nothing")
+    val letters = on.touch(*up(.5f, .6f, 1.5f, 100, 9_000).toTypedArray()) as? Contact.Outcome.Swipe
+    same(letters?.picks ?: -1, -1, "With swipe typing on, a flick up from the letters stays a word")
+    val flick = on.touch(at(.95f, .35f, 12_000), at(.7f, .35f, 12_120)) as? Contact.Outcome.Swipe
+    same(flick?.deletesWord, true, "A flick left from Backspace still deletes")
+    val noWords = Contact()
+    noWords.pickFlicks = true
+    noWords.swipes = Contact.Swipes.DeletesOnly
+    same((noWords.touch(*up(.5f, .6f, 1.5f, 100, 15_000).toTypedArray()) as? Contact.Outcome.Swipe)?.picks, 1,
+        "Without swipe typing, a flick up from the letters picks")
 }

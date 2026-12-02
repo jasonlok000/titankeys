@@ -2020,6 +2020,7 @@ class TitanKeysIme : InputMethodService() {
             deletes -> Contact.Swipes.DeletesOnly
             else -> Contact.Swipes.Off
         }
+        contact.pickFlicks = field.words && TypingSettings.flickPick(this)
         enterApps = EnterKey.apps(TypingSettings.enterApps(this))
         // English's autocorrect and shorthand are English's own. Other input methods with a word list fix slips on their keys,
         // conservatively, with the same corrector on their own list (LanguageCorrections; owner, 2026-11-17).
@@ -4069,6 +4070,11 @@ class TitanKeysIme : InputMethodService() {
         when (outcome) {
             is Contact.Outcome.Swipe -> {
                 showStripAfterBack()
+                // A flick up picks the bar's word above it (#118): only the three words, never a picker's row or a panel.
+                if (outcome.picks >= 0) {
+                    if (!altOrPanel && openPicker() == null && showSuggestions()) strip?.pickByFlick(outcome.picks)
+                    return
+                }
                 if (!altOrPanel && !outcome.deletesWord && pageChoices(outcome.points)) return
                 // The switcher, the accents or the bigger menu is open: a swipe there types and deletes nothing.
                 if (Overlays.stopsSwipes(openOverlay)) return

@@ -234,6 +234,15 @@ public final class TypingSettings {
     }
 
     /** A flick left from Backspace deletes a word (#120). Swipe typing no longer turns it off. */
+    /** Flick up to pick a word (#118): off unless turned on. See the keyboard's PickFlick. */
+    public static boolean flickPick(Context context) {
+        return preferences(context).getBoolean("flick_pick", false);
+    }
+
+    public static void flickPick(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean("flick_pick", enabled).apply();
+    }
+
     public static boolean deleteFlick(Context context) {
         return preferences(context).getBoolean("delete_flick", true);
     }

@@ -95,6 +95,18 @@ class Strip(
     private val bestTypeface = resources.getFont(R.font.inter_bold)
     // Each place picks the word its order puts there at the time, so a right-to-left bar picks what it shows.
     private val wordViews = List(3) { slot -> item({ choose(order[slot]) }, { hold(order[slot]) }) }
+
+    /**
+     * A flick up on the keys picks the word in bar place [slot], 0 the left as drawn (#118, [PickFlick]), as a tap on it would.
+     * False when that place shows no word to pick.
+     */
+    fun pickByFlick(slot: Int): Boolean {
+        val view = wordViews.getOrNull(slot) ?: return false
+        if (!isShown || view.visibility != VISIBLE || !view.isEnabled || view.text.isNullOrEmpty()) return false
+        point(null)
+        choose(order[slot])
+        return true
+    }
     /** The word that the field has selected, alone in the middle. A touch or a hold opens its menu. */
     private val selectedView = item({ act(Action.OpenSelected) }, { act(Action.OpenSelected); true })
     /** A tappable line's action, kept from the finger going down ([Notice.Line.onTap]). */

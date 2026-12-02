@@ -7,7 +7,7 @@ import { connectedState } from "../../lib/connected";
 import { bugText } from "../../lib/bug-text";
 import { contributeText, newsText } from "../../lib/connected-text";
 import { barTextSizeLabel, barTextSizeTitle } from "./bar-text-size";
-import { accentLabel, accentTitle, altBackspaceLabel, altBackspaceNote, altSymLabel, altSymNote, barLabel, deleteFlickLabel, doubleSpaceLabel,
+import { accentLabel, accentTitle, altBackspaceLabel, altBackspaceNote, altSymLabel, altSymNote, barLabel, deleteFlickLabel, doubleSpaceLabel, flickPickLabel, flickPickNote,
   scrollLabel, shiftBackspaceLabel, shiftBackspaceNote, swipeTrailLabel, symbolsStayLabel, emojiStaysLabel, panelStaysNote, largerEmojiLabel,
   tripleSpaceLabel } from "../../lib/setting-names";
 import pageText from "../../tools/im/page-text.json";
@@ -81,6 +81,8 @@ export default function Settings() {
         onChange={tripleSpaceSelect => save.run({ tripleSpaceSelect })} />
       <Toggle label={deleteFlickLabel} value={settings.deleteFlick}
         onChange={deleteFlick => save.run({ deleteFlick })} />
+      <Toggle label={flickPickLabel} subtitle={flickPickNote(settings.swipeTyping)} value={settings.flickPick}
+        onChange={flickPick => save.run({ flickPick })} />
     </Section>
     <Section title="Touchpad">
       {/* What stops the touchpad reaching TitanKeys at all (lib/system-needs.tsx). */}

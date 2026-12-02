@@ -261,6 +261,9 @@ private fun stickyBarKeys() {
     same(ExactTyping.barShown(editing = true, exact = true, barAllowed = false, panelOpen = false), false, "The hide-bar setting hides it")
     same(ExactTyping.barShown(editing = true, exact = true, barAllowed = true, panelOpen = true), false, "The Sym panel takes its place")
     same(ExactTyping.barShown(editing = false, exact = true, barAllowed = true, panelOpen = false), false, "No field, no bar")
+    // #176: the strip's one see-through px under the bar let the app show along the bottom edge.
+    same(ExactTyping.underBar(true, 0xFF000000.toInt()), 0xFF000000.toInt(), "Under exact typing's bar, the keyboard is the bar's black")
+    same(ExactTyping.underBar(false, 0xFF000000.toInt()), 0, "Without it, the keyboard stays see-through")
 }
 
 /** Physical modifiers, a held Ctrl and the bar's chips add up, and with Alt sending Alt, a letter with Alt is no symbol. */

@@ -5878,6 +5878,8 @@ class TitanKeysIme : InputMethodService() {
         val bar = exactBar ?: return
         val shown = ExactTyping.barShown(editing, field.exact, barAllowed(), panelOpen)
         bar.visibility = if (shown) View.VISIBLE else View.GONE
+        // The see-through strip under the bar is filled with the bar's black, so the app doesn't show along the bottom edge (#176).
+        inputRoot?.setBackgroundColor(ExactTyping.underBar(shown, Look.of(this).paper))
         if (!shown) return
         bar.show { key ->
             val own = sticky.level(key)

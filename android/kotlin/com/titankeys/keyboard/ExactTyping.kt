@@ -208,6 +208,13 @@ object ExactTyping {
     fun barShown(editing: Boolean, exact: Boolean, barAllowed: Boolean, panelOpen: Boolean) =
         editing && exact && barAllowed && !panelOpen
 
+    /**
+     * The keyboard's own colour behind the bar: [paper] while exact typing's bar shows, else none. The strip under the bar is
+     * one see-through px there (the firmware's touchpad routing keeps it), so the app showed through along the screen's bottom
+     * edge and the bar's bottom row of pixels looked missing (owner, #176). Elsewhere the keyboard stays see-through.
+     */
+    fun underBar(barShown: Boolean, paper: Int) = if (barShown) paper else android.graphics.Color.TRANSPARENT
+
     /** Puts [packageName] first in the apps where a field started recently, newest first and at most [MAX_RECENT_APPS]. */
     fun recentApps(recent: List<String>, packageName: String): List<String> =
         (listOf(packageName) + recent.filter { it != packageName }).take(MAX_RECENT_APPS)

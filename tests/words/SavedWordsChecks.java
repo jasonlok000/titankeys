@@ -40,6 +40,7 @@ public final class SavedWordsChecks {
         restored.remove("atlas");
         check(Arrays.equals(restored.spellings(day + 28), new String[] { "O'Brien" }), "Added words must be removable");
         checkLearning(day);
+        checkGraduation(day);
         System.out.println("Saved word checks passed");
     }
 
@@ -83,6 +84,91 @@ public final class SavedWordsChecks {
         LanguageHabits reloaded = new LanguageHabits();
         reloaded.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
         check(Arrays.asList(reloaded.spellings(day + 3650)).contains("Liv"), "An added word must never fade after a reload");
+    }
+
+    /**
+     * #184 (owner, 2026-12-02): a learned word used at least 5 times on at least 3 different days becomes a saved word, as if
+     * added in Settings: it never fades, it's never pushed out of the 1,000-word list, and it can still be removed.
+     */
+    private static void checkGraduation(int day) throws Exception {
+        LanguageHabits words = new LanguageHabits();
+        for (int i = 0; i < 10; i++) words.typed("Brekkie", day, true);
+        check(!words.addedWords().contains("brekkie"), "10 uses on one day don't graduate: a typo in one chat stays learned");
+        words.typed("Brekkie", day + 1, true);
+        check(!words.addedWords().contains("brekkie"), "Two days don't graduate");
+        words.typed("Brekkie", day + 2, true);
+        check(words.addedWords().contains("brekkie") && !words.learnedWords(day + 2).contains("brekkie"),
+                "Used 5 times or more on 3 days, a learned word is saved, as if added in Settings");
+        check(words.active(day + 3650).stream().anyMatch(entry -> entry.word.equals("brekkie")), "A graduated word never fades");
+
+        LanguageHabits slow = new LanguageHabits();
+        slow.typed("Zorp", day, true);
+        slow.typed("Zorp", day + 1, true);
+        slow.typed("Zorp", day + 2, true);
+        slow.typed("Zorp", day + 3, true);
+        check(!slow.addedWords().contains("zorp"), "4 uses on 4 days don't graduate");
+        slow.confirm("zorp", day + 4);
+        check(slow.addedWords().contains("zorp"), "A swiped word kept counts as a use too: 5 on 5 days graduates");
+
+        // The use that would graduate it, deleted straight away, takes the graduation back.
+        LanguageHabits undone = new LanguageHabits();
+        for (int d = 0; d < 2; d++) { undone.typed("Grokky", day + d, true); undone.typed("Grokky", day + d, true); }
+        undone.typed("Grokky", day + 2, true);
+        check(undone.addedWords().contains("grokky"), "The fifth use, on a third day, graduates it");
+        undone.untyped("grokky", day + 2);
+        check(!undone.addedWords().contains("grokky") && undone.typedWords().contains("grokky"),
+                "Deleting the use that graduated a word straight away keeps it learned, not saved");
+
+        // Distinct days survive a reload, and so does the graduation.
+        LanguageHabits half = new LanguageHabits();
+        half.typed("Snorkly", day, true);
+        half.typed("Snorkly", day + 1, true);
+        half.typed("Snorkly", day + 1, true);
+        half = reload(half);
+        half.typed("Snorkly", day + 1, true);
+        check(!half.addedWords().contains("snorkly"), "The same day counts once, also after a reload");
+        half.typed("Snorkly", day + 5, true);
+        check(half.addedWords().contains("snorkly"), "A third day graduates it");
+        half = reload(half);
+        check(half.addedWords().contains("snorkly") && half.active(day + 3650).size() == 1, "A graduated word stays saved after a reload");
+        half.remove("snorkly");
+        check(half.entries().isEmpty(), "A graduated word can still be removed");
+        // A word saved before #184 (version 6, no uses or days) keeps its counts, as uses on one day: two more days graduate it.
+        ByteArrayOutputStream version6 = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(version6);
+        out.writeInt(6); out.writeInt(1);
+        out.writeUTF("glorp"); out.writeInt(0); out.writeInt(0); out.writeInt(day); out.writeBoolean(false);
+        out.writeBoolean(true); out.writeInt(4); out.writeInt(0); out.writeInt(0); out.writeUTF("glorp"); out.writeBoolean(false);
+        LanguageHabits old = new LanguageHabits();
+        old.read(new DataInputStream(new ByteArrayInputStream(version6.toByteArray())));
+        check(old.learnedWords(day).contains("glorp"), "An older learned word is still learned");
+        old.typed("glorp", day + 1, true);
+        check(!old.addedWords().contains("glorp"), "An older word's counts are one day's");
+        old.typed("glorp", day + 2, true);
+        check(old.addedWords().contains("glorp"), "An older word graduates once used on 2 more days");
+
+        // Saved words, graduated or added, are never pushed out of a full list; learned ones are, as before.
+        LanguageHabits full = new LanguageHabits();
+        full.add("Keeper", day);
+        for (int d = 0; d < 3; d++) { full.typed("Grad", day + d, true); full.typed("Grad", day + d, true); }
+        for (int i = 0; full.entries().size() < LanguageHabits.LIMIT; i++) full.typed(name(i), day + 2, true);
+        for (int i = 0; i < 50; i++) full.typed(name(5000 + i), day + 3, true);
+        check(full.addedWords().contains("keeper") && full.addedWords().contains("grad"), "A full list never pushes out a saved word");
+    }
+
+    /** A made-up word of letters only, different for each [index]. */
+    private static String name(int index) {
+        StringBuilder text = new StringBuilder("zq");
+        for (int n = index; n > 0 || text.length() == 2; n /= 26) text.append((char) ('a' + n % 26));
+        return text.toString();
+    }
+
+    private static LanguageHabits reload(LanguageHabits words) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        words.write(new DataOutputStream(bytes));
+        LanguageHabits reloaded = new LanguageHabits();
+        reloaded.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+        return reloaded;
     }
 
     private static void check(boolean condition, String message) {

@@ -58,6 +58,8 @@ export const hapticGroups: { title: string; haptics: { id: string; label: string
     { id: "exact_lock", label: "Exact typing bar: a lock", about: "When a long press locks a key on exact typing's bar." },
     { id: "exact_chip", label: "Exact typing bar: a chip", about: "When you tap Shift, Alt or Ctrl on exact typing's bar to turn it on or off." },
     { id: "exact_unlock", label: "Exact typing bar: unlock", about: "When you tap a locked Shift, Alt or Ctrl on exact typing's bar and it unlocks." },
+    { id: "pick_flick", label: "Flick up picks a word", about: "When a flick up picks the word above it on the bar. It feels like the delete flick, since it's a flick too." },
+    { id: "pick_crunch", label: "A flick up crosses a key", about: "Each key your stroke crosses while it can still be a flick up to pick: a crunch, in the place of the swipe's tick." },
   ] },
   { title: "Shift and Alt", haptics: [
     { id: "modifier_locked", label: "Locked", about: "When Shift or Alt locks on." },

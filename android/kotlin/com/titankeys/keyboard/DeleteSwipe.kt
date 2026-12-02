@@ -159,6 +159,36 @@ internal fun isDeleteWordSwipe(points: List<Sample>): Boolean {
 }
 
 /**
+ * Why [points], a stroke that tried to be a delete flick and wasn't one, didn't count (#179), by the first rule of
+ * [isDeleteWordSwipe] it broke, or null when it was no try at all. A try goes mostly left, at least half a key, from the delete
+ * zone or less than a key left of it.
+ */
+internal fun deleteFlickMiss(points: List<Sample>): String? {
+    val first = points.firstOrNull() ?: return null
+    val last = points.last()
+    val across = (first.x - last.x) * 10
+    if (across < MISS_LEFT_KEYS || abs(last.y - first.y) * 4 > across || first.x < INNER_EDGE - .1f) return null
+    if (isDeleteWordSwipe(points)) return null
+    val path = pathKeys(points)
+    val edge = first.x >= RIGHT_EDGE || DELETE_RECTANGLE && first.x >= INNER_EDGE
+    return when {
+        first.x - last.x < MIN_TRAVEL -> GestureMiss.TOO_SHORT
+        path > MAX_PATH_KEYS -> GestureMiss.TOO_LONG
+        flickMillis(points) > MAX_FLICK_MILLIS -> GestureMiss.TOO_SLOW
+        points.any { it.x < last.x - TURN_BACK } -> GestureMiss.NOT_STRAIGHT
+        edge && (first.y < EDGE_START_TOP || first.y >= EDGE_START_BOTTOM || last.y < EDGE_END_TOP || last.y >= EDGE_END_BOTTOM) ->
+            GestureMiss.OUTSIDE_ZONE
+        edge -> GestureMiss.NOT_STRAIGHT
+        first.x < INNER_EDGE || first.y < INNER_START_TOP || first.y >= INNER_START_BOTTOM || last.y < MIDDLE_ROW_TOP
+            || last.y >= INNER_END_BOTTOM -> GestureMiss.OUTSIDE_ZONE
+        else -> GestureMiss.NOT_STRAIGHT
+    }
+}
+
+/** A stroke this far left, in keys, may be a try at a delete flick. */
+private const val MISS_LEFT_KEYS = .5f
+
+/**
  * While a stroke is clearly a delete flick, the keys it crosses crunch instead of ticking. It becomes one once it has gone this
  * many key widths from where it started, inside the delete zone, no higher than the middle row, and got there within
  * [CRUNCH_MILLIS], while passing every flick rule so far. Fitted to the owner's raw logs (2026-11-12): of 1,226 real flicks

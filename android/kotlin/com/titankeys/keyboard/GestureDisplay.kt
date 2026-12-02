@@ -444,6 +444,37 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
         changed()
     }
 
+    /**
+     * A stroke that may be a flick up to pick a word (#118) would pick bar place [place], 0 the left as drawn: the Space gestures'
+     * glow, under that word, as strong as [strength], 0 to 1, which grows as the flick goes up and is full once it counts (owner,
+     * 2026-12-02). It fades at the lift, or once the stroke is no pick: see [pickFlickEnded].
+     */
+    fun pickFlickGlow(place: Int, strength: Float, now: Long) {
+        if (!allowed || place !in 0..2 || scene == Scene.DeleteHold || glowDelete) return
+        val centre = (place + .5f) / 3
+        val shown = strength.coerceIn(0f, 1f)
+        if (!glowHeld || !pickFlicking) {
+            holdGlow(now, PICK_FLICK_WIDTH, GLOW_HELD_ALPHA * shown)
+            pickFlicking = true
+            glowCentre = centre
+        }
+        centreTarget = centre
+        heldAlpha = GLOW_HELD_ALPHA * shown
+        heldWidth = PICK_FLICK_WIDTH * (PICK_FLICK_NARROW + (1f - PICK_FLICK_NARROW) * shown)
+        changed()
+    }
+
+    /** The flick up lifted, or stopped being one: its glow stays where it is and fades. */
+    fun pickFlickEnded(now: Long) {
+        if (!pickFlicking) return
+        pickFlicking = false
+        if (glowHeld) fadeGlow(now)
+        changed()
+    }
+
+    /** True while the held glow is a flick up's, under the word it would pick. */
+    private var pickFlicking = false
+
     /** The stroke stopped being a flick, or a hold lifted: the glow stays where it reached and fades. */
     fun flickGlowEnded(now: Long) {
         if (!glowHeld || !glowDelete) return
@@ -978,6 +1009,7 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
         flickReach = Float.NaN
         reachEasing = false
         pickGlow = false
+        pickFlicking = false
         glowCentre = .5f
         centreTarget = .5f
         glowTaps = 0
@@ -1042,6 +1074,7 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
         flickReach = Float.NaN
         reachEasing = false
         pickGlow = false
+        pickFlicking = false
         glowCentre = .5f
         centreTarget = .5f
     }
@@ -1521,6 +1554,10 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
         const val DELETE_REACH_MOST = .65f
         const val GLOW_HELD_WIDTH = 1f
         const val GLOW_HELD_ALPHA = .8f
+        /** A flick up's glow at full: about a word wide, under the word it picks (#118). */
+        const val PICK_FLICK_WIDTH = .3f
+        /** How much narrower it starts, as a share of full. */
+        const val PICK_FLICK_NARROW = .6f
         /**
          * The Space glow grows to each tap's size quickly, then fades over [GLOW_FADE] unless another tap comes. Its width and
          * strength for one, two and three taps, as in the owner's mockup; the third pulses for [GLOW_PULSE].

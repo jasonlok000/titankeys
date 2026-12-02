@@ -10,6 +10,9 @@ private const val ROW_HEIGHT = .25f
 
 fun main() {
     flickUpPicksAWord()
+    aRealFlickFromSpaceWinsOverAWordSwipe()
+    aFlickUpGlowsAsItGoes()
+    missedFlicksSayWhy()
     typingBlocksATouch()
     cancellingAFeedKeyKeepsTheNewerPress()
     panelTakesATouchDuringAKey()
@@ -62,6 +65,135 @@ private fun Contact.touch(vararg points: Sample): Contact.Outcome? {
     val lifted = points.last().time
     val settlement = up(emptyList(), lifted) ?: return null
     return settle(settlement, settlement.deadline)
+}
+
+/** Lands at the first point, moves through the rest and lifts: the settlement, with its outcome and any missed gesture. */
+private fun Contact.lift(points: List<Sample>): Contact.Settlement? {
+    down(points.first())
+    move(points.drop(1))
+    return up(emptyList(), points.last().time)
+}
+
+private fun Contact.Settlement.outcome(contact: Contact) = contact.settle(this, deadline)
+
+/**
+ * A flick as the touchpad reports it: a point about every 8 ms, from [x0], [y0] to [x1], [y1] in [millis], slow to start and to
+ * stop, with the small sideways wobble of a real thumb. The touchpad reads only the top half of Space, so a flick from Space
+ * starts at about .84.
+ */
+private fun flick(x0: Float, y0: Float, x1: Float, y1: Float, millis: Long, start: Long): List<Sample> {
+    val steps = (millis / 8).toInt()
+    return (0..steps).map { i ->
+        val t = i.toFloat() / steps
+        val eased = t * t * (3 - 2 * t)
+        val wobble = .004f * kotlin.math.sin(t * 7f)
+        at(x0 + (x1 - x0) * eased + wobble, y0 + (y1 - y0) * eased, start + millis * i / steps)
+    }
+}
+
+/**
+ * #118, owner's phone check (2026-12-02): with swiping on, a flick up from Space was typed as a word. A real flick from Space toward
+ * the bar goes up to the middle or the top row: about 2 to 3 keys of path, past the 2 keys a flick from the letters may have. It
+ * went on as a word swipe through the letters it crossed. From the bottom row it now picks, with swiping on, as it does with
+ * swiping off, and nothing else in the path decides "word" first.
+ */
+private fun aRealFlickFromSpaceWinsOverAWordSwipe() {
+    val contact = Contact()
+    contact.pickFlicks = true
+    same(contact.swipes, Contact.Swipes.WordsAndDeletes, "Swipe typing and the delete flick are on")
+    val toTop = flick(.52f, .84f, .5f, .1f, 140, 5_000)
+    val top = contact.lift(toTop)!!
+    val picked = top.outcome(contact) as? Contact.Outcome.Swipe
+    same(picked?.picks, 1, "A flick from Space to the top row, swiping on, picks the middle word")
+    same(picked?.deletesWord, false, "and deletes nothing")
+    same(top.miss, null, "and is no miss")
+    val toMiddle = contact.lift(flick(.15f, .86f, .17f, .4f, 110, 8_000))!!
+    same((toMiddle.outcome(contact) as? Contact.Outcome.Swipe)?.picks, 0, "From the left of the bottom row to the middle row, the left word")
+    // The same stroke from the letters, with swiping on, is still a word: B up to T.
+    val word = contact.lift(flick(.55f, .62f, .45f, .1f, 140, 11_000))!!
+    same((word.outcome(contact) as? Contact.Outcome.Swipe)?.picks, -1, "A stroke up from the letters stays a word swipe")
+    // Swiping off: the same flick from Space picks too.
+    val off = Contact()
+    off.pickFlicks = true
+    off.swipes = Contact.Swipes.DeletesOnly
+    same((off.lift(flick(.52f, .84f, .5f, .1f, 140, 5_000))!!.outcome(off) as? Contact.Outcome.Swipe)?.picks, 1,
+        "With swiping off, the flick from Space picks as well")
+}
+
+/** #118: a flick up glows under the word it would pick, growing as it goes and full once it counts; a stroke that turns isn't one. */
+private fun aFlickUpGlowsAsItGoes() {
+    val feel = PickFlickFeel()
+    feel.begin(allowed = true, anywhere = false)
+    val points = flick(.85f, .84f, .85f, .1f, 140, 1_000)
+    var last = 0f
+    var counted = -1
+    for (i in 1..points.lastIndex) {
+        feel.move(points.subList(0, i + 1))
+        if (!feel.showing) continue
+        same(feel.place, 2, "It glows under the right word, above where it started")
+        check(feel.strength >= last) { "The glow only grows as the flick goes up: ${feel.strength} after $last" }
+        last = feel.strength
+        if (feel.strength == 1f && counted < 0) counted = i
+    }
+    check(counted > 0) { "The glow is full once the flick counts" }
+    check(PickFlick.place(points.subList(0, counted + 1), anywhere = false) != null) { "Full only when it counts" }
+    // A stroke that goes sideways stops showing, and stays off for the rest of the stroke.
+    feel.begin(allowed = true, anywhere = false)
+    val turn = flick(.5f, .84f, .5f, .7f, 50, 2_000) + flick(.5f, .7f, .1f, .7f, 100, 2_060)
+    for (i in 1..turn.lastIndex) feel.move(turn.subList(0, i + 1))
+    same(feel.showing, false, "A stroke that turns aside is no flick up, and shows nothing")
+    // Nothing where a pick can't count, and nothing from the letters with swiping on.
+    feel.begin(allowed = false, anywhere = true)
+    feel.move(points)
+    same(feel.showing, false, "Off, nothing glows")
+    feel.begin(allowed = true, anywhere = false)
+    val letters = flick(.5f, .6f, .5f, .2f, 100, 3_000)
+    for (i in 1..letters.lastIndex) feel.move(letters.subList(0, i + 1))
+    same(feel.showing, false, "With swiping on, a stroke up from the letters doesn't glow")
+}
+
+/** #179: a flick to pick or to delete that was tried and didn't count says why, in the contact's settlement. */
+private fun missedFlicksSayWhy() {
+    val on = Contact()
+    on.pickFlicks = true
+    // Started on the letters just above the bottom row, swiping on: it goes on as a word, and the log says it was nearly a pick.
+    val high = on.lift(flick(.5f, .72f, .5f, .3f, 100, 1_000))!!
+    same(high.miss?.gesture, GestureMiss.FLICK_PICK, "A pick flick from just above the bottom row is a missed pick")
+    same(high.miss?.reason, GestureMiss.OUTSIDE_ZONE, "outside the zone")
+    same(high.miss?.asWord, true, "that went on as a word, so it's only in the log")
+    // In the pause after a key press: the flick was a pick in every way but that.
+    val typing = Contact()
+    typing.pickFlicks = true
+    typing.key(KEY, true, 4_700)
+    typing.key(KEY, false, 4_760)
+    typing.key(KEY, true, 4_800)
+    typing.key(KEY, false, 4_850)
+    val soon = typing.lift(flick(.5f, .84f, .5f, .5f, 100, 5_000))!!
+    same(soon.outcome(typing), null, "A short flick just after typing doesn't count")
+    same(soon.miss?.reason, GestureMiss.AFTER_KEY, "and the log says it came right after a key")
+    // Swiping off: a slow flick, and one that's too short.
+    val off = Contact()
+    off.pickFlicks = true
+    off.swipes = Contact.Swipes.DeletesOnly
+    val slow = off.lift(flick(.5f, .84f, .5f, .4f, 400, 10_000))!!
+    same(slow.miss?.reason, GestureMiss.TOO_SLOW, "A slow flick up is too slow")
+    same(slow.miss?.asWord, false, "and with swiping off it's counted")
+    val short = off.lift(flick(.5f, .5f, .5f, .33f, 80, 12_000))!!
+    same(short.miss?.reason, GestureMiss.TOO_SHORT, "Under .8 rows up is too short")
+    same(off.lift(flick(.2f, .4f, .6f, .4f, 120, 14_000))!!.miss, null, "A stroke across is no try at either flick")
+    // Delete flicks: too short, too slow.
+    val shortDelete = off.lift(flick(.95f, .4f, .88f, .4f, 80, 16_000))!!
+    same(shortDelete.miss?.gesture, GestureMiss.FLICK_DELETE, "A flick left from Backspace that didn't delete is a missed delete")
+    same(shortDelete.miss?.reason, GestureMiss.TOO_SHORT, "under a key is too short")
+    same(off.lift(flick(.95f, .4f, .6f, .4f, 900, 18_000))!!.miss?.reason, GestureMiss.TOO_SLOW, "900 ms is too slow")
+    same(off.lift(flick(.95f, .4f, .7f, .4f, 100, 20_000))!!.outcome(off).let { (it as? Contact.Outcome.Swipe)?.deletesWord }, true,
+        "A real delete flick still deletes")
+    same(off.lift(flick(.95f, .4f, .7f, .4f, 100, 22_000))!!.miss, null, "and is no miss")
+    // The rules on their own.
+    same(pickFlickMiss(flick(.5f, .84f, .5f, .3f, 100, 0), anywhere = false), null, "A real pick flick is no miss")
+    same(deleteFlickMiss(flick(.95f, .4f, .7f, .4f, 100, 0)), null, "A real delete flick is no miss")
+    same(deleteFlickMiss(flick(.95f, .4f, .85f, .9f, 100, 0)), null, "A stroke mostly down is no try at a delete flick")
+    same(deleteFlickMiss(flick(.95f, .7f, .7f, .7f, 100, 0)), GestureMiss.OUTSIDE_ZONE, "A flick left along the bottom row is outside the zone")
 }
 
 private fun typingBlocksATouch() {
@@ -461,7 +593,9 @@ private fun flickUpPicksAWord() {
     same(PickFlick.place(up(.5f, .6f, 1.5f, 100), anywhere = true), 1, "With swipe typing off, a flick from the letters picks")
     same(PickFlick.place(up(.5f, .8f, .5f, 60), anywhere = true), null, "Half a row up is too short")
     same(PickFlick.place(up(.5f, .8f, 1.5f, 400), anywhere = true), null, "A slow stroke is no flick")
-    same(PickFlick.place(up(.5f, .95f, 3f, 150), anywhere = true), null, "Three rows up is too long for a flick")
+    same(PickFlick.place(up(.5f, .7f, 2.5f, 150), anywhere = true), null, "From the letters, two and a half rows up is too long for a flick")
+    same(PickFlick.place(up(.5f, .95f, 3f, 150), anywhere = true), 1, "From the bottom row, a flick may go up to the top row")
+    same(PickFlick.place(up(.5f, .95f, 3.8f, 150), anywhere = true), null, "Past the top row is too long, even from the bottom row")
     val slanted = (0..10).map { at(.5f - .1f * it / 10, .8f - .3f * it / 10, 1_000L + 10 * it) }
     same(PickFlick.place(slanted, anywhere = true), null, "Mostly across is no flick up")
     val down = (0..10).map { at(.5f, .4f + .3f * it / 10, 1_000L + 10 * it) }

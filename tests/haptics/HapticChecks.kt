@@ -154,6 +154,9 @@ private val table = mapOf(
     Haptic.ExactLock to Family.Lock,
     Haptic.ExactChip to Family.Confirm,
     Haptic.ExactUnlock to Family.Release,
+    // The flick up to pick feels like the delete flick, as it is a flick too (#118).
+    Haptic.PickFlick to Family.GoneFlick,
+    Haptic.PickCrunch to Family.Crunch,
     Haptic.ModifierLocked to Family.Lock,
     Haptic.ModifierUnlocked to Family.Release,
     Haptic.PanelMark to Family.Texture,
@@ -769,7 +772,9 @@ private fun aHeldWordHitsLikeAFlick() {
     check(Family.Hit.pattern == listOf(Family.GoneFlick.pattern.first())) { "Hit is the flick's first pulse, alone: ${Family.Hit.pattern}" }
     check(hit == 50L) { "50 ms" }
     check(Haptic.DeleteWord.family == Family.Hit) { "A held word hits" }
-    check(Haptic.entries.filter { it.family == Family.Crunch } == listOf(Haptic.DeleteCrunch)) { "Only a flick's crossed keys crunch" }
+    check(Haptic.entries.filter { it.family == Family.Crunch } == listOf(Haptic.DeleteCrunch, Haptic.PickCrunch)) {
+        "Only the keys a flick crosses crunch: a delete flick, or a flick up to pick (#118)"
+    }
     check(HoldHit.millis(hit, 0f, repeatAt(0f)) == hit) { "At pace 0 it's the whole hit" }
     check(repeatAt(0f) == REPEAT_SLOW_MILLIS && repeatAt(1f) == 80L) { "350 ms a word down to 80" }
     check(Family.Hit.texture) { "Texture, with its own pace, as the words come fast" }

@@ -14,6 +14,7 @@ private const val GAP_MILLIS = 80L
 
 fun main() {
     twoQuickTapsSelect()
+    missedSpaceTapsSayWhy()
     threeTapsTakeOneWordWithoutSpaces()
     chineseWordsAreThePickedUnits()
     chineseGesturesGoByCharacter()
@@ -114,6 +115,81 @@ fun main() {
     aFirstTapComes150AfterTheLastTouch()
     onlyTapsOnSpacesWidthCount()
     println("Cursor checks passed")
+}
+
+/**
+ * #179: a double or triple tap on Space that was tried and didn't count says why, once; one that worked, a slide, a lone tap or a
+ * resting finger's touches say nothing.
+ */
+private fun missedSpaceTapsSayWhy() {
+    fun CursorGesture.tapAt(column: Float, time: Long, lasts: Long, row: Float = ROW): Boolean {
+        down(at(column, time, row), counts = true)
+        return up(emptyList(), time + lasts)
+    }
+    // A double tap that works is no miss, nor is a lone tap.
+    val good = CursorGesture()
+    good.tapAt(COLUMN, 1_000, FIRST_MILLIS)
+    same(good.takeMiss(), null, "A lone tap is no miss")
+    same(good.tapAt(COLUMN, 1_000 + FIRST_MILLIS + GAP_MILLIS, SECOND_MILLIS), true, "Two quick taps on Space pick")
+    good.tapAt(COLUMN, 5_000, FIRST_MILLIS)
+    same(good.takeMiss(), null, "A double tap that worked is no miss, also once the next touch comes")
+
+    // Too long a gap: the double's miss waits for the next touch, then says so.
+    val slow = CursorGesture()
+    slow.tapAt(COLUMN, 1_000, FIRST_MILLIS)
+    slow.tapAt(COLUMN, 1_000 + FIRST_MILLIS + 250, SECOND_MILLIS)
+    same(slow.takeMiss(), null, "A double's miss waits, as a third tap could make it a triple's try")
+    slow.tapAt(COLUMN, 3_000, FIRST_MILLIS)
+    val missed = slow.takeMiss()
+    same(missed?.gesture, GestureMiss.DOUBLE_SPACE, "Two taps 250 ms apart are a missed double tap")
+    same(missed?.reason, GestureMiss.TOO_SLOW, "too slow")
+    same(missed?.startedAt, 1_000L, "from when the first tap landed")
+    same(slow.takeMiss(), null, "It's said once")
+
+    // A key press after the taps lets the miss go at once.
+    val key = CursorGesture()
+    key.tapAt(COLUMN, 1_000, 200)
+    key.tapAt(COLUMN, 1_000 + 200 + GAP_MILLIS, SECOND_MILLIS)
+    key.cancel(2_000)
+    same(key.takeMiss()?.reason, GestureMiss.TOO_SLOW, "A first tap held 200 ms is too slow")
+
+    // Above Space, two taps pick nothing: outside the zone.
+    val above = CursorGesture()
+    above.tapAt(COLUMN, 1_000, FIRST_MILLIS, row = 2.6f)
+    above.tapAt(COLUMN, 1_000 + FIRST_MILLIS + GAP_MILLIS, SECOND_MILLIS, row = 2.6f)
+    above.cancel(2_000)
+    same(above.takeMiss()?.reason, GestureMiss.OUTSIDE_ZONE, "Two taps above Space are outside the double tap's zone")
+
+    // Right after a key press: the taps couldn't count.
+    val afterKey = CursorGesture()
+    afterKey.cancel(900)
+    afterKey.tapAt(COLUMN, 1_000, FIRST_MILLIS)
+    afterKey.tapAt(COLUMN, 1_000 + FIRST_MILLIS + GAP_MILLIS, SECOND_MILLIS)
+    afterKey.cancel(2_000)
+    same(afterKey.takeMiss()?.reason, GestureMiss.AFTER_KEY, "Taps just after a key press missed for that")
+
+    // Three taps with too long a gap before the third: a missed triple, not a double.
+    val triple = CursorGesture()
+    triple.tapAt(COLUMN, 1_000, FIRST_MILLIS)
+    triple.tapAt(COLUMN, 1_000 + FIRST_MILLIS + GAP_MILLIS, SECOND_MILLIS)
+    val third = 1_000 + FIRST_MILLIS + GAP_MILLIS + SECOND_MILLIS + 180
+    triple.tapAt(COLUMN, third, FIRST_MILLIS)
+    val tripleMiss = triple.takeMiss()
+    same(tripleMiss?.gesture, GestureMiss.TRIPLE_SPACE, "A third tap 180 ms after a double is a missed triple")
+    same(tripleMiss?.reason, GestureMiss.TOO_SLOW, "too slow")
+
+    // A resting finger's short touches, and a touch that slides, are no tries.
+    val rest = CursorGesture()
+    for (i in 0 until 6) rest.tapAt(COLUMN, 1_000L + i * 60, 30)
+    rest.cancel(2_000)
+    same(rest.takeMiss(), null, "A resting finger's 30 ms touches are no tries")
+    val slide = CursorGesture()
+    slide.tapAt(COLUMN, 1_000, FIRST_MILLIS)
+    slide.down(at(COLUMN, 1_000 + FIRST_MILLIS + GAP_MILLIS), counts = true)
+    slide.move(listOf(at(COLUMN + 1.5f, 1_000 + FIRST_MILLIS + GAP_MILLIS + 60)))
+    slide.up(emptyList(), 1_000 + FIRST_MILLIS + GAP_MILLIS + 120)
+    slide.cancel(2_000)
+    same(slide.takeMiss(), null, "A tap then a slide is a steer, no missed tap")
 }
 
 private fun same(actual: Any?, expected: Any?, message: String) {

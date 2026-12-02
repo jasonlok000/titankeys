@@ -174,7 +174,8 @@ and typing it again.
 | Fixes | `autocorrect.made/undone`, `apostrophe.made/undone`, `capital.made/undone` | `Composer.offerUndo`, and Backspace's undo; the kind by `fixKind` |
 | The bar | `bar.place.<place>` | a word tapped on the bar, by its place (1 is the first) |
 | Chinese and Japanese | `zh.` or `ja.` + `pick.space`, `pick.tap`, `pick.menu`, `bigMenu` | the keyboard's choice handling |
-| Gestures | `gesture.flickDelete`, `gesture.deleteHold`, `gesture.doubleSpace`, `gesture.tripleSpace`, `gesture.steer`, `gesture.selectWords` | the keyboard, as each gesture does its job |
+| Gestures | `gesture.flickDelete`, `gesture.deleteHold`, `gesture.doubleSpace`, `gesture.tripleSpace`, `gesture.steer`, `gesture.selectWords`, `gesture.flickPick` | the keyboard, as each gesture does its job |
+| Missed gestures (#179) | `gesture.<gesture>.missed.<reason>`: `<gesture>` is `doubleSpace`, `tripleSpace`, `flickDelete`, `flickPick` or `swipe`; `<reason>` is `tooShort`, `tooLong`, `tooSlow`, `tooSoon`, `tooFar`, `outsideZone`, `notStraight`, `afterKey`, `resting` or `noWord` | `GestureMiss`: a try that didn't count, by the first rule it broke (`Contact` for the flicks, `CursorGesture` for the taps, the composer for a swipe with no word). A stroke that went on to the swipe engine as a word isn't counted as a missed flick, only as `swipe.missed.noWord` if no word came. The bug report's typing log has a `miss` line for each, with no text |
 | Opening speed | `speed.open.<band>` | from a new field's keys being asked for to their next draw: `<50`, `50-100`, `100-200`, `200-500`, `500+` ms |
 | Crashes | `crash.count`, `freeze.count` | written as a line when it happens (Java crashes) or found in Android's exit records (freezes, native crashes); added to the day TitanKeys next runs |
 | Guide | `guide.furthest`, `guide.finished`, `guide.skipped` | the guide, on each slide and each Skip; sent only on a day it changed |

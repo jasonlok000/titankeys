@@ -19,6 +19,9 @@ fun main() {
     onlyAClearedStatusIsSentAgain()
     theHomeScreenKeepsItsShortcuts()
     aWaitingBoxWaitsForYou()
+    aHomeBoxWaitsForItsLauncher()
+    keysPressedAsABoxOpensGoIn()
+    theSameBoxStartingAgainIsNoNewBox()
     aStatusLostAfterBackComesBack()
     aRefusedShowIsTriedAgain()
     println("Touchpad hold checks passed")
@@ -234,10 +237,104 @@ private fun aWaitingBoxWaitsForYou() {
     same(waits(exact = true), false, "Exact typing keeps its own bar")
     same(waits(own = true), false, "TitanKeys' own boxes never wait")
     same(waits(up = true), false, "A box you move to while TitanKeys is up doesn't wait")
-    same(WaitForTyping.showEnds(flags = 0, configChange = false), true, "A tap on the box asks outright, and ends the wait")
-    same(WaitForTyping.showEnds(flags = 1, configChange = false), false, "An app's hint as its screen opens doesn't")
-    same(WaitForTyping.showEnds(flags = 0, configChange = true), false, "Nor does the screen's setup changing")
+    // The flags are android.view.inputmethod.InputMethod's: SHOW_EXPLICIT (1) set is the user asking (#134, 2026-12-02: read
+    // the other way round, a tap kept the box waiting and the bar never came).
+    same(WaitForTyping.SHOW_EXPLICIT, 1, "InputMethod.SHOW_EXPLICIT is 1")
+    same(WaitForTyping.showEnds(flags = WaitForTyping.SHOW_EXPLICIT, configChange = false), true,
+        "A tap on the box asks outright, and ends the wait")
+    same(WaitForTyping.showEnds(flags = 0, configChange = false), false, "An app's hint as its screen opens doesn't")
+    same(WaitForTyping.showEnds(flags = WaitForTyping.SHOW_EXPLICIT, configChange = true), false,
+        "Nor does the screen's setup changing")
     // A waiting box is no typing field for the hold: with Scroll assistant off, the keys do nothing there, as outside a box.
     same(TouchpadHold.wanted(settingOn = true, editing = false, overlayUp = true, backServiceOn = true), true,
         "A waiting box keeps the block, as with no field")
+}
+
+/** #181: a home screen's box waits for its launcher to ask for the keyboard; until then its keys are the launcher's. */
+private fun aHomeBoxWaitsForItsLauncher() {
+    fun waits(home: Boolean = true, editing: Boolean = true, restarting: Boolean = false, exact: Boolean = false,
+        upOnHome: Boolean = false) = WaitForTyping.waitsForLauncher(home, editing, restarting, exact, upOnHome)
+    same(waits(), true, "Smart Launcher's box, started with nothing asked: it waits for the launcher")
+    same(waits(home = false), false, "A box in any other app doesn't wait for this")
+    same(waits(editing = false), false, "No box, nothing to wait for")
+    same(waits(restarting = true), false, "The same box starting again keeps what it had")
+    same(waits(exact = true), false, "Exact typing keeps its own bar")
+    same(waits(upOnHome = true), false, "Typing in the launcher's search already: its next box doesn't wait")
+    val explicit = WaitForTyping.SHOW_EXPLICIT
+    same(WaitForTyping.afterShow(forLauncher = true, forTyping = false, flags = 0, configChange = false),
+        WaitForTyping.AfterShow.Shows, "The launcher asking, even as a hint, brings TitanKeys up and types")
+    same(WaitForTyping.afterShow(forLauncher = true, forTyping = false, flags = explicit, configChange = false),
+        WaitForTyping.AfterShow.Shows, "and a tap on its search too")
+    same(WaitForTyping.afterShow(forLauncher = true, forTyping = true, flags = 0, configChange = false),
+        WaitForTyping.AfterShow.WaitsForTyping, "An empty search asked for with a hint takes keys but waits for one, as before (#148)")
+    same(WaitForTyping.afterShow(forLauncher = true, forTyping = true, flags = explicit, configChange = false),
+        WaitForTyping.AfterShow.Shows, "while a tap on it shows TitanKeys at once")
+    same(WaitForTyping.afterShow(forLauncher = true, forTyping = false, flags = explicit, configChange = true),
+        WaitForTyping.AfterShow.Waits, "A change of the screen's setup is nobody asking")
+    same(WaitForTyping.afterShow(forLauncher = false, forTyping = true, flags = 0, configChange = false),
+        WaitForTyping.AfterShow.Waits, "Elsewhere an app's hint still doesn't end a wait for typing")
+    // Until it asks, the box is no typing field: the hold and the touchpad are as with no field, and the home screen keeps its
+    // shortcuts there (#148).
+    same(TouchpadHold.wanted(settingOn = true, editing = false, overlayUp = true, backServiceOn = true, homeFree = true), false,
+        "With its shortcuts kept, the home screen's waiting box keeps the status off")
+}
+
+/**
+ * #185: Android starting the same box again a moment after TitanKeys went from it (a held Sym switching language changes
+ * Android's keyboard list) isn't a new box: it counts as TitanKeys up, so "Wait for me to start typing" doesn't hide the bar.
+ */
+private fun theSameBoxStartingAgainIsNoNewBox() {
+    val last = WaitForTyping.LastUp(againMillis = 1_500)
+    same(last.again("chat", 7, 1_000), false, "Nothing was up yet: a new box")
+    last.left("chat", 7, 10_000)
+    val up = last.again("chat", 7, 10_200)
+    same(up, true, "The same box starting again at once is the box TitanKeys was up in")
+    same(WaitForTyping.waits(settingOn = true, emptyHomeSearch = false, editing = true, restarting = false, exact = false,
+        ownApp = false, keyboardUp = up), false, "so it doesn't wait, and the bar stays")
+    same(WaitForTyping.waitsForLauncher(onHome = true, editing = true, restarting = false, exact = false, upOnHome = up), false,
+        "nor on the home screen")
+    same(last.again("chat", 8, 10_200), false, "Another box in that app is new")
+    same(last.again("mail", 7, 10_200), false, "and so is one in another app")
+    same(last.again("chat", 7, 12_000), false, "The same box much later is a new visit, and waits")
+    same(last.again(null, 7, 10_200), false, "A box with no app known is new")
+}
+
+/** #183: keys pressed as a box opens, before it connects, go into it once, and only into an empty box of the same app. */
+private fun keysPressedAsABoxOpensGoIn() {
+    val a = 29; val h = 36; val i = 37; val space = 62; val back = 4
+    same(GapKeys.typing(h, plain = true, repeat = 0, runStarted = false), true, "A letter is kept")
+    same(GapKeys.typing(8, plain = true, repeat = 0, runStarted = false), true, "and a digit")
+    same(GapKeys.typing(space, plain = true, repeat = 0, runStarted = false), false, "A Space on its own isn't")
+    same(GapKeys.typing(space, plain = true, repeat = 0, runStarted = true), true, "but between letters it is")
+    same(GapKeys.typing(h, plain = false, repeat = 0, runStarted = false), false, "Ctrl, Alt or Meta + a letter is the app's shortcut")
+    same(GapKeys.typing(h, plain = true, repeat = 1, runStarted = false), false, "A repeat isn't a new key")
+    same(GapKeys.typing(back, plain = true, repeat = 0, runStarted = true), false, "Back is the app's")
+
+    val keys = GapKeys<Int>(windowMillis = 800)
+    keys.wentToApp("search", 1_000, h)
+    keys.wentToApp("search", 1_080, i)
+    same(keys.take("search", 1_300, boxEmpty = true), listOf(h, i), "The box connects: both letters go in, in order")
+    same(keys.take("search", 1_310, boxEmpty = true), emptyList<Int>(), "and only once")
+
+    keys.wentToApp("launcher", 2_000, h)
+    same(keys.take("launcher", 2_200, boxEmpty = false), emptyList<Int>(),
+        "A box that has the letter already (the launcher typed it) gets nothing more")
+    same(keys.size, 0, "and the key is dropped")
+
+    keys.wentToApp("home", 3_000, a)
+    same(keys.take("other", 3_100, boxEmpty = true), emptyList<Int>(), "A box in another app never gets them")
+    keys.wentToApp("search", 4_000, a)
+    same(keys.take("search", 4_900, boxEmpty = true), emptyList<Int>(), "A box that connects long after doesn't either")
+    keys.wentToApp("search", 5_000, a)
+    keys.wentToApp("search", 6_000, h)
+    same(keys.take("search", 6_100, boxEmpty = true), listOf(h), "A key long before the others is from another moment")
+    keys.wentToApp("home", 7_000, a)
+    keys.wentToApp("search", 7_050, h)
+    same(keys.take("search", 7_100, boxEmpty = true), listOf(h), "A key in another app starts the run over")
+    keys.wentToApp(null, 8_000, a)
+    same(keys.size, 0, "A key with no app known isn't kept")
+    for (n in 0 until GapKeys.MAX_KEYS + 4) keys.wentToApp("search", 9_000L + n, a)
+    same(keys.size, GapKeys.MAX_KEYS, "It keeps a handful, no more")
+    keys.clear()
+    same(keys.take("search", 9_100, boxEmpty = true), emptyList<Int>(), "A key that wasn't typing ends the run")
 }

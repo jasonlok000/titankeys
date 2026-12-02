@@ -177,6 +177,14 @@ class TitanKeysIme : InputMethodService() {
     private var hiddenByBack = false
     /** This new box waits for a key or a tap, as after Back, and the touchpad acts as with no field until then. See [WaitForTyping]. */
     private var waitingToType = false
+    /** It's the home screen's box, and the launcher hasn't asked for the keyboard: no box yet, keys go to the launcher (#181). */
+    private var waitingForLauncher = false
+    /** Once the launcher asks, its box still waits for a key or a tap, as any other would ([WaitForTyping.afterShow]). */
+    private var thenWaitsForTyping = false
+    /** Keys pressed as a box opened, before it connected, kept to type into it (#183). */
+    private val gapKeys = GapKeys<KeyEvent>()
+    /** The box TitanKeys was last up in: the same box starting again a moment later isn't a new box (#185). */
+    private val lastUp = WaitForTyping.LastUp()
     /** A field the keys and the touchpad type in: one that isn't waiting. */
     private val typingField get() = editing && !waitingToType
     /** The home app is in front: the last input started there (#148). */
@@ -527,6 +535,36 @@ class TitanKeysIme : InputMethodService() {
         keyToAppCode = event.keyCode
         keyToAppAt = SystemClock.uptimeMillis()
         keyAudit("A key went to the app with no field (${currentInputEditorInfo?.packageName}, shown $inputViewShown)")
+        // Kept for a box that may be about to connect (#183).
+        val plain = !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && !touchpad.isGestureKey(event)
+        if (GapKeys.typing(event.keyCode, plain, event.repeatCount, gapKeys.size > 0))
+            gapKeys.wentToApp(currentInputEditorInfo?.packageName, keyToAppAt, KeyEvent(event))
+        else gapKeys.clear()
+    }
+
+    /**
+     * Types the keys pressed as this box opened, before it connected ([GapKeys], #183): only into an empty box, so a key the app
+     * already put there (a launcher's type-to-search) never goes in twice. Posted, so they go in before any key pressed after.
+     */
+    private fun typeGapKeys() {
+        if (gapKeys.size == 0) return
+        val connection = currentInputConnection
+        val empty = connection != null && connection.getTextBeforeCursor(1, 0)?.isEmpty() == true &&
+            connection.getTextAfterCursor(1, 0)?.isEmpty() == true
+        val keys = gapKeys.take(currentInputEditorInfo?.packageName, SystemClock.uptimeMillis(), empty)
+        if (keys.isEmpty()) return
+        keyAudit("${keys.size} key(s) pressed as the box opened go into it (#183)")
+        keyToAppCode = -1
+        main.post {
+            if (!editing || waitingForLauncher) return@post
+            for (key in keys) {
+                val now = SystemClock.uptimeMillis()
+                onKeyDown(key.keyCode, KeyEvent(now, now, KeyEvent.ACTION_DOWN, key.keyCode, 0, key.metaState, key.deviceId,
+                    key.scanCode, key.flags, key.source))
+                onKeyUp(key.keyCode, KeyEvent(now, now, KeyEvent.ACTION_UP, key.keyCode, 0, key.metaState, key.deviceId,
+                    key.scanCode, key.flags, key.source))
+            }
+        }
     }
 
     /** The keyboard typed [event]'s key: the same key the app had just had with no field is the double letter. */
@@ -1476,8 +1514,35 @@ class TitanKeysIme : InputMethodService() {
     private fun stopWaiting() {
         if (!waitingToType) return
         waitingToType = false
+        launcherAsked()
         updateHold()
     }
+
+    /** The launcher asked for the keyboard: its box is a box now (#181), and the keys that opened it go in, if it's empty (#183). */
+    private fun launcherAsked() {
+        if (!waitingForLauncher) return
+        waitingForLauncher = false
+        updateKeyWatch()
+        typeGapKeys()
+    }
+
+    /**
+     * A waiting box turned down a show request ([onShowInputRequested]). The app may count the keyboard as asked for all the same,
+     * so a later show, ours at the first key or the app's at a tap, changed nothing, and the bar never came (#134). A hide tells it
+     * the keyboard is away, as after Back, where the bar comes back as it should. Once a box, so an app that asks again at the hide
+     * can't go round in circles with it.
+     */
+    private val keepWaitHidden = Runnable {
+        if (!waitingToType || !editing || hold.held || waitHiddenFor == fieldStartedAt) return@Runnable
+        waitHiddenFor = fieldStartedAt
+        try {
+            requestHideSelf(0)
+        } catch (error: RuntimeException) {
+            Log.w("TitanKeys", "Could not keep the waiting box's keyboard away", error)
+        }
+    }
+    /** The box [keepWaitHidden] hid the keyboard for, by its start time. */
+    private var waitHiddenFor = -1L
 
     /** Puts the status that the firmware reads where the setting and the field need it. See [TouchpadHold]. */
     private fun updateHold() {
@@ -1926,12 +1991,20 @@ class TitanKeysIme : InputMethodService() {
             // Apps also restart input on the field that stays, so only a new start ends what Back did.
             hiddenByBack = false
         }
+        // Up now, or up in this very box a moment ago: Android starting it again, as when a held Sym switches language (#185).
+        val keyboardUp = window.window?.decorView?.windowVisibility == View.VISIBLE ||
+            lastUp.again(info.packageName, info.fieldId, SystemClock.uptimeMillis())
+        val upOnHome = onHome && keyboardUp
         onHome = info.packageName != null && info.packageName == launcherPackage()
         // A new box can wait for a key or a tap, as after Back (#134), and an empty home search always does (#148).
-        waitingToType = WaitForTyping.waits(TypingSettings.waitForTyping(this),
+        val forTyping = WaitForTyping.waits(TypingSettings.waitForTyping(this),
             onHome && TypingSettings.launcherHidesBar(this) && info.initialSelStart <= 0 && info.initialSelEnd <= 0,
-            editing, restarting, exact, info.packageName == packageName,
-            window.window?.decorView?.windowVisibility == View.VISIBLE) || restarting && waitingToType && editing
+            editing, restarting, exact, info.packageName == packageName, keyboardUp)
+        // A home screen's box is no box until the launcher asks for the keyboard (#181).
+        waitingForLauncher = WaitForTyping.waitsForLauncher(onHome, editing, restarting, exact, upOnHome) ||
+            restarting && waitingForLauncher && editing
+        if (!restarting) thenWaitsForTyping = forTyping
+        waitingToType = forTyping || waitingForLauncher || restarting && waitingToType && editing
         if (waitingToType) hiddenByBack = true
         // TitanKeys's own Settings fields hold snippets and words to add, which must not be learned. The guide's field is for
         // practice, so it learns nothing either: the guide never changes your real words (owner, 2026-11-12).
@@ -2004,6 +2077,8 @@ class TitanKeysIme : InputMethodService() {
             backDisposition = BACK_DISPOSITION_WILL_NOT_DISMISS
         }
         updateHold()
+        // Keys pressed as this box opened go into it (#183); a home box keeps them until its launcher asks (#181).
+        if (editing && !restarting && !waitingForLauncher) typeGapKeys()
     }
 
     private fun refreshFieldMethods(reconcileRimeAssets: Boolean = false) {
@@ -2083,7 +2158,8 @@ class TitanKeysIme : InputMethodService() {
     private val engineBuilding get() = choicesMenuOpen || (picker as? LanguagePicker.Choices)?.state?.composing == true
 
     private fun updateKeyWatch() {
-        val launcher = editing && currentInputEditorInfo?.packageName == SMART_LAUNCHER
+        // Not while its box waits for it to ask for the keyboard: the keys are the launcher's then (#181).
+        val launcher = editing && !waitingForLauncher && currentInputEditorInfo?.packageName == SMART_LAUNCHER
         val forPanel = panelOpen || panelKeys.holding || engineBuilding
         val running = BackService.watchKeys(if (launcher || forPanel || takenKeys.holding || hold.lettingGo) ::watchedKey else null)
         watchingKeys = running && launcher
@@ -2272,6 +2348,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     override fun onWindowHidden() {
+        noteLeftBox()
         windowShown = false
         titanTools.idle(this)
         panelHover.keysReleased()
@@ -2312,6 +2389,12 @@ class TitanKeysIme : InputMethodService() {
         updateHold()
     }
 
+    /** TitanKeys is going from the box it was up and typing in: kept for a moment, see [WaitForTyping.LastUp] (#185). */
+    private fun noteLeftBox() {
+        val info = currentInputEditorInfo ?: return
+        if (windowShown && typingField) lastUp.left(info.packageName, info.fieldId, SystemClock.uptimeMillis())
+    }
+
     /** A key or swipe in a field that Back left hidden brings the strip back. */
     private fun showStripAfterBack() {
         if (!hiddenByBack) return
@@ -2327,6 +2410,7 @@ class TitanKeysIme : InputMethodService() {
         // The app has lost the keyboard, so coming back to it counts as a new start.
         hiddenByBack = false
         waitingToType = false
+        waitingForLauncher = false
         super.onUnbindInput()
     }
 
@@ -2976,6 +3060,7 @@ class TitanKeysIme : InputMethodService() {
     private var barSelected: String? = null
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        noteLeftBox()
         windowShown = false
         noticeBubble.boxClosed()
         super.onFinishInputView(finishingInput)
@@ -3005,6 +3090,7 @@ class TitanKeysIme : InputMethodService() {
         field = Field.None
         numbers = null
         waitingToType = false
+        waitingForLauncher = false
         updateKeyWatch()
         rawLog?.finish()
         rawLog = null
@@ -3048,8 +3134,20 @@ class TitanKeysIme : InputMethodService() {
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
         if (field.exact || currentInputEditorInfo?.inputType == EditorInfo.TYPE_NULL)
             logExact("show asked by ${currentInputEditorInfo?.packageName} editing $editing")
-        // A box that waits for you only shows for you: a tap on it, not an app's hint as its screen opens (#134).
-        if (waitingToType && !WaitForTyping.showEnds(flags, configChange)) return false
+        // A box that waits for you only shows for you: a tap on it, not an app's hint as its screen opens (#134). A home box waits
+        // for its launcher to ask (#181).
+        if (waitingToType) when (WaitForTyping.afterShow(waitingForLauncher, thenWaitsForTyping, flags, configChange)) {
+            WaitForTyping.AfterShow.Shows -> Unit
+            WaitForTyping.AfterShow.WaitsForTyping -> {
+                launcherAsked()
+                main.post(keepWaitHidden)
+                return false
+            }
+            WaitForTyping.AfterShow.Waits -> {
+                main.post(keepWaitHidden)
+                return false
+            }
+        }
         hiddenByBack = false
         stopWaiting()
         return editing
@@ -5360,9 +5458,10 @@ class TitanKeysIme : InputMethodService() {
         }
         if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) backLog("Back passed on to the app: " +
             if (!editing) "no field" else if (inputViewShown) "the keyboard's window is hidden (stale shown flag)" else "the keyboard is hidden")
-        if (!editing || keyCode == KeyEvent.KEYCODE_BACK) {
+        // A home box the launcher hasn't asked the keyboard for is no box: its keys are the launcher's (#181).
+        if (!editing || waitingForLauncher || keyCode == KeyEvent.KEYCODE_BACK) {
             if (keyCode == KeyEvent.KEYCODE_SYM) symLog("Sym outside a field went on to Android")
-            if (!editing) noteKeyToApp(event)
+            if (!editing || waitingForLauncher) noteKeyToApp(event)
             return super.onKeyDown(keyCode, event)
         }
         typedInField = true
@@ -5548,7 +5647,7 @@ class TitanKeysIme : InputMethodService() {
             }
             return true
         }
-        if (!editing || keyCode == KeyEvent.KEYCODE_BACK) {
+        if (!editing || waitingForLauncher || keyCode == KeyEvent.KEYCODE_BACK) {
             val heldRelease = holdEngine.up(keyCode, event.deviceId, event.eventTime)
             return consumedKeys.remove(keyCode) || heldRelease || super.onKeyUp(keyCode, event)
         }

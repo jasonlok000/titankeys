@@ -1347,7 +1347,8 @@ class Strip(
             button.setOnClickListener { act(action) }
         }
         // As the menu opens its buttons move in from the right, to their keys.
-        if (menu != null && shownMenu != menu.word) {
+        // The word's case can change with its step (#136: it shows the case each step keeps it in): still the same word.
+        if (menu != null && !menu.word.equals(shownMenu, ignoreCase = true)) {
             menuIn?.cancel()
             menuShown = if (GuideMotion.enabled) 0f else 1f
             if (GuideMotion.enabled) menuIn = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -1370,7 +1371,7 @@ class Strip(
         } else {
             // A new word gets a new place and a new scene, and its icons come as they are; a new step changes them gently, and its
             // effect plays in the scene: see [drawMenu].
-            val opened = shownMenu != menu.word
+            val opened = !menu.word.equals(shownMenu, ignoreCase = true)
             if (opened) {
                 menuWordCentre = Float.NaN
                 scene = null

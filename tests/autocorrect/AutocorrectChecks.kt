@@ -2689,6 +2689,14 @@ private fun favourites() {
         "A favourite past the bar's three stays where it is")
     same(Favourites.first(listOf("help", "hello"), favourite), listOf("help", "hello"), "A favourite first stays first")
     same(Favourites.first(listOf("hello"), favourite), listOf("hello"), "One word stays")
+    // A favourite's own spelling beats its case-only twin (#136): "May" favourited, so "may" counts, but "May" goes first.
+    val may = { word: String -> word.lowercase() == "may" }
+    val mayExact = { word: String -> word == "May" }
+    same(Favourites.first(listOf("may", "May", "man"), may, mayExact), listOf("May", "may", "man"), "#136: the favourite's spelling beats its twin")
+    same(Favourites.first(listOf("May", "may"), may, mayExact), listOf("May", "may"), "#136: the favourite's spelling first stays first")
+    same(Favourites.first(listOf("man", "may", "May"), may, mayExact), listOf("May", "man", "may"), "#136: the spelling over a twin further up")
+    same(Favourites.first(listOf("may", "man", "mat"), may, mayExact), listOf("may", "man", "mat"), "#136: a twin with no spelling near stays first")
+    same(Favourites.first(listOf("help", "May"), favourite, mayExact), listOf("help", "May"), "#136: a spelling never beats another favourite")
     // Autocorrect: "cat" is one near key from both "car" and "cay", a tie that fixes nothing, unless one is a favourite.
     fun channel(isFavourite: (String) -> Boolean) = NoisyChannel({ listOf("car", "cay") }, KeyNeighbours::near, { _, _ -> 0 }, { _, _, _ -> 0 },
         favourite = isFavourite)

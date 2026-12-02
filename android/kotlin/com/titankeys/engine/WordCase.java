@@ -32,6 +32,31 @@ public final class WordCase {
     }
 
     /**
+     * [word] as a favourite keeps it (owner, 2026-12-01, #136): its capitals only when they belong to the word. Capitals inside
+     * the word ("iPhone", "NASA", "TitanKeys") stay, even at a sentence start. A word the dictionary only knows capitalised
+     * ([dictionary], such as "Monday", or null) is kept as the dictionary has it. A capital on the first letter alone stays in the
+     * middle of a sentence ("Sarah") and goes at a sentence start ([before] is the text before it; null counts as a start), where
+     * the sentence or Shift gave it: "Hello" is kept as "hello". Unlike [kept], all capitals stay: a favourite is chosen with care.
+     */
+    public static String favourite(String word, CharSequence before, String dictionary) {
+        int letters = 0;
+        boolean inside = false, first = false;
+        for (int i = 0; i < word.length(); i++) {
+            char c = word.charAt(i);
+            if (!Character.isLetter(c)) continue;
+            if (Character.isUpperCase(c)) {
+                if (letters == 0) first = true;
+                else inside = true;
+            }
+            letters++;
+        }
+        if (inside) return word;
+        if (dictionary != null && dictionary.equalsIgnoreCase(word)) return dictionary;
+        if (first && (before == null || SentenceCase.startsSentence(before))) return word.toLowerCase(Locale.ROOT);
+        return word;
+    }
+
+    /**
      * The text before a held bar [word] starts, from [text], the text before the cursor: so [kept] can tell whether it stood at a
      * sentence start. A word still being typed has its [typed] letters before the cursor. A word that's already in the text, swiped
      * or picked, or typed and followed by Space, ends the text, maybe with spaces after it; then it's everything before it (bug

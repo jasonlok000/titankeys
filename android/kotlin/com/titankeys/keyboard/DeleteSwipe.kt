@@ -12,10 +12,20 @@ private const val EDGE_END_TOP = .175f
 private const val EDGE_END_BOTTOM = .625f
 private const val EDGE_WANDER = 1.1f
 
-private const val INNER_EDGE = .76f
+/**
+ * The inner box, in from the right edge, with stricter rules (level, little tilt) that keep words out. It covers K fully (owner,
+ * 2026-12-01, #136: x from .70), and reaches as high and as low as the right edge does, so the real zone is the guide's rectangle:
+ * the lower part of I and O above the middle row, and the strip on M and Sym below it. A flick from the strip above still has to
+ * end on the middle row or lower ([MIDDLE_ROW_TOP]): level along the top row, it's a word such as "pit". Replayed on the owner's
+ * raw logs (6,291 swipes): 7 more flicks, 3 more kept words that would delete (2 from K, 1 from O), out of 3,418.
+ */
+private const val INNER_EDGE = .7f
+private const val INNER_START_TOP = EDGE_END_TOP
 private const val MIDDLE_ROW_TOP = .25f
-private const val INNER_START_BOTTOM = .56f
-private const val INNER_END_BOTTOM = .6f
+private const val INNER_START_BOTTOM = EDGE_START_BOTTOM
+private const val INNER_END_BOTTOM = EDGE_END_BOTTOM
+/** The middle row's middle, where the guide's ghost flick starts. */
+private const val GUIDE_FLICK_Y = .405f
 private const val INNER_TILT = .1f
 private const val INNER_WANDER = 1.1f
 
@@ -48,7 +58,7 @@ internal const val DELETE_RECTANGLE = false
  */
 internal val deleteStartBoxes: List<FloatArray> get() = if (DELETE_RECTANGLE) listOf(guideDeleteBox) else listOf(
     floatArrayOf(RIGHT_EDGE, max(EDGE_START_TOP, EDGE_END_TOP), 1f, minOf(EDGE_START_BOTTOM, EDGE_END_BOTTOM)),
-    floatArrayOf(INNER_EDGE, MIDDLE_ROW_TOP, RIGHT_EDGE, minOf(INNER_START_BOTTOM, INNER_END_BOTTOM)),
+    floatArrayOf(INNER_EDGE, INNER_START_TOP, RIGHT_EDGE, minOf(INNER_START_BOTTOM, INNER_END_BOTTOM)),
 )
 
 /**
@@ -62,7 +72,7 @@ internal val guideDeleteBox: FloatArray get() =
 internal fun startsDeleteFlick(x: Float, y: Float) = deleteStartBoxes.any { (left, top, right, bottom) -> x >= left && x < right && y >= top && y < bottom }
 
 /** Where the guide's ghost starts its delete flick: on Backspace, in the middle of the zone, on the middle row. */
-internal val GUIDE_FLICK_START = floatArrayOf((RIGHT_EDGE + .95f) / 2, (MIDDLE_ROW_TOP + INNER_START_BOTTOM) / 2)
+internal val GUIDE_FLICK_START = floatArrayOf((RIGHT_EDGE + .95f) / 2, GUIDE_FLICK_Y)
 /** Where it ends: about four keys to the left, like a real flick. */
 internal const val GUIDE_FLICK_END_X = .62f
 
@@ -129,7 +139,8 @@ private const val BUSY_MILLIS = 20L
 /**
  * A quick straight flick to the left from the right of the keyboard deletes the previous word with one thumb.
  * The numbers are fitted to real strokes. A thumb doesn't always land on Backspace, so a stroke can also start
- * as far in as K, but that one has to stay level on the middle row, where almost no real words run in a line.
+ * as far in as K's left edge, but that one has to stay level and end on the middle row or below, where almost no real words run
+ * in a line.
  * Ending below the top of the keyboard keeps out straight words along the top row, such as "pit".
  */
 internal fun isDeleteWordSwipe(points: List<Sample>): Boolean {
@@ -143,7 +154,7 @@ internal fun isDeleteWordSwipe(points: List<Sample>): Boolean {
         return first.y >= EDGE_START_TOP && first.y < EDGE_START_BOTTOM &&
             last.y >= EDGE_END_TOP && last.y < EDGE_END_BOTTOM && wander <= EDGE_WANDER
     }
-    return first.x >= INNER_EDGE && first.y >= MIDDLE_ROW_TOP && first.y < INNER_START_BOTTOM &&
+    return first.x >= INNER_EDGE && first.y >= INNER_START_TOP && first.y < INNER_START_BOTTOM &&
         last.y >= MIDDLE_ROW_TOP && last.y < INNER_END_BOTTOM && abs(last.y - first.y) <= INNER_TILT && wander <= INNER_WANDER
 }
 
@@ -277,7 +288,7 @@ private const val WORD_READ_MOST = 1 shl 18
 internal val deleteSwipeTuning: Map<String, Any> get() = mapOf(
     "rightEdge" to RIGHT_EDGE, "edgeStartTop" to EDGE_START_TOP, "edgeStartBottom" to EDGE_START_BOTTOM,
     "edgeEndTop" to EDGE_END_TOP, "edgeEndBottom" to EDGE_END_BOTTOM, "edgeWander" to EDGE_WANDER,
-    "innerEdge" to INNER_EDGE, "middleRowTop" to MIDDLE_ROW_TOP, "innerStartBottom" to INNER_START_BOTTOM,
+    "innerEdge" to INNER_EDGE, "innerStartTop" to INNER_START_TOP, "middleRowTop" to MIDDLE_ROW_TOP, "innerStartBottom" to INNER_START_BOTTOM,
     "innerEndBottom" to INNER_END_BOTTOM, "innerTilt" to INNER_TILT, "innerWander" to INNER_WANDER,
     "minTravel" to MIN_TRAVEL, "turnBack" to TURN_BACK, "deleteRectangle" to DELETE_RECTANGLE,
     "deleteHoldMillis" to deleteHoldPauseMillis(), "deleteHoldKeys" to HOLD_KEYS, "deleteRepeatSlowMillis" to REPEAT_SLOW_MILLIS,

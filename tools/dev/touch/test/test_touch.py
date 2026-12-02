@@ -82,7 +82,7 @@ def main():
           and "floatArrayOf(1.2f, 1.2f, 1.2f, 2.8f, 1.2f, 1.2f, 1.2f)" in layout, "Layout.kt's keys changed")
     delete = source("android/kotlin/com/titankeys/keyboard/DeleteSwipe.kt")
     for constant in ["RIGHT_EDGE = .875f", "EDGE_START_TOP = .1f", "EDGE_START_BOTTOM = .62f", "MIDDLE_ROW_TOP = .25f",
-                     "INNER_START_BOTTOM = .56f", "MAX_PATH_KEYS = 5.5f", "MAX_FLICK_MILLIS = 600L", "CRUNCH_KEYS = 1.5f",
+                     "INNER_START_BOTTOM = EDGE_START_BOTTOM", "GUIDE_FLICK_Y = .405f", "MAX_PATH_KEYS = 5.5f", "MAX_FLICK_MILLIS = 600L", "CRUNCH_KEYS = 1.5f",
                      "CRUNCH_MILLIS = 60L"]:
         check(constant in delete, f"DeleteSwipe.kt changed: {constant}")
     cursor = source("android/kotlin/com/titankeys/keyboard/CursorGesture.kt")

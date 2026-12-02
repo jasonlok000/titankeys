@@ -993,7 +993,7 @@ class TitanKeysIme : InputMethodService() {
         touchpad = Touchpad(getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
         editor = ConnectionEditor(::getCurrentInputConnection, ::getCurrentInputEditorInfo,
             { delay, action -> main.postDelayed(action, delay) }, { enterApps })
-        languages = Languages(this, EngineWords(SwipeTyping.get(this), FavouriteWords.get(this)::contains),
+        languages = Languages(this, EngineWords(SwipeTyping.get(this), FavouriteWords.get(this)::contains, FavouriteWords.get(this)::isSpelling),
             { InputMethodList.idOf(currentInputMethodSubtypeOrNull()) }) { inputMethodChanged(it) }
         languages.preparing = { showPreparing(it) }
         languages.warmAtStart()
@@ -2504,7 +2504,7 @@ class TitanKeysIme : InputMethodService() {
         // The guide's menu is only for show, but it is the real menu: a word starts not saved, and a word it just saved opens saved
         // again, never back at Save (owner, v5.3).
         val menu = if (inGuide) guideMenus[held.word.lowercase()]?.copy(word = held.word, pressed = null) ?: Strip.Notice.Menu(held.word)
-            else menuFor(held.word)
+            else inStoredCase(held, menuFor(held.word))
         menuWord = held
         strip?.menuMark = -1
         haptics.play(Haptic.MenuOpen)
@@ -2543,6 +2543,18 @@ class TitanKeysIme : InputMethodService() {
         return Strip.Notice.Menu(word, step)
     }
 
+    /**
+     * [menu] with [held]'s word in the case it's kept in at the menu's step (owner, 2026-12-01, #136: "make sure that the underlined
+     * word or the selected word in the menu has the right capitalization of what's gonna be stored"): not saved shows what Save
+     * keeps ([keptCase]), saved what Favourite keeps ([favouriteCase]), and a favourite its kept spelling.
+     */
+    private fun inStoredCase(held: HeldWord, menu: Strip.Notice.Menu): Strip.Notice.Menu = menu.copy(word = when (menu.step) {
+        MenuKeys.Step.New -> keptCase(held)
+        MenuKeys.Step.Saved -> favouriteCase(held)
+        MenuKeys.Step.Favourite -> FavouriteWords.get(this).spelling(held.word) ?: held.word
+        MenuKeys.Step.Blocked -> held.word
+    })
+
     /** Where the menu last moved each word, in lowercase, until the engine has done it too. See [menuFor]. */
     private val pendingWords = HashMap<String, MenuKeys.Step>()
 
@@ -2560,7 +2572,7 @@ class TitanKeysIme : InputMethodService() {
         main.post {
             pendingWords.remove(held.word.lowercase())
             haptics.play(Haptic.WordNotSaved)
-            if (menuWord === held) strip?.notice = menuFor(held.word)
+            if (menuWord === held) strip?.notice = inStoredCase(held, menuFor(held.word))
         }
     }
 
@@ -2569,7 +2581,7 @@ class TitanKeysIme : InputMethodService() {
         val menu = strip?.notice as? Strip.Notice.Menu ?: return
         if (menuWord !== held) return
         val next = MenuKeys.press(menu.step, button)
-        val pressed = Strip.Notice.Menu(held.word, next, button)
+        val pressed = Strip.Notice.Menu(held.word, next, button).let { if (inGuide) it else inStoredCase(held, it) }
         strip?.notice = pressed
         if (inGuide) guideMenus[held.word.lowercase()] = pressed
     }
@@ -2819,7 +2831,7 @@ class TitanKeysIme : InputMethodService() {
 
     /** Makes the word a favourite: first among similar words. The menu stays open, with I spent. */
     private fun favouriteWord(held: HeldWord) {
-        if (!FavouriteWords.get(this).add(held.word)) {
+        if (!FavouriteWords.get(this).add(favouriteCase(held))) {
             haptics.play(Haptic.WordNotSaved)
             return
         }
@@ -2867,6 +2879,16 @@ class TitanKeysIme : InputMethodService() {
     private fun keptCase(held: HeldWord): String {
         val text = currentInputConnection?.getTextBeforeCursor(SENTENCE_REACH + held.word.length + held.typed.length + 2, 0)
         return WordCase.kept(held.word, WordCase.before(text, held.word, held.typed.length), modifiers.shift != Modifiers.Level.Off)
+    }
+
+    /**
+     * [held]'s word in the case a favourite keeps it in (owner, 2026-12-01, #136): its capitals only when they belong to the word,
+     * a dictionary name as the dictionary has it. See [WordCase.favourite].
+     */
+    private fun favouriteCase(held: HeldWord): String {
+        val text = currentInputConnection?.getTextBeforeCursor(SENTENCE_REACH + held.word.length + held.typed.length + 2, 0)
+        val name = if (otherLearning() == null) SwipeTyping.get(this).properName(held.word.lowercase()) else null
+        return WordCase.favourite(held.word, WordCase.before(text, held.word, held.typed.length), name)
     }
 
     /**

@@ -12,6 +12,7 @@ private const val ON_SPACE = 5.3f
 private const val RIGHT_OF_SPACE = 7.5f
 
 fun main() {
+    aFlickUpGlowsUnderItsWord()
     theDotsLastFiveSecondsAtMost()
     aBigDeleteShowsItsAnimation()
     aLateFrameDoesNotEatTheDots()
@@ -1753,6 +1754,33 @@ private fun steeringsCaretNeverBlinks() {
  * A clear delete flick shows the delete glow while the stroke goes on: along the bottom from the right corner to the finger,
  * following it, and fading at the lift (owner, 2026-11-12). A hold takes it on from where it reached, and then it follows the pace.
  */
+/**
+ * #118 (owner, 2026-12-02): a flick up to pick shows the Space gestures' glow under the word it would pick, growing as the flick
+ * grows and full when it counts, then fades at the lift.
+ */
+private fun aFlickUpGlowsUnderItsWord() {
+    val display = GestureDisplay()
+    display.pickFlickGlow(0, .3f, 1_000)
+    same(display.glowing, true, "A flick up glows")
+    same(display.glowDelete, false, "with the Space gestures' glow, not the delete's")
+    display.run(1_016, 1_200)
+    near(display.glowCentre, 1f / 6, "under the left word", .001f)
+    val growing = display.glowAlpha
+    near(growing, GestureDisplay.GLOW_HELD_ALPHA * .3f, "as strong as the flick has grown", .01f)
+    display.pickFlickGlow(0, 1f, 1_200)
+    display.run(1_216, 1_232)
+    near(display.glowAlpha, GestureDisplay.GLOW_HELD_ALPHA, "full once it counts", .01f)
+    isTrue(display.glowWidth > GestureDisplay.PICK_FLICK_WIDTH * .9f && display.glowWidth <= GestureDisplay.PICK_FLICK_WIDTH + .001f,
+        "about a word wide: ${display.glowWidth}")
+    display.pickFlickEnded(1_232)
+    display.run(1_248, 1_248 + GestureDisplay.GLOW_FADE.toLong() + 100)
+    same(display.glowing, false, "It fades after the lift")
+    val right = GestureDisplay()
+    right.pickFlickGlow(2, .5f, 1_000)
+    right.run(1_016, 1_200)
+    near(right.glowCentre, 5f / 6, "Under the right word for a flick on the right", .001f)
+}
+
 private fun aFlicksGlowFollowsTheFinger() {
     val display = GestureDisplay()
     display.flickGlow(.8f, 1_000)

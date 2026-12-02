@@ -65,6 +65,14 @@ export const SHARED_COUNTS: readonly { title: string; counts: readonly SharedCou
       { key: "gesture.tripleSpace", meaning: "Triple taps on Space." },
       { key: "gesture.steer", meaning: "Times the cursor was steered from Space." },
       { key: "gesture.selectWords", meaning: "Times words were selected by steering after three taps." },
+      { key: "gesture.flickPick", meaning: "Words picked with a flick up." },
+      // #179: the tries that didn't count, next to the ones that worked, by why. <reason> is one of: tooShort, tooLong, tooSlow,
+      // tooSoon, tooFar, outsideZone, notStraight, afterKey (just after a key press), resting (a resting finger), noWord.
+      { key: "gesture.doubleSpace.missed.<reason>", meaning: "Double taps on Space that didn't count, by why." },
+      { key: "gesture.tripleSpace.missed.<reason>", meaning: "Triple taps on Space that didn't count, by why." },
+      { key: "gesture.flickDelete.missed.<reason>", meaning: "Flicks to delete that didn't count, by why." },
+      { key: "gesture.flickPick.missed.<reason>", meaning: "Flicks up to pick a word that didn't count, by why." },
+      { key: "gesture.swipe.missed.<reason>", meaning: "Swipes that found no word." },
     ],
   },
   {

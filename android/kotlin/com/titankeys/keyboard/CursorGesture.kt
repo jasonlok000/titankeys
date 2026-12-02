@@ -56,6 +56,24 @@ class CursorGesture {
     private var firstTapFrom = 0L
     /** When the touch that is down now landed, so its lift knows how long it lasted. */
     private var landedAt = 0L
+    /** Where it landed, how far it has gone, whether it could count and came alone, for telling a missed tap (#179). */
+    private var landed: Sample? = null
+    private var travel = 0f
+    private var landedCounting = false
+    private var landedAlone = false
+    /** The touch started a drag, so it is no missed tap. */
+    private var dragged = false
+    /** The last touch that may have been a tap near Space, for the next one to be judged with: see [judgeMiss]. */
+    private var lastTap: TapTry? = null
+    /** When a key last called the taps off. */
+    private var keyAt = Long.MIN_VALUE / 2
+    /** Two taps that missed, held until a third touch shows whether they were the start of a triple: see [takeMiss]. */
+    private var heldMiss: GestureMiss? = null
+    private var miss: GestureMiss? = null
+
+    /** A touch that may have been a tap near Space: where it [landed], when it [lifted], how long it was [held] and so on. */
+    private class TapTry(val landed: Sample, val lifted: Long, val held: Long, val travel: Float, val taps: Int,
+                         val counting: Boolean, val alone: Boolean)
 
     /** True after an [up] that finished three quick taps on Space, for [confirmTriple] to check after [CONFIRM_MILLIS]. */
     var tripled = false
@@ -90,6 +108,11 @@ class CursorGesture {
     fun down(sample: Sample, counts: Boolean) {
         val previous = state
         landedAt = sample.time
+        landed = sample
+        travel = 0f
+        dragged = false
+        landedCounting = counts
+        landedAlone = sample.time >= firstTapFrom
         state = when {
             !counts || !sample.valid || !inZone(sample.x, sample.y) -> State.Idle
             // A fourth touch is a resting finger's series, which never makes a gesture. Only one that follows the third as a
@@ -101,12 +124,18 @@ class CursorGesture {
             sample.time >= firstTapFrom -> State.FirstTouch(sample)
             else -> State.Idle
         }
+        // Two taps that missed and a third that follows them are a triple's try, judged at its lift; otherwise they were a double's.
+        val held = heldMiss
+        heldMiss = null
+        val follows = lastTap?.let { it.taps == 2 && sample.time - it.lifted in 0..MAX_DRAG_GAP_MILLIS } == true
+        if (held != null && !follows) miss = held
     }
 
     /** Returns a [Drag] once this movement makes the second or third touch a sideways drag. */
     fun move(samples: List<Sample>): Drag? {
         for (sample in samples) {
             val current = state
+            landed?.let { if (sample.valid) travel = max(travel, distance(it, sample)) }
             if (!sample.valid) {
                 state = State.Idle
                 return null
@@ -129,6 +158,7 @@ class CursorGesture {
             if (onSpace && current.up >= UP_ROWS || sideways) {
                 state = State.Idle
                 val words = current.taps == 2
+                dragged = true
                 return if (if (words) triples else doubles) Drag(current.landed, words) else null
             }
         }
@@ -137,6 +167,12 @@ class CursorGesture {
 
     /** The finger lifted at [time]. Returns true if this finished two quick taps, for [confirm] to check later. */
     fun up(samples: List<Sample>, time: Long): Boolean {
+        val picks = lift(samples, time)
+        judgeMiss(time, picks)
+        return picks
+    }
+
+    private fun lift(samples: List<Sample>, time: Long): Boolean {
         move(samples)
         val current = state
         // The next first tap must come alone: after a touch that may have been part of a gesture, or a resting finger's touch.
@@ -195,8 +231,56 @@ class CursorGesture {
         return true
     }
 
+    /**
+     * A touch near Space lifted at [time]; [picks] is what [up] answers. Two quick taps near Space that made no double tap, or a
+     * third after two that made no triple, missed (#179): the reason is the first rule they broke. A double's miss waits for the
+     * next touch, as a third that follows makes it a triple's try instead. Anything that may be a resting finger, or that slid, is
+     * no try.
+     */
+    private fun judgeMiss(time: Long, picks: Boolean) {
+        val at = landed ?: return
+        landed = null
+        val held = time - landedAt
+        val taps = (state as? State.Tapped)?.taps ?: 0
+        val tapLike = !dragged && at.valid && held in RESTING_TOUCH_MILLIS + 1..MISS_TAP_MILLIS && travel < MISS_TAP_KEYS &&
+            at.y >= ZONE_TOP - MISS_MARGIN && at.x >= ZONE_LEFT - MISS_MARGIN && at.x < ZONE_RIGHT + MISS_MARGIN
+        val before = lastTap
+        lastTap = if (tapLike) TapTry(at, time, held, travel, taps, landedCounting, landedAlone) else null
+        if (!tapLike || before == null) return
+        val gap = at.time - before.lifted
+        if (gap !in 0..MISS_GAP_MILLIS || abs(at.x - before.landed.x) * 10 > MISS_APART_KEYS) return
+        val triple = before.taps == 2
+        // After two taps, a third only tries a triple while one could still come: later, the two have already done their job.
+        if (triple && gap > MAX_DRAG_GAP_MILLIS) return
+        if (if (triple) taps == 3 || !triples else picks || !doubles) return
+        val reason = when {
+            !before.counting || !landedCounting || keyAt >= before.landed.time - AFTER_KEY_MILLIS -> GestureMiss.AFTER_KEY
+            !inZone(before.landed.x, before.landed.y) || !inZone(at.x, at.y) -> GestureMiss.OUTSIDE_ZONE
+            // Two taps pick the word only on Space itself; above it they can only lead on to a drag.
+            !triple && (before.landed.y < BOTTOM_ROW_TOP || at.y < BOTTOM_ROW_TOP) -> GestureMiss.OUTSIDE_ZONE
+            gap < MIN_GAP_MILLIS || before.taps == 0 && !before.alone -> GestureMiss.TOO_SOON
+            gap > MAX_GAP_MILLIS || before.taps == 0 && before.held > FIRST_TAP_MILLIS || held > SECOND_TAP_MILLIS -> GestureMiss.TOO_SLOW
+            before.travel >= TAP_KEYS || travel >= TAP_KEYS || abs(at.x - before.landed.x) * 10 > MAX_APART_KEYS -> GestureMiss.TOO_FAR
+            else -> return
+        }
+        // A missed triple starts over; after a missed double, the next tap may try again with this one.
+        if (triple) lastTap = null
+        val missed = GestureMiss(if (triple) GestureMiss.TRIPLE_SPACE else GestureMiss.DOUBLE_SPACE, reason, before.landed.time)
+        if (triple) miss = missed else heldMiss = missed
+    }
+
+    /**
+     * The double or triple tap on Space that was tried and missed, since the last call, or null (#179). A double's waits for the
+     * next touch or key, so ask after each landing and lift.
+     */
+    fun takeMiss(): GestureMiss? = miss.also { miss = null }
+
     /** A key press or something else interrupted the touchpad at [time]. */
     fun cancel(time: Long) {
+        keyAt = time
+        lastTap = null
+        heldMiss?.let { miss = it }
+        heldMiss = null
         state = State.Idle
         firstTapFrom = max(firstTapFrom, time + AFTER_KEY_MILLIS)
     }
@@ -278,6 +362,15 @@ class CursorGesture {
         private const val UP_ROWS = .6f
         /** Real drags moved at most 0.43 keys between two points. One finger can't go this far so fast. */
         private const val JUMP_KEYS = 1f
+
+        /** A touch near Space this short and this still may be a tap that missed (#179). */
+        private const val MISS_TAP_MILLIS = 300L
+        private const val MISS_TAP_KEYS = .6f
+        /** Two such touches this close in time and place may be a double or triple tap that missed. */
+        private const val MISS_GAP_MILLIS = 400L
+        private const val MISS_APART_KEYS = 2f
+        /** How far outside the zone a tap may land and still be a try, in touchpad space: half a key across, a fifth of a row up. */
+        private const val MISS_MARGIN = .05f
 
         /** The numbers that decide what counts as a gesture, for the raw input log. */
         val tuning: Map<String, Any> get() = mapOf(

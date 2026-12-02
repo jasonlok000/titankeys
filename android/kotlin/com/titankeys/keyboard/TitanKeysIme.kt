@@ -73,6 +73,8 @@ class TitanKeysIme : InputMethodService() {
     private val cursorSteps = CursorSteps()
     /** Whether the stroke crunches as a delete flick: see [FlickCrunch]. */
     private val flickCrunch = FlickCrunch()
+    /** A flick up to pick's glow and crunch as it goes (#118). */
+    private val pickFeel = PickFlickFeel()
     /** Selecting and a held delete hit their walls by the same rule as steering's ends: see [WallHits]. */
     private val selectionWall = WallHits()
     private val deleteWall = WallHits()
@@ -1025,6 +1027,7 @@ class TitanKeysIme : InputMethodService() {
         // Sharing's daily totals (#96): the composer counts only in fields that allow learning; the guide's own fields never count.
         composer.count = { key -> if (!inGuide) Counts.add(key) }
         composer.swipeRead = { millis -> if (!inGuide) Counts.add("speed.swipe." + Counts.swipeBand(millis)) }
+        composer.unrecognised = { startedAt -> missed(GestureMiss(GestureMiss.SWIPE, GestureMiss.NO_WORD, startedAt)) }
         composer.uptime = SystemClock::uptimeMillis
         composer.onExpanded = { haptics.play(Haptic.Expansion) }
         composer.nearMiss = { right -> GuideScript.slip(right).takeIf { GuideHooks.takeNearMiss(currentInputEditorInfo?.privateImeOptions) } }
@@ -3210,6 +3213,7 @@ class TitanKeysIme : InputMethodService() {
                 // Only where a delete flick would count, and with something to delete, can the stroke crunch and glow.
                 // On a guide slide that doesn't teach the flick, it still glows, so it's seen to register before it's refused.
                 flickCrunch.begin(!altOrPanel && canStartFlick(first.time) && somethingToDelete(first))
+                pickFeel.begin(!altOrPanel && contact.pickFlicks, anywhere = !contact.wordSwipes)
                 refused = false
                 endDeleteHold()
                 holdTrail.clear()
@@ -3235,6 +3239,7 @@ class TitanKeysIme : InputMethodService() {
                 Recording.sink?.gesture("down", first.time, "counts=$gestureCounts cursorControl=$cursorControl " +
                     "altOrPanel=$altOrPanel contact=${contact.travel != null}")
                 cursorGesture.down(first, gestureCounts)
+                missedSpace()
                 swipeShown = 0
                 gestureRegistered = false
                 gestureEmpty = false
@@ -3300,6 +3305,11 @@ class TitanKeysIme : InputMethodService() {
                 followDeleteHold()
                 val travel = contact.travel
                 val first = contact.points.firstOrNull()
+                // A flick up to pick glows under the word it would pick, growing as it goes (#118).
+                if (travel != null && pickFeel.move(contact.points)) strip?.gesture?.let { gesture ->
+                    val now = SystemClock.uptimeMillis()
+                    if (pickFeel.showing) gesture.pickFlickGlow(pickFeel.place, pickFeel.strength, now) else gesture.pickFlickEnded(now)
+                }
                 // Wait until a configured tap key's contact is a swipe, so short taps pulse only on acceptance.
                 if (contact.deleteFlicks && !altOrPanel && travel != null && first != null && (travel >= Contact.SWIPE_KEYS
                     || !isTapKey(Layout.keyAt(first.x, first.y)))) {
@@ -3310,12 +3320,12 @@ class TitanKeysIme : InputMethodService() {
                         if (felt) haptics.play(Haptic.DeleteBreak)
                         strip?.gesture?.flickGlowEnded(SystemClock.uptimeMillis())
                     }
-                    if ((contact.wordSwipes || flickCrunch.crunching) && guideAllows(if (flickCrunch.crunching) GuideLesson.Flick else GuideLesson.Swipe)) {
-                        haptics.move(samples, flickCrunch.crunching)
+                    if ((contact.wordSwipes || flickCrunch.crunching || pickFeel.showing) && guideAllows(if (flickCrunch.crunching) GuideLesson.Flick else GuideLesson.Swipe)) {
+                        haptics.move(samples, flickCrunch.crunching, pickFeel.showing)
                     }
                     // While it is clearly a flick, the delete glow reaches from the corner to the finger and follows it.
                     if (flickCrunch.crunching) samples.lastOrNull { it.valid }?.let { strip?.gesture?.flickGlow(it.x, it.time) }
-                }
+                } else if (pickFeel.showing) haptics.move(samples, pick = true)
                 Trace.touch(holdTrail.follow(contact, samples), false)
                 // A guide slide that doesn't teach swiping shows no word growing on the bar either.
                 if (guideAllows(GuideLesson.Swipe)) showSwipe()
@@ -3351,7 +3361,7 @@ class TitanKeysIme : InputMethodService() {
         val first = points.firstOrNull()
         val far = swipeCarried && gesture.swiping || travel != null && travel >= Contact.SWIPE_KEYS
         if (inPractice || !swipeTrail || !contact.wordSwipes || altOrPanel || travel == null || !far || first == null
-            || startsDeleteFlick(first.x, first.y) && (isDeleteWordSwipe(points) || flickCrunch.mayBeFlick)) {
+            || startsDeleteFlick(first.x, first.y) && (isDeleteWordSwipe(points) || flickCrunch.mayBeFlick) || pickFeel.showing) {
             gesture.swipeCancelled()
             swipeShown = 0
             return
@@ -3394,11 +3404,14 @@ class TitanKeysIme : InputMethodService() {
         if (flicked) strip?.gesture?.flickLifted(stroke.last().x, SystemClock.uptimeMillis())
         else strip?.gesture?.flickGlowEnded(SystemClock.uptimeMillis())
         tripleDown = false
+        pickFeel.end()
+        strip?.gesture?.pickFlickEnded(SystemClock.uptimeMillis())
         strip?.gesture?.pickLifted(SystemClock.uptimeMillis())
         val doubleTapped = if (cancelled) {
             cursorGesture.cancel(event.eventTime)
             false
         } else cursorGesture.up(samples, event.eventTime)
+        missedSpace()
         Recording.sink?.gesture("up", event.eventTime, "doubleTapped=$doubleTapped" + if (cancelled) " cancelled=true" else "")
         main.removeCallbacks(registerGestureLater)
         strip?.gesture?.swipeEnded(SystemClock.uptimeMillis(), composer.liftOffMillis.toLong())
@@ -3433,6 +3446,7 @@ class TitanKeysIme : InputMethodService() {
             val settle = Runnable {
                 settlements.remove(pending)
                 val settled = contact.settle(pending, SystemClock.uptimeMillis())
+                if (!pending.cancelled && !altOrPanel) missed(pending.miss)
                 val page = settled is Contact.Outcome.Swipe && settled.forPaging
                 val result = if (pending.cancelled || altOrPanel || page || !contact.wordSwipes) settled else pieces.settle(pending, settled)
                 val finish = { type: Boolean ->
@@ -4117,7 +4131,10 @@ class TitanKeysIme : InputMethodService() {
                 showStripAfterBack()
                 // A flick up picks the bar's word above it (#118): only the three words, never a picker's row or a panel.
                 if (outcome.picks >= 0) {
-                    if (!altOrPanel && openPicker() == null && showSuggestions()) strip?.pickByFlick(outcome.picks)
+                    if (!altOrPanel && openPicker() == null && showSuggestions() && strip?.pickByFlick(outcome.picks) == true) {
+                        haptics.play(Haptic.PickFlick)
+                        tally("gesture.flickPick")
+                    }
                     return
                 }
                 if (!altOrPanel && !outcome.deletesWord && pageChoices(outcome.points)) return
@@ -4946,6 +4963,19 @@ class TitanKeysIme : InputMethodService() {
         if (editing && field.learning && !inGuide) Counts.add(key)
         if (key.startsWith("gesture.")) localUse(SupportStats.Count.Gestures)
     }
+
+    /**
+     * A gesture that was tried and didn't count (#179): a line in the typing log, never with text, and a count for Sharing where
+     * counts are kept, unless the stroke went on as a word ([GestureMiss.asWord]).
+     */
+    private fun missed(miss: GestureMiss?) {
+        miss ?: return
+        rawLog?.missed(miss)
+        if (!miss.asWord && editing && field.learning && !inGuide) Counts.add(miss.key)
+    }
+
+    /** A double or triple tap on Space that missed, only where the Space gestures are on. */
+    private fun missedSpace() = cursorGesture.takeMiss()?.let { if (cursorControl && !altOrPanel) missed(it) }
 
     private fun localUse(count: SupportStats.Count) {
         if (editing && field.learning && !inGuide) SupportStats.add(this, count)

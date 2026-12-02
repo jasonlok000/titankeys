@@ -193,6 +193,10 @@ enum class Haptic(val id: String, val group: HapticGroup, val family: Family, va
     ExactChip("exact_chip", HapticGroup.Bar, Family.Confirm),
     /** A tap on a locked chip of exact typing's bar unlocked it. */
     ExactUnlock("exact_unlock", HapticGroup.Bar, Family.Release),
+    /** A flick up picked a bar word (#118): the delete flick's own feel, as it's a flick too. */
+    PickFlick("pick_flick", HapticGroup.Bar, Family.GoneFlick),
+    /** Each key a stroke crosses while it may be a flick up to pick: a crunch, as a delete flick's, in the place of swiping's tick. */
+    PickCrunch("pick_crunch", HapticGroup.Bar, Family.Crunch),
 
     ModifierLocked("modifier_locked", HapticGroup.Modifiers, Family.Lock),
     ModifierUnlocked("modifier_unlocked", HapticGroup.Modifiers, Family.Release),
@@ -913,9 +917,14 @@ class Haptics(private val context: Context) {
 
     fun begin(sample: Sample?) = ticks.begin(sample)
 
-    /** The swipe moved. While it is clearly a delete flick, [crunch], a key it crosses crunches instead of ticking. */
-    fun move(samples: List<Sample>, crunch: Boolean = false) {
-        ticks.move(samples)?.let { play(if (crunch && it == Haptic.SwipeKey) Haptic.DeleteCrunch else it) }
+    /**
+     * The swipe moved. While it is clearly a delete flick, [crunch], a key it crosses crunches instead of ticking; while it may be a
+     * flick up to pick, [pick], it crunches as a pick (#118).
+     */
+    fun move(samples: List<Sample>, crunch: Boolean = false, pick: Boolean = false) {
+        ticks.move(samples)?.let {
+            play(if (it != Haptic.SwipeKey) it else if (crunch) Haptic.DeleteCrunch else if (pick) Haptic.PickCrunch else it)
+        }
     }
 
     /**

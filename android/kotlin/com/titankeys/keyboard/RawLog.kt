@@ -242,10 +242,14 @@ object RawLog {
 
         fun outcome(outcome: Contact.Outcome) = write {
             when (outcome) {
-                is Contact.Outcome.Swipe -> RawLogLines.swipe(outcome.points.size, outcome.startedAt, outcome.endedAt, outcome.deletesWord, now())
+                is Contact.Outcome.Swipe -> RawLogLines.swipe(outcome.points.size, outcome.startedAt, outcome.endedAt, outcome.deletesWord, now(),
+                    outcome.picks)
                 is Contact.Outcome.Tap -> RawLogLines.tap(outcome.key, outcome.endedAt, now())
             }
         }
+
+        /** A gesture that was tried and didn't count (#179): in the full log and a running bug recording, with no text. */
+        fun missed(miss: GestureMiss) = write { RawLogLines.missed(miss.gesture, miss.reason, miss.startedAt, miss.asWord, now()) }
 
         override fun recognised(recognition: Words.Recognition, resumed: Boolean) = write {
             val scores = recognition.prediction?.decoded()?.map { RawLogScore(it.word, it.score, it.ctcScore, it.lmScore) }

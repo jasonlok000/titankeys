@@ -191,9 +191,21 @@ internal object RawLogLines {
         RawLogLine("took").put("c", code).put("d", down).put("t", time).put("at", at).put("ms", millis)
             .put("reads", reads).put("readMs", readMillis).toString()
 
-    fun swipe(points: Int, start: Long, end: Long, deletesWord: Boolean, time: Long): String {
+    /** [picks] is the bar place a flick up picks (#118), or -1 for any other swipe. */
+    fun swipe(points: Int, start: Long, end: Long, deletesWord: Boolean, time: Long, picks: Int = -1): String {
         val line = RawLogLine("out").put("type", "swipe").put("n", points).put("start", start).put("end", end)
         if (deletesWord) line.put("deletes", true)
+        if (picks >= 0) line.put("picks", picks)
+        return line.put("t", time).toString()
+    }
+
+    /**
+     * A gesture that was tried and didn't count (#179): which one, why, and when the try began, as [GestureMiss] has them. Never
+     * any text. [asWord] marks a stroke that went on to the swipe engine as a word.
+     */
+    fun missed(gesture: String, reason: String, start: Long, asWord: Boolean, time: Long): String {
+        val line = RawLogLine("miss").put("gesture", gesture).put("why", reason).put("start", start)
+        if (asWord) line.put("word", true)
         return line.put("t", time).toString()
     }
 

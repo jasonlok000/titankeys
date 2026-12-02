@@ -295,6 +295,8 @@ class Composer(
     var count: (String) -> Unit = {}
     /** How long a swipe took from the finger lifting to its word going in, for Sharing's speed bands. Same fields as [count]. */
     var swipeRead: (millis: Long) -> Unit = {}
+    /** A swipe that started at [startedAt] recognised no word (#179), in any field: the keyboard decides what to log and count. */
+    var unrecognised: (startedAt: Long) -> Unit = {}
     /** The clock of the swipes' times (SystemClock.uptimeMillis), or null where there is none. */
     var uptime: (() -> Long)? = null
     /** The recognitions of the last swipe that was joined to the one before, and of the last one kept apart at a quick touch. */
@@ -746,6 +748,7 @@ class Composer(
                     }
                     return@finish
                 }
+                unrecognised(pending.startedAt)
                 learnWord(completed, correction)
                 recogniseNext()
                 predict()

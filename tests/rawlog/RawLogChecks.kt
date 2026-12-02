@@ -102,7 +102,14 @@ private fun lineFormat() {
         """{"k":"out","type":"swipe","n":12,"start":100,"end":200,"t":230}""", "A swipe line must match the recorder")
     same(RawLogLines.swipe(12, 100, 200, true, 230),
         """{"k":"out","type":"swipe","n":12,"start":100,"end":200,"deletes":true,"t":230}""", "A delete swipe must be marked")
+    same(RawLogLines.swipe(12, 100, 200, false, 230, picks = 2),
+        """{"k":"out","type":"swipe","n":12,"start":100,"end":200,"picks":2,"t":230}""", "A flick up that picks says its bar place (#118)")
     same(RawLogLines.tap("A", 200, 230), """{"k":"out","type":"tap","key":"A","end":200,"t":230}""", "A tap line must match the recorder")
+    // #179: a missed gesture is a line of fixed words and times, never any text.
+    same(RawLogLines.missed("flickPick", "outsideZone", 100, true, 230),
+        """{"k":"miss","gesture":"flickPick","why":"outsideZone","start":100,"word":true,"t":230}""", "A missed gesture says which and why")
+    same(RawLogLines.missed("doubleSpace", "tooSlow", 100, false, 230),
+        """{"k":"miss","gesture":"doubleSpace","why":"tooSlow","start":100,"t":230}""", "Only a stroke that went on as a word is marked so")
     same(RawLogLines.recognised(listOf("hello"), false, null, 9, ranked = true),
         """{"k":"rec","words":["hello"],"resumed":false,"ranked":true,"t":9}""", "Engine 2.0's order must be marked")
     same(RawLogLines.recognised(listOf("hello", "hallo"), true, null, 9),

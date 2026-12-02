@@ -45,6 +45,8 @@ object HapticTimeline {
         Haptic.DeleteDotsLand -> "A delete's dots landed"
         Haptic.DeleteWord -> "The hold deleted a word"
         Haptic.DeleteCrunch -> "A flick crossed a key"
+        Haptic.PickFlick -> "A flick up picked a word"
+        Haptic.PickCrunch -> "A flick up crossed a key"
         Haptic.DeleteBreak -> "The stroke stopped being a flick"
         Haptic.DeleteNothing -> "Nothing left to delete"
         Haptic.DeleteRanOut -> "The hold reached the start"

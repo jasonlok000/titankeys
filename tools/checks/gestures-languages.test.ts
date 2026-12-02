@@ -70,7 +70,13 @@ test("page-only overlays take over from Space gestures already underway", () => 
 
 test("flick up to pick a word is its own setting, off by default, and picks only the bar's three words (#118)", () => {
   expect(ime).toContain("contact.pickFlicks = field.words && TypingSettings.flickPick(this)");
-  expect(ime).toMatch(/if \(outcome\.picks >= 0\) \{\s*if \(!altOrPanel && openPicker\(\) == null && showSuggestions\(\)\) strip\?\.pickByFlick\(outcome\.picks\)\s*return\s*\}/);
+  // A pick that took a word plays the delete flick's feel (owner, 2026-12-02) and counts for Sharing.
+  expect(ime).toMatch(/if \(outcome\.picks >= 0\) \{\s*if \(!altOrPanel && openPicker\(\) == null && showSuggestions\(\) && strip\?\.pickByFlick\(outcome\.picks\) == true\) \{\s*haptics\.play\(Haptic\.PickFlick\)\s*tally\("gesture\.flickPick"\)\s*\}\s*return\s*\}/);
+  // While a stroke may be a flick up, it glows under its word, crunches, and shows no word swipe's trail.
+  expect(ime).toContain("pickFeel.begin(!altOrPanel && contact.pickFlicks, anywhere = !contact.wordSwipes)");
+  expect(ime).toContain("gesture.pickFlickGlow(pickFeel.place, pickFeel.strength, now)");
+  expect(ime).toContain("haptics.move(samples, flickCrunch.crunching, pickFeel.showing)");
+  expect(ime).toContain("|| pickFeel.showing) {");
   // Before the engine's paging, so a pick never turns a page.
   expect(ime.indexOf("if (outcome.picks >= 0) {")).toBeLessThan(ime.indexOf("pageChoices(outcome.points)) return"));
   expect(read("android/kotlin/com/titankeys/engine/TypingSettings.java")).toContain('return preferences(context).getBoolean("flick_pick", false);');

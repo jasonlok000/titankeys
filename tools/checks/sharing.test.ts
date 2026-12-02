@@ -35,6 +35,14 @@ function sentKeys(): string[] {
   keys.add("speed.swipe.<band>");
   expect(ime).toContain('tally("speed.open." + Counts.openBand(SystemClock.uptimeMillis() - started))');
   keys.add("speed.open.<band>");
+  // Missed gestures (#179): GestureMiss's key, for each of its gestures.
+  const misses = read("android/kotlin/com/titankeys/keyboard/GestureMisses.kt");
+  expect(misses).toContain('val key get() = "gesture.$gesture.missed.$reason"');
+  expect(ime).toContain("Counts.add(miss.key)");
+  const names = new Map([...misses.matchAll(/const val ([A-Z_]+) = "(\w+)"/g)].map(([, name, value]) => [name, value]));
+  const gestures = misses.match(/val GESTURES = listOf\(([^)]*)\)/)![1].split(",").map(name => names.get(name.trim())!);
+  expect(gestures.length).toBe(5);
+  for (const gesture of gestures) keys.add(`gesture.${gesture}.missed.<reason>`);
   return [...keys].sort();
 }
 

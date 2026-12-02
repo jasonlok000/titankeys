@@ -58,6 +58,8 @@ class Contact {
         internal val endedAt: Long,
         internal val points: List<Sample>,
         internal val counts: Boolean,
+        /** A flick to delete or to pick that was tried and didn't count, with why (#179), or null. */
+        val miss: GestureMiss? = null,
     ) {
         internal var cancelled = false
     }
@@ -200,7 +202,9 @@ class Contact {
         if (touching == null || touching.deleting) return null
         val last = touching.points.last()
         rememberRest(touching, last.time)
-        val settlement = Settlement(now + SETTLE_MILLIS, classify(touching), touching.first.time, last.time, touching.points.toList(), touching.counts)
+        val outcome = classify(touching)
+        val settlement = Settlement(now + SETTLE_MILLIS, outcome, touching.first.time, last.time, touching.points.toList(), touching.counts,
+            miss(touching, outcome))
         if (pending.size == MAX_PENDING_CONTACTS) pending.removeFirst()
         pending.addLast(settlement)
         return settlement
@@ -285,6 +289,29 @@ class Contact {
         }
         val key = Layout.keyAt(first.x, first.y)
         return if (touching.canTap && key.isNotEmpty() && key == Layout.keyAt(last.x, last.y)) Outcome.Tap(key, last.time) else null
+    }
+
+    /**
+     * A flick to pick or to delete that this contact tried, and why it didn't count (#179). A stroke that would have been one but
+     * for a key press just before or a resting finger says so; one that went on as a word is marked [GestureMiss.asWord].
+     */
+    private fun miss(touching: State.Touching, outcome: Outcome?): GestureMiss? {
+        if (paging != Paging.None || touching.travel < SWIPE_KEYS) return null
+        if (outcome is Outcome.Swipe && (outcome.deletesWord || outcome.picks >= 0)) return null
+        val points = touching.points
+        val word = outcome is Outcome.Swipe
+        // Only the pause after a key or a resting finger stops a contact that has gone this far.
+        val stopped = if (touching.counts) null else if (touching.afterKey) GestureMiss.AFTER_KEY else GestureMiss.RESTING
+        if (pickFlicks) {
+            val reason = if (stopped == null) pickFlickMiss(points, anywhere = !wordSwipes)
+                else stopped.takeIf { PickFlick.place(points, anywhere = !wordSwipes) != null }
+            if (reason != null) return GestureMiss(GestureMiss.FLICK_PICK, reason, touching.first.time, word)
+        }
+        if (deleteFlicks) {
+            val reason = if (stopped == null) deleteFlickMiss(points) else stopped.takeIf { isDeleteWordSwipe(points) }
+            if (reason != null) return GestureMiss(GestureMiss.FLICK_DELETE, reason, touching.first.time, word)
+        }
+        return null
     }
 
     /**
@@ -419,10 +446,20 @@ object PickFlick {
     const val SLOPE = .4f
     /** At most this long a path, in keys and rows: a flick, not a word. */
     const val MAX_PATH_KEYS = 2f
+    /**
+     * From the bottom row, at most this long: up to the top row (#118, owner's phone check, 2026-12-02: with swiping on, flicks
+     * from Space typed words). The bottom row sits a row lower, and the touchpad reads only the top of Space, so a flick from
+     * Space that reached the middle row was about 2 keys already, and one toward the bar, to the top row, about 3: it failed
+     * [MAX_PATH_KEYS] and went on as a word swipe. The bottom row keeps words out; the shape's other rules are unchanged.
+     */
+    const val MAX_PATH_FROM_BOTTOM_KEYS = 3.5f
     /** It gets where it ends within this time. */
     const val MAX_MILLIS = 200L
     /** How much longer than a straight line its path may be. */
     const val WANDER = 1.15f
+
+    /** The longest path a flick that starts at [first] may have. */
+    fun maxPath(first: Sample) = if (first.y >= BOTTOM_ROW_TOP) MAX_PATH_FROM_BOTTOM_KEYS else MAX_PATH_KEYS
 
     /** The bar place (0 the left, 1 the middle, 2 the right, as drawn) that [points] pick, or null when they're no pick flick. */
     fun place(points: List<Sample>, anywhere: Boolean): Int? {
@@ -433,7 +470,7 @@ object PickFlick {
         val across = (last.x - first.x) * 10
         if (up < MIN_ROWS || kotlin.math.abs(across) > SLOPE * up) return null
         val path = points.zipWithNext { a, b -> hypot((b.x - a.x) * 10, (b.y - a.y) * 4) }.sum()
-        if (path > MAX_PATH_KEYS || path > WANDER * hypot(across, up) || flickMillis(points) > MAX_MILLIS) return null
+        if (path > maxPath(first) || path > WANDER * hypot(across, up) || flickMillis(points) > MAX_MILLIS) return null
         return (first.x * 3).toInt().coerceIn(0, 2)
     }
 }

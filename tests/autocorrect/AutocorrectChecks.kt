@@ -16,6 +16,7 @@ import com.titankeys.keyboard.Expansions
 import com.titankeys.keyboard.Favourites
 import com.titankeys.keyboard.Field
 import com.titankeys.keyboard.Haptic
+import com.titankeys.keyboard.MarkSpacing
 import com.titankeys.keyboard.Words
 import java.io.File
 import java.nio.file.Path
@@ -947,6 +948,9 @@ private fun composerFlow(world: Realistic) {
             "titankeys is great" to "TitanKeys is great",
             "Titankeys is great" to "TitanKeys is great",
             "we love titankeys" to "we love TitanKeys",
+            // TitanTools, built in the same way (#131).
+            "titantools is great" to "TitanTools is great",
+            "get Titantools too" to "get TitanTools too",
             // "I" and its contractions, mid-sentence and at the start.
             "So i made one for every phone" to "So I made one for every phone",
             "i think so" to "I think so",
@@ -1257,6 +1261,31 @@ private fun expansions(world: Realistic) {
  * Spaces after typed marks: Space after a sentence (one, two or none), Space after , ; : and Double Space types a full stop.
  * The spaces go in when the next letter comes, never twice, and never inside numbers, addresses or abbreviations.
  */
+/**
+ * French's no-break spaces (#154), as the keyboard types them: before ? ! : ; and », after «, in France; a space typed there, or a
+ * swipe's, stays as the no-break one instead of going; Canada only before : and round the guillemets; elsewhere, none.
+ */
+private fun frenchSpaces(world: Realistic) {
+    val nb = " "
+    val france = MarkSpacing.Marks("?!:;»", "«")
+    fun typist(marks: MarkSpacing.Marks = france, field: Field = Typist.FIELD) =
+        Typist(world, autocorrect = null, field = field).also { it.composer.noBreakMarks = { marks } }
+    same(typist().type("ca va?").text, "ca va$nb?", "French: a no-break space goes in before ?")
+    same(typist().type("oui!non;bon:fin").text, "oui$nb! non$nb; bon$nb: fin", "And before ! ; and :, with the space after as usual")
+    same(typist().type("ca va ?").text, "ca va$nb?", "A space typed before the mark stays, as the no-break one")
+    same(typist().swipe("bonjour").type("!").text, "bonjour$nb!", "A swipe's space stays too, as the no-break one")
+    same(typist().type("quoi?!").text, "quoi$nb?!", "?! takes one space, before the first")
+    same(typist().type("vers 10:30").text, "vers 10:30", "A time stays together")
+    same(typist().type("https://").text, "https://", "A link's colon stays against it")
+    same(typist().type("«oui»").text, "«${nb}oui$nb»", "Inside the guillemets")
+    same(typist().type("ca va?").backspace().text, "ca va$nb", "Backspace takes the mark, and leaves the space")
+    same(typist(MarkSpacing.Marks(":»", "«")).type("ca va?").text, "ca va?", "Canada: nothing before ?")
+    same(typist(MarkSpacing.Marks(":»", "«")).type("note:oui").text, "note$nb: oui", "Canada: before :")
+    same(typist(MarkSpacing.Marks.NONE).type("ca va ?").text, "ca va?", "Switzerland and English: the space moves behind the mark, as ever")
+    same(typist(field = Field.of(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, 0)).type("site?").text, "site?",
+        "Not in an address field")
+}
+
 private fun markSpacing(world: Realistic) {
     val sentences = Field.of(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, 0)
     fun typist(sentence: Int = 1, comma: Boolean = true, fullStop: Boolean = true, field: Field = sentences,
@@ -3019,6 +3048,7 @@ fun main() {
     nextWordChecks()
     composerFlow(world)
     markSpacing(world)
+    frenchSpaces(world)
     eachLanguageEndsItsSentences(world)
     aSwitchRefreshesTheBar(world)
     inputIdleReadsEarlierEdits(world)

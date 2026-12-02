@@ -128,7 +128,21 @@
      }
     ]
    }
-  }
+  },
+  "variants": [
+   {
+    "id": "fr-FR",
+    "name": "France"
+   },
+   {
+    "id": "fr-CA",
+    "name": "Canada"
+   },
+   {
+    "id": "fr-CH",
+    "name": "Suisse"
+   }
+  ]
  },
  {
   "id": "de",

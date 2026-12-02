@@ -89,6 +89,8 @@ fun main(args: Array<String>) {
     if (args.isNotEmpty()) noFragmentIsOffered(File(args[0]))
     if (args.isNotEmpty()) onlyTheOnesOnStayWarm(File(args[0]))
     if (args.isNotEmpty()) variantsArePicked(File(args[0]))
+    if (args.isNotEmpty()) frenchRegionsSpaceTheirMarks(File(args[0]))
+    marksGetTheirNoBreakSpaces()
     if (failures > 0) {
         System.err.println("$failures failed")
         kotlin.system.exitProcess(1)
@@ -1796,6 +1798,58 @@ private fun variantsArePicked(folder: File) {
     // Each variant has its own list and next words in the folder, as the keyboard loads them.
     for (variant in ids) check("$variant's list and table are there",
         File(folder, "pt/words-$variant.combined").isFile && File(folder, "pt/pairs-$variant.bin").isFile)
+}
+
+/**
+ * French's regions (#154, owner: "add the variants... the rules apply to the variants directly"): France first, then Canada and
+ * Switzerland, sharing one word list and next-word table, each with its own no-break spaces round marks.
+ */
+private fun frenchRegionsSpaceTheirMarks(folder: File) {
+    val index = InputMethodIndex.parse(File(folder, "index.json").readText())
+    same("French's regions, France first", index.entries.first { it.id == "fr" }.variants,
+        listOf(VariantName("fr-FR", "France"), VariantName("fr-CA", "Canada"), VariantName("fr-CH", "Suisse")))
+    val fr = InputMethod.parse(File(folder, "fr/im.json").readText())
+    same("France: before ? ! : ; and », after «", fr.rules("fr-FR").spaceBefore to fr.rules("fr-FR").spaceAfter, "?!:;»" to "«")
+    same("Canada: before : and », after «", fr.rules("fr-CA").spaceBefore to fr.rules("fr-CA").spaceAfter, ":»" to "«")
+    same("Switzerland: none", fr.rules("fr-CH").spaceBefore to fr.rules("fr-CH").spaceAfter, "" to "")
+    same("nothing picked yet: France's", fr.rules(null).spaceBefore, "?!:;»")
+    same("a region keeps the rest of French's rules", fr.rules("fr-CH").copy(spaceBefore = "?!:;»", spaceAfter = "«"), fr.rules)
+    for (variant in fr.variants) same("${variant.id} shares French's word list", variant.words, null)
+    check("so all three use pairs.bin", File(folder, "fr/pairs.bin").isFile)
+    // Every other input method keeps its marks straight after the word.
+    for (id in index.entries.map { it.id }.filter { it != "fr" && it != InputMethod.ENGLISH_ID }) {
+        val method = InputMethod.parse(File(folder, "$id/im.json").readText())
+        same("$id puts no space before its marks", (listOf(method.rules) + method.variants.mapNotNull { it.rules }).all {
+            it.spaceBefore.isEmpty() && it.spaceAfter.isEmpty() }, true)
+    }
+}
+
+/** The no-break spaces themselves ([MarkSpacing]), with France's marks. */
+private fun marksGetTheirNoBreakSpaces() {
+    val nb = MarkSpacing.NO_BREAK.toString()
+    val france = "?!:;»"
+    fun before(text: String, mark: String, marks: String = france) = MarkSpacing.beforeMark(text, mark, marks)
+    same("after a word, one goes in", before("Ça va", "?"), MarkSpacing.Change(0, nb))
+    same("for each of ? ! : ;", listOf("!", ":", ";").map { before("Bonjour", it) }, List(3) { MarkSpacing.Change(0, nb) })
+    same("a typed space stays, as the no-break one", before("Ça va ", "?"), MarkSpacing.Change(1, nb))
+    same("one already there is enough", before("Ça va$nb", "?"), null)
+    same("the narrow one counts too", before("Ça va ", "!"), null)
+    same("?! takes one space, before the first", before("Quoi$nb?", "!"), null)
+    same("... then ? takes none", before("Alors...", "?"), null)
+    same("a time stays together", before("Rendez-vous à 10", ":"), null)
+    same("a number before ? still gets one", before("J'en veux 2", "?"), MarkSpacing.Change(0, nb))
+    same("a link's colon stays", before("voir https", ":"), null)
+    same("an address stays", before("écris à moi@exemple.fr", "?"), null)
+    same("a full stop, a comma: none", listOf(".", ",").map { before("Bonjour", it) }, listOf(null, null))
+    same("the start of the text: none", before("", "?"), null)
+    same("after a closing guillemet", before("« Oui$nb»", ":"), MarkSpacing.Change(0, nb))
+    same("before », as before ?", before("« Oui", "»"), MarkSpacing.Change(0, nb))
+    same("Canada: : only", listOf("?", ":").map { before("Bonjour", it, ":»") }, listOf(null, MarkSpacing.Change(0, nb)))
+    same("Switzerland, English: none", before("Bonjour", "?", ""), null)
+    same("after «, before the word", MarkSpacing.afterOpening("Il a dit «", "«"), MarkSpacing.Change(0, nb))
+    same("after « and a typed space, the space stays as the no-break one", MarkSpacing.afterOpening("Il a dit « ", "«"), MarkSpacing.Change(1, nb))
+    same("after anything else, nothing", MarkSpacing.afterOpening("Il a dit", "«"), null)
+    same("not where the language has none", MarkSpacing.afterOpening("Il a dit «", ""), null)
 }
 
 /** TitanKeys Debug's bar log (BarLog), in the format tools/dev/touch/interactions_batch.py reads: the middle is the first word. */

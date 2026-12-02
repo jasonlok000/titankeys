@@ -1013,6 +1013,7 @@ class TitanKeysIme : InputMethodService() {
         composer.commaSpace = { TypingSettings.commaSpaceIn(this, languages.languageId) }
         // Each language's own full stop for a double space, and its own words for the gestures that take one (owner, 2026-11-16).
         composer.fullStopMark = { languages.current.rules.fullStop }
+        composer.noBreakMarks = { languages.currentRules.let { MarkSpacing.Marks(it.spaceBefore, it.spaceAfter) } }
         editor.wordBreaker = ::wordBreaker
         composer.sentenceCapitals = { TypingSettings.autoCapitaliseIn(this, languages.languageId) && languages.current.rules.capitalise }
         // Every fix is English's, "i" to "I" included: Italian's "i" is a word (docs/languages.md).

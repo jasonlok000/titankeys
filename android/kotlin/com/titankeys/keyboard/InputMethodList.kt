@@ -35,9 +35,12 @@ internal object InputMethodList {
         }.onFailure { Log.w(TAG, "Input method $id didn't load", it) }.getOrNull()
     }
 
-    /** [method]'s next-word table (pairs.bin, or pairs-<variant>.bin), or null where it has none. Off the main thread. */
+    /**
+     * [method]'s next-word table (pairs.bin, or pairs-<variant>.bin for a variant with its own words), or null where it has none.
+     * Off the main thread. A variant that differs only in its rules (French's, #154) shares the input method's.
+     */
     fun nextWords(context: Context, method: InputMethod, variant: String?): NextWords? {
-        val file = if (variant != null && method.variants.any { it.id == variant }) "pairs-$variant.bin" else "pairs.bin"
+        val file = if (method.variants.firstOrNull { it.id == variant }?.words != null) "pairs-$variant.bin" else "pairs.bin"
         return runCatching {
             context.assets.open("$FOLDER/${method.id}/$file").use { NextWords.readBinary(it, method.id in NextWords.TURKIC) }
         }.getOrNull()

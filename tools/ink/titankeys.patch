@@ -24,10 +24,10 @@ index e5e9c5040068898ec04e93337c8e7f1ec0c390ee..c26b1eee60aa457afe63b6b3cdf50b5f
  async function describe(theme) {
 diff --git a/crates/ink-core/src/accessibility.rs b/crates/ink-core/src/accessibility.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3857c7f7f5ea31a74bb3d1adf98f8f0411ee579a
+index 0000000000000000000000000000000000000000..1d9cb2fc10e8ddc71359607f10a99eafbdefb6a3
 --- /dev/null
 +++ b/crates/ink-core/src/accessibility.rs
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,166 @@
 +use super::*;
 +use serde_json::{json, Value};
 +
@@ -63,6 +63,11 @@ index 0000000000000000000000000000000000000000..3857c7f7f5ea31a74bb3d1adf98f8f04
 +    })
 +}
 +
++/// A label with its badge read after it, such as "Larger emoji, NEW".
++fn with_badge(label: &str, badge: Option<&str>) -> String {
++    badge.map_or_else(|| label.to_owned(), |badge| format!("{label}, {badge}"))
++}
++
 +pub(super) fn icon_label(icon: &str) -> Option<&'static str> {
 +    match icon.rsplit(':').next()? {
 +        "close" => Some("×"),
@@ -95,15 +100,15 @@ index 0000000000000000000000000000000000000000..3857c7f7f5ea31a74bb3d1adf98f8f04
 +        };
 +        let event = |name| Some(PressTarget { node: node.identity, role: PressRole::Event(name) });
 +        match &node.kind {
-+            NodeKind::Field { label, value, action, disabled } => {
++            NodeKind::Field { label, value, action, disabled, badge } => {
 +                let role = if action.is_some() || *disabled { "button" } else { "text" };
-+                add(rect, label, value, role, !disabled, None, action.as_ref().and(event("onPress")), false);
++                add(rect, &with_badge(label, badge.as_deref()), value, role, !disabled, None, action.as_ref().and(event("onPress")), false);
 +            }
 +            NodeKind::SectionTitle { title, .. } => {
 +                add(rect, title, "", "heading", true, None, None, false);
 +            }
-+            NodeKind::Toggle { label, subtitle, value, action, .. } => {
-+                add(rect, label, subtitle.as_deref().unwrap_or_default(), "switch", action.is_some(),
++            NodeKind::Toggle { label, subtitle, value, action, badge, .. } => {
++                add(rect, &with_badge(label, badge.as_deref()), subtitle.as_deref().unwrap_or_default(), "switch", action.is_some(),
 +                    Some(*value), action.as_ref().and(event("onChange")), false);
 +            }
 +            NodeKind::Button { label, selectable, underline, action, .. } => {
@@ -441,7 +446,7 @@ index 668ee3327d8cf605146ea9c52a51ba4d725c4ca5..ff93c48c7823be522d0ce86a8ec7239c
  }
  
 diff --git a/crates/ink-core/src/lib.rs b/crates/ink-core/src/lib.rs
-index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b53f44346c 100644
+index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77bf3df615a 100644
 --- a/crates/ink-core/src/lib.rs
 +++ b/crates/ink-core/src/lib.rs
 @@ -16,11 +16,12 @@ use unicode_segmentation::UnicodeSegmentation;
@@ -496,7 +501,19 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
  const FIELD_LABEL_SIZE: f32 = 20.0;
  const FIELD_LABEL_HEIGHT: f32 = 25.0;
  const CONTENT_INSET_START: f32 = 37.0;
-@@ -424,6 +456,8 @@ pub enum Tone {
+@@ -134,6 +166,11 @@ const TOGGLE_LINE_WIDTH: f32 = 14.5;
+ const TOGGLE_LINE_HEIGHT: f32 = 2.22;
+ const TOGGLE_START: f32 = 8.5;
+ const TOGGLE_LABEL_GAP: f32 = 20.0;
++/// A badge after a label, such as "NEW": its word's size, the pill's height and side padding, and the gap before it.
++const BADGE_TEXT_SIZE: f32 = 17.0;
++const BADGE_HEIGHT: f32 = 30.0;
++const BADGE_PADDING: f32 = 11.0;
++const BADGE_GAP: f32 = 12.0;
+ const ROW_END_ICON_SIZE: f32 = 28.0;
+ const SWITCH_WIDTH: f32 = 76.0;
+ const SWITCH_HEIGHT: f32 = 42.0;
+@@ -424,6 +461,8 @@ pub enum Tone {
      #[default]
      Primary,
      Muted,
@@ -505,7 +522,14 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
  }
  
  #[derive(Clone, Debug, PartialEq, Eq)]
-@@ -648,6 +682,7 @@ enum NodeKind {
+@@ -643,11 +682,13 @@ enum NodeKind {
+     Pressable { children: Vec<Node>, action: Option<Action>, long_action: Option<Action>, selected: bool, haptic: bool },
+     PlayingTransport { children: Vec<Node>, loading: bool },
+     PlayingLabel { text: String, size: f32 },
+-    RowTitle { children: Vec<Node>, text: String, size: f32, max_lines: Option<u32> },
++    /// A row's title with an optional icon before it and an optional badge (a small accent pill, such as "NEW") after it.
++    RowTitle { children: Vec<Node>, text: String, size: f32, max_lines: Option<u32>, badge: Option<String> },
+     PlayingProgress { position: f32, duration: f32, playing: bool, seek: bool, show_times: bool, clock: Option<u64>, speed: f32 },
      PitchIndicator { cents: Option<f32> },
      CaptureReadout { controller: u64, kind: CaptureKind },
      Row {
@@ -513,7 +537,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          children: Vec<Node>,
          has_image: bool,
          action: Option<Action>,
-@@ -666,6 +701,7 @@ enum NodeKind {
+@@ -666,6 +707,7 @@ enum NodeKind {
      },
      Screen(Box<ScreenNode>),
      Stack {
@@ -521,7 +545,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          children: Vec<Node>,
          axis: Axis,
          gap: Option<f32>,
-@@ -678,9 +714,11 @@ enum NodeKind {
+@@ -678,9 +720,11 @@ enum NodeKind {
          title: String,
          upper: String,
      },
@@ -534,7 +558,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
      },
      Text {
          links: Vec<(std::ops::Range<usize>, Action)>,
-@@ -690,6 +728,7 @@ enum NodeKind {
+@@ -690,6 +734,7 @@ enum NodeKind {
          align: TextAlign,
          max_lines: Option<u32>,
          tabular_numbers: bool,
@@ -542,7 +566,25 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
      },
      TextInput {
          placeholder: String,
-@@ -765,6 +804,8 @@ enum NodeKind {
+@@ -716,6 +761,8 @@ enum NodeKind {
+         value: String,
+         action: Option<Action>,
+         disabled: bool,
++        /// A small accent pill after the label, such as "NEW".
++        badge: Option<String>,
+     },
+     Icon {
+         mask: Mask,
+@@ -758,6 +805,8 @@ enum NodeKind {
+         action: Option<Action>,
+         off: Mask,
+         on: Mask,
++        /// A small accent pill after the label, such as "NEW".
++        badge: Option<String>,
+     },
+     Tabs {
+         value: usize,
+@@ -765,6 +814,8 @@ enum NodeKind {
      },
  }
  
@@ -551,7 +593,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
  #[derive(Clone, Debug, PartialEq)]
  struct ScreenNode {
      children: Vec<Node>,
-@@ -782,8 +823,8 @@ struct ScreenNode {
+@@ -782,8 +833,8 @@ struct ScreenNode {
      pinned_footer: bool,
      wide: bool,
      bottom_inset: bool,
@@ -562,7 +604,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
      media_picker: bool,
  }
  
-@@ -822,6 +863,7 @@ impl Node {
+@@ -822,6 +873,7 @@ impl Node {
          Self {
              identity: NodeIdentity(0),
              kind: NodeKind::Stack {
@@ -570,7 +612,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  children,
                  axis,
                  gap,
-@@ -849,6 +891,7 @@ impl Node {
+@@ -849,6 +901,7 @@ impl Node {
                  align,
                  max_lines,
                  tabular_numbers,
@@ -578,7 +620,15 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              },
          }
      }
-@@ -1220,8 +1263,13 @@ pub struct Scene {
+@@ -906,6 +959,7 @@ impl Node {
+                 value,
+                 action,
+                 disabled: false,
++                badge: None,
+             },
+         }
+     }
+@@ -1220,8 +1274,13 @@ pub struct Scene {
      pub scroll_offset: f32,
      pub scroll_max: f32,
      pub scroll_clip: Option<Rect>,
@@ -592,7 +642,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
  }
  
  #[derive(Clone, Copy, Debug, PartialEq)]
-@@ -1267,6 +1315,15 @@ impl Scene {
+@@ -1267,6 +1326,15 @@ impl Scene {
      pub fn background(&self) -> Colour {
          if self.light { self.palette.light.background } else { self.palette.dark.background }
      }
@@ -608,7 +658,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
  }
  
  #[derive(Clone, Debug)]
-@@ -1563,6 +1620,8 @@ const PLAYBACK_CLOCK_JUMP: f32 = 0.25;
+@@ -1563,6 +1631,8 @@ const PLAYBACK_CLOCK_JUMP: f32 = 0.25;
  
  pub struct Engine {
      root: Node,
@@ -617,7 +667,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
      marquees: HashMap<NodeIdentity, Marquee>,
      playback_progress: HashMap<NodeIdentity, PlaybackProgress>,
      playback_clocks: HashMap<u64, PlaybackClock>,
-@@ -1577,6 +1636,8 @@ pub struct Engine {
+@@ -1577,6 +1647,8 @@ pub struct Engine {
      fixed_text_runs: rustc_hash::FxHashMap<NodeIdentity, FixedTextRun>,
      react_list_positions: HashMap<usize, f32>,
      list_metrics: HashMap<usize, list::ListMetrics>,
@@ -626,7 +676,16 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
      hit_regions: Vec<HitRegion>,
      hit_slops: HashMap<NodeIdentity, HitInsets>,
      action_hit_slops: HashMap<(NodeIdentity, &'static str), HitInsets>,
-@@ -1676,6 +1737,7 @@ impl Engine {
+@@ -1626,6 +1698,8 @@ pub struct Engine {
+     /// Empty space to the right of each icon's drawn shape, as a fraction of its width.
+     icon_trailing_space: HashMap<u64, f32>,
+     switch_masks: Option<(u32, u32, Mask, Mask)>,
++    /// The pill behind each badge, by its width and height.
++    badge_masks: HashMap<(u32, u32), Mask>,
+     input_masks: HashMap<(u32, u32, u32, u32), Mask>,
+     wrapped_text: HashMap<TextWrapKey, (WrappedLines, bool), ahash::RandomState>,
+     #[cfg(feature = "perf")]
+@@ -1676,6 +1750,7 @@ impl Engine {
              root: Node::screen(vec![], None, false),
              state: Vec::new(),
              viewport: Viewport::default(),
@@ -634,7 +693,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              keyboard_inset: 0,
              display_cutouts: Vec::new(),
              native_editor_state: None,
-@@ -1684,6 +1746,8 @@ impl Engine {
+@@ -1684,6 +1759,8 @@ impl Engine {
              fixed_text_runs: rustc_hash::FxHashMap::default(),
              react_list_positions: HashMap::new(),
              list_metrics: HashMap::new(),
@@ -643,7 +702,15 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              hit_regions: Vec::new(),
              hit_slops: HashMap::new(),
              action_hit_slops: HashMap::new(),
-@@ -2033,7 +2097,7 @@ impl Engine {
+@@ -1733,6 +1810,7 @@ impl Engine {
+             scroll_activity: None,
+             icon_trailing_space: HashMap::new(),
+             switch_masks: None,
++            badge_masks: HashMap::new(),
+             input_masks: HashMap::new(),
+             wrapped_text: HashMap::default(),
+             #[cfg(feature = "perf")]
+@@ -2033,7 +2111,7 @@ impl Engine {
              width,
              height,
              scale: if width > 0 {
@@ -652,7 +719,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              } else {
                  1.0
              },
-@@ -2047,6 +2111,20 @@ impl Engine {
+@@ -2047,6 +2125,20 @@ impl Engine {
          true
      }
  
@@ -673,7 +740,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
      pub fn set_viewport_scale(&mut self, scale: f32) -> bool {
          if !scale.is_finite() || scale <= 0.0 || self.viewport.scale == scale {
              return false;
-@@ -2123,7 +2201,10 @@ impl Engine {
+@@ -2123,7 +2215,10 @@ impl Engine {
                  action => action,
              }, region.preserve_input));
          let preserve_input = action.as_ref().is_some_and(|(_, preserve)| *preserve);
@@ -685,7 +752,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          let blurred = self.focused_input.is_some()
              && !preserve_input
              && !matches!(
-@@ -2913,11 +2994,22 @@ impl Engine {
+@@ -2913,11 +3008,22 @@ impl Engine {
          let theme = theme.clone();
          self.scene.palette = theme.palette;
          if self.viewport.width > 0 {
@@ -709,7 +776,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
      pub fn set_colour_scheme(&mut self, light: bool) -> bool {
          if self.scene.light == light {
              return false;
-@@ -3273,7 +3365,9 @@ impl Engine {
+@@ -3273,7 +3379,9 @@ impl Engine {
          self.scene.scroll_origin = self.scroll_origin;
          self.scene.scroll_offset = self.scroll_offset;
          self.scene.scroll_clip = None;
@@ -719,7 +786,20 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          self.hit_regions.clear();
          self.text_inputs.clear();
          self.visible_images.clear();
-@@ -3541,6 +3635,7 @@ impl Engine {
+@@ -3525,8 +3633,10 @@ impl Engine {
+                     }
+                 }
+             }
+-            NodeKind::RowTitle { text, size, max_lines, .. } => {
+-                let lines = self.wrap_inset_text(text, self.scaled_font(*size), available.width, *max_lines, false, &[], self.scaled(*size + 6.0));
++            NodeKind::RowTitle { children, text, size, max_lines, badge } => {
++                let inset = if children.is_empty() { 0.0 } else { self.scaled(*size + 6.0) };
++                let width = (available.width - self.badge_space(badge.as_deref())).max(0.0);
++                let lines = self.wrap_inset_text(text, self.scaled_font(*size), width, *max_lines, false, &[], inset);
+                 MeasuredSize { width: available.width, height: (self.text_line_height(*size) * lines.len() as f32).min(available.height) }
+             }
+             NodeKind::PlayingLabel { text, size } => MeasuredSize {
+@@ -3541,6 +3651,7 @@ impl Engine {
                  max_lines,
                  tabular_numbers,
                  links,
@@ -727,7 +807,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              } => {
                  let size = font_size.unwrap_or(DEFAULT_TEXT_SIZE);
                  let font_size = self.scaled_font(size);
-@@ -3586,8 +3681,8 @@ impl Engine {
+@@ -3586,8 +3697,8 @@ impl Engine {
                      height: self.scaled(BUTTON_HEIGHT).min(available.height),
                  }
              }
@@ -738,12 +818,14 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  self.measure(&text, available)
              }
              // The rest of the content gap sits above the title, so titles group with their rows.
-@@ -3597,10 +3692,11 @@ impl Engine {
+@@ -3596,11 +3707,12 @@ impl Engine {
+                 height: (self.scaled((self.content_gap() - self.section_gap()).max(0.0)) + self.text_line_height(self.section_size()))
                      .min(available.height),
              },
-             NodeKind::Field { label, value, action, .. } if self.theme.field == FieldLayout::Inline => {
+-            NodeKind::Field { label, value, action, .. } if self.theme.field == FieldLayout::Inline => {
 -                let lines = self.inline_field_wrap(label, value, action.is_some(), available.width).map_or(0, |lines| lines.len());
-+                let (label_lines, under) = self.inline_field_lines(label, value, action.is_some(), available.width);
++            NodeKind::Field { label, value, action, badge, .. } if self.theme.field == FieldLayout::Inline => {
++                let (label_lines, under) = self.inline_field_lines(label, value, action.is_some(), available.width, badge.as_deref());
 +                let lines = label_lines.len().max(1) + under.map_or(0, |lines| lines.len());
                  MeasuredSize {
                      width: available.width,
@@ -752,10 +834,16 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  }
              }
              NodeKind::Field { label, value, .. } => {
-@@ -3674,10 +3770,13 @@ impl Engine {
-             NodeKind::Toggle { label, subtitle, .. } => {
+@@ -3671,13 +3783,17 @@ impl Engine {
+                     (self.viewport.height as f32 - available.y).max(0.0)
+                 },
+             },
+-            NodeKind::Toggle { label, subtitle, .. } => {
++            NodeKind::Toggle { label, subtitle, badge, .. } => {
                  let width = (available.width - self.scaled(self.toggle_control_width() + TOGGLE_LABEL_GAP)).max(0.0);
-                 let lines = self.wrap_text(label, self.scaled_font(DEFAULT_TEXT_SIZE), width, None, false);
+-                let lines = self.wrap_text(label, self.scaled_font(DEFAULT_TEXT_SIZE), width, None, false);
++                let label_width = (width - self.badge_space(badge.as_deref())).max(0.0);
++                let lines = self.wrap_text(label, self.scaled_font(DEFAULT_TEXT_SIZE), label_width, None, false);
 +                let subtitle_lines = subtitle.as_ref().map_or(0, |subtitle| {
 +                    self.wrap_text(subtitle, self.scaled_font(self.toggle_subtitle_size()), width, None, false).len()
 +                });
@@ -767,7 +855,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                          .max(self.scaled(TOGGLE_HEIGHT))
                          .min(available.height),
                  }
-@@ -3702,6 +3801,7 @@ impl Engine {
+@@ -3702,6 +3818,7 @@ impl Engine {
  
      fn layout_node(&mut self, node: &Node, rect: Rect, screen_bottom_inset: bool) {
          let previous = std::mem::replace(&mut self.layout_owner, node.identity);
@@ -775,7 +863,39 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          self.layout_node_inner(node, rect, screen_bottom_inset);
          self.layout_owner = previous;
      }
-@@ -4003,7 +4103,7 @@ impl Engine {
+@@ -3867,10 +3984,12 @@ impl Engine {
+                     }
+                 }
+             }
+-            NodeKind::RowTitle { children, text, size, max_lines } => {
+-                let inset = self.scaled(*size + 6.0);
++            NodeKind::RowTitle { children, text, size, max_lines, badge } => {
++                let inset = if children.is_empty() { 0.0 } else { self.scaled(*size + 6.0) };
+                 let line_height = self.text_line_height(*size);
+-                let lines = self.wrap_inset_text(text, self.scaled_font(*size), rect.width, *max_lines, false, &[], inset);
++                // A badge goes after the last line, so every line leaves room for it.
++                let width = (rect.width - self.badge_space(badge.as_deref())).max(0.0);
++                let lines = self.wrap_inset_text(text, self.scaled_font(*size), width, *max_lines, false, &[], inset);
+                 if let Some(icon) = children.first() {
+                     let size = self.scaled(*size);
+                     self.layout(icon, Rect { y: rect.y + (line_height - size) / 2.0, width: size, height: size, ..rect });
+@@ -3879,9 +3998,14 @@ impl Engine {
+                     let inset = if index == 0 { inset } else { 0.0 };
+                     self.layout_text_lines(std::slice::from_ref(line), *size, TextAlign::Start, false, Rect {
+                         x: rect.x + inset, y: rect.y + index as f32 * line_height,
+-                        width: (rect.width - inset).max(0.0), height: line_height.min((rect.height - index as f32 * line_height).max(0.0)),
++                        width: (width - inset).max(0.0), height: line_height.min((rect.height - index as f32 * line_height).max(0.0)),
+                     });
+                 }
++                if let (Some(badge), Some(last)) = (badge, lines.last()) {
++                    let inset = if lines.len() == 1 { inset } else { 0.0 };
++                    let y = rect.y + (lines.len() - 1) as f32 * line_height;
++                    self.layout_badge(badge, rect.x + inset + last.width, y, line_height);
++                }
+             }
+             NodeKind::PlayingLabel { text, size } => {
+                 let font_size = self.scaled_font(*size);
+@@ -4003,7 +4127,7 @@ impl Engine {
                      self.push_hit_region(Rect { y: bar.y - self.scaled(15.0), height: self.scaled(36.0), ..bar }, Action::Seek { id: node.identity.0, left: rect.x, width: rect.width, duration: *duration });
                  }
              }
@@ -784,7 +904,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  let image_width = if *has_image { self.scaled(65.0).min(rect.width) } else { 0.0 };
                  let end_width = if end.is_some() { self.scaled(ROW_END_ICON_SIZE + BUTTON_ICON_GAP) } else { 0.0 };
                  if *has_image {
-@@ -4100,6 +4200,7 @@ impl Engine {
+@@ -4100,6 +4224,7 @@ impl Engine {
                  theme_gap,
                  align,
                  justify,
@@ -792,7 +912,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              } => self.layout_stack(
                  children,
                  *axis,
-@@ -4114,7 +4215,7 @@ impl Engine {
+@@ -4114,7 +4239,7 @@ impl Engine {
                  align,
                  max_lines,
                  tabular_numbers,
@@ -801,7 +921,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              } => {
                  let size = font_size.unwrap_or(DEFAULT_TEXT_SIZE);
                  let font = self.scaled_font(size);
-@@ -4149,6 +4250,12 @@ impl Engine {
+@@ -4149,6 +4274,12 @@ impl Engine {
                  }
                  let run = self.scene.text.len();
                  self.layout_text_lines(&lines, size, *align, *tabular_numbers, rect);
@@ -814,7 +934,31 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  if node.identity.0 != 0 && *max_lines == Some(1) && links.is_empty() && self.scene.text.len() == run + 1 {
                      if let Some(width) = width { self.fixed_text_runs.insert(node.identity, FixedTextRun {
                          run, width: *width, font_size: *font_size, align: *align, tabular_numbers: *tabular_numbers,
-@@ -4261,9 +4368,9 @@ impl Engine {
+@@ -4178,7 +4309,8 @@ impl Engine {
+                 value,
+                 action,
+                 disabled,
+-            } => self.layout_field(label, value, action, *disabled, rect),
++                badge,
++            } => self.layout_field(label, value, action, *disabled, badge.as_deref(), rect),
+             NodeKind::Icon { mask, tone, bounds, .. } => self.scene.masks.push(MaskRun {
+                 mask: mask.clone(),
+                 rect: bounds.map_or(rect, |bounds| {
+@@ -4248,11 +4380,13 @@ impl Engine {
+                 action,
+                 off,
+                 on,
++                badge,
+             } => {
+                 let enabled = *value;
+                 self.layout_toggle(
+                     label,
+                     subtitle.as_deref(),
++                    badge.as_deref(),
+                     enabled,
+                     action.as_ref(),
+                     off.clone(),
+@@ -4261,9 +4395,9 @@ impl Engine {
                  );
              }
              NodeKind::Tabs { value, tabs } => self.layout_tabs(value, tabs, rect),
@@ -826,7 +970,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  self.layout(&text, rect);
                  if self.theme.subtitle_muted == Some(true) {
                      let muted = self.scene.colour(Colour::MUTED);
-@@ -4278,7 +4385,7 @@ impl Engine {
+@@ -4278,7 +4412,7 @@ impl Engine {
                  let top = self.scaled((self.content_gap() - self.section_gap()).max(0.0));
                  let start = self.scene.text.len();
                  self.layout_text(text, Some(size), TextAlign::Start, Some(1), false, Rect { y: rect.y + top, height: (rect.height - top).max(0.0), ..rect });
@@ -835,7 +979,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  for run in &mut self.scene.text[start..] {
                      run.colour = colour;
                  }
-@@ -4319,8 +4426,8 @@ impl Engine {
+@@ -4319,8 +4453,8 @@ impl Engine {
          pinned_header: bool,
          pinned_footer: bool,
          wide: bool,
@@ -846,7 +990,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          media_picker: bool,
          bottom_inset: bool,
          rect: Rect,
-@@ -4367,7 +4474,7 @@ impl Engine {
+@@ -4367,7 +4501,7 @@ impl Engine {
              header_inset
          };
          let has_left = (back_visible && !back_at_end) || left_action.is_some();
@@ -855,7 +999,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              let header = self.unobstructed_header(Rect { height: header_height, ..rect });
              let back_x = if back_at_end { header.x + header.width - end_inset - header_button_size } else { header.x + header_inset };
              // An end back button takes the end slot; the screen's end action moves in beside it.
-@@ -4378,35 +4485,38 @@ impl Engine {
+@@ -4378,35 +4512,38 @@ impl Engine {
                  else { header.x + header.width - self.scaled(self.content_inset()) };
              let width = (end - x).max(0.0);
              let lines = subtitle.map(|text| self.wrap_text(text, subtitle_font_size, width, None, false));
@@ -907,7 +1051,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              self.push_hit_region(action_rect, action.clone());
              let size = self.scaled(header_icon);
              // In large headers, the outermost end icon's drawn edge meets the content edge.
-@@ -4419,21 +4529,24 @@ impl Engine {
+@@ -4419,21 +4556,24 @@ impl Engine {
                  scrolling: false,
              });
          }
@@ -944,7 +1088,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  let colour = self.scene.colour(if self.theme.subtitle_muted == Some(false) { Colour::WHITE } else { Colour::MUTED });
                  for (index, line) in lines.iter().enumerate() {
                      self.scene.text.push(TextRun { font: self.theme.body_font,
-@@ -4469,7 +4582,7 @@ impl Engine {
+@@ -4469,7 +4609,7 @@ impl Engine {
                  rect: title_rect,
                  clip: self.clip,
                  font_size,
@@ -953,7 +1097,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  align: TextAlign::Centre,
                  scrolling: self.scrolling,
              });
-@@ -4547,13 +4660,14 @@ impl Engine {
+@@ -4547,13 +4687,14 @@ impl Engine {
          let rect = if let Some(note) = note {
              let inset = self.scaled(self.content_inset());
              let width = (rect.width - inset * 2.0).max(0.0);
@@ -971,7 +1115,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              let colour = self.scene.colour(Colour::MUTED);
              for run in &mut self.scene.text[start..] {
                  run.colour = colour;
-@@ -4675,6 +4789,12 @@ impl Engine {
+@@ -4675,6 +4816,12 @@ impl Engine {
              height: content.height,
          };
          self.scene.scroll_clip = Some(scroll_clip);
@@ -984,7 +1128,19 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          let previous_clip = self.clip;
          self.clip = Rect {
              y: scroll_clip.y - scroll_clip.height * SCROLL_OVERSCAN,
-@@ -5090,12 +5210,24 @@ impl Engine {
+@@ -5043,9 +5190,9 @@ impl Engine {
+         }
+     }
+ 
+-    fn layout_field(&mut self, label: &str, value: &str, action: &Option<Action>, disabled: bool, rect: Rect) {
++    fn layout_field(&mut self, label: &str, value: &str, action: &Option<Action>, disabled: bool, badge: Option<&str>, rect: Rect) {
+         if self.theme.field == FieldLayout::Inline {
+-            return self.layout_inline_field(label, value, action, disabled, rect);
++            return self.layout_inline_field(label, value, action, disabled, badge, rect);
+         }
+         let start = self.scene.text.len();
+         let label_height = self.scaled(FIELD_LABEL_HEIGHT).min(rect.height);
+@@ -5090,17 +5237,31 @@ impl Engine {
          if pressable { self.scaled(BUTTON_ICON_SIZE * 0.6 + BUTTON_ICON_GAP) } else { 0.0 }
      }
  
@@ -992,28 +1148,36 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
 -    fn inline_field_wrap(&mut self, label: &str, value: &str, pressable: bool, width: f32) -> Option<WrappedLines> {
 +    /// How an inline field's label and value share the row: the label's lines, and the value's lines when it goes under
 +    /// the label. A short value keeps its place at the end, with the label wrapping beside it and a clear gap between them.
-+    /// A longer value that doesn't fit beside the label wraps under it.
-+    fn inline_field_lines(&mut self, label: &str, value: &str, pressable: bool, width: f32) -> (WrappedLines, Option<WrappedLines>) {
++    /// A longer value that doesn't fit beside the label wraps under it. A badge goes after the label's last line, so the label's
++    /// lines leave room for it.
++    fn inline_field_lines(&mut self, label: &str, value: &str, pressable: bool, width: f32, badge: Option<&str>) -> (WrappedLines, Option<WrappedLines>) {
          let font_size = self.scaled_font(DEFAULT_TEXT_SIZE);
          let available = (width - self.inline_field_chevron(pressable)).max(0.0);
 -        let one_line = self.text_width(label, font_size) + self.scaled(BUTTON_ICON_GAP) + self.text_width(value, font_size);
 -        (!value.is_empty() && one_line > available).then(|| self.wrap_text(value, font_size, available, None, false))
++        let badge_space = self.badge_space(badge);
 +        if value.is_empty() {
-+            return (self.wrap_text(label, font_size, available, None, false), None);
++            return (self.wrap_text(label, font_size, (available - badge_space).max(0.0), None, false), None);
 +        }
 +        let gap = self.scaled(INLINE_FIELD_GAP);
 +        let value_width = self.text_width(value, font_size).ceil();
-+        let label_width = self.text_width(label, font_size);
++        let label_width = self.text_width(label, font_size) + badge_space;
 +        if label_width + gap + value_width <= available || value_width <= available * INLINE_FIELD_SHORT_VALUE {
-+            let beside = (available - value_width - gap).max(0.0);
++            let beside = (available - value_width - gap - badge_space).max(0.0);
 +            return (self.wrap_text(label, font_size, beside, None, false), None);
 +        }
-+        let label_lines = self.wrap_text(label, font_size, available, None, false);
++        let label_lines = self.wrap_text(label, font_size, (available - badge_space).max(0.0), None, false);
 +        (label_lines, Some(self.wrap_text(value, font_size, available, None, false)))
      }
  
      /// Label at the start with the value and a chevron at the end. Values that don't fit wrap
-@@ -5108,17 +5240,20 @@ impl Engine {
+     /// under the label.
+-    fn layout_inline_field(&mut self, label: &str, value: &str, action: &Option<Action>, disabled: bool, rect: Rect) {
++    fn layout_inline_field(&mut self, label: &str, value: &str, action: &Option<Action>, disabled: bool, badge: Option<&str>, rect: Rect) {
+         let font_size = self.scaled_font(DEFAULT_TEXT_SIZE);
+         let chevron_space = self.inline_field_chevron(action.is_some());
+         let available = (rect.width - chevron_space).max(0.0);
+@@ -5108,17 +5269,24 @@ impl Engine {
          let first = Rect { y: rect.y + self.scaled(1.0), height: (line_height - self.scaled(1.0)).max(0.0), width: available, ..rect };
          let primary = self.scene.colour(if disabled { Colour::MUTED } else { Colour::WHITE });
          let muted = self.scene.colour(Colour::MUTED);
@@ -1021,11 +1185,15 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          let mut runs = Vec::new();
 -        if let Some(lines) = self.inline_field_wrap(label, value, action.is_some(), rect.width) {
 -            runs.push((self.ellipsize(label, font_size, available), first, primary, TextAlign::Start));
-+        let (label_lines, under) = self.inline_field_lines(label, value, action.is_some(), rect.width);
++        let (label_lines, under) = self.inline_field_lines(label, value, action.is_some(), rect.width, badge);
 +        for (index, line) in label_lines.iter().enumerate() {
 +            runs.push((line.text.to_string(), Rect { y: first.y + line_height * index as f32, ..first }, primary, TextAlign::Start));
 +        }
 +        let label_count = label_lines.len().max(1);
++        if let Some(badge) = badge {
++            let end = label_lines.last().map_or(0.0, |line| line.width);
++            self.layout_badge(badge, rect.x + end, rect.y + line_height * (label_count - 1) as f32, line_height);
++        }
 +        if let Some(lines) = under {
              for (index, line) in lines.iter().enumerate() {
 -                runs.push((line.text.to_string(), Rect { y: first.y + line_height * (index + 1) as f32, ..first }, muted, TextAlign::Start));
@@ -1042,7 +1210,33 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          }
          for (text, run_rect, colour, align) in runs {
              self.scene.text.push(TextRun { font: self.theme.body_font, text: text.into(), rect: run_rect, clip: self.clip, font_size, colour, align, tabular_numbers: false, scrolling: self.scrolling });
-@@ -5245,6 +5380,42 @@ impl Engine {
+@@ -5142,6 +5310,7 @@ impl Engine {
+         &mut self,
+         label: &str,
+         subtitle: Option<&str>,
++        badge: Option<&str>,
+         enabled: bool,
+         action: Option<&Action>,
+         off: Mask,
+@@ -5153,7 +5322,7 @@ impl Engine {
+             let control = self.scaled(self.toggle_control_width());
+             self.layout_toggle_control(enabled, action.is_some(), Rect { x: rect.x + rect.width - control, width: control, ..rect });
+             let label_rect = Rect { width: (rect.width - control - self.scaled(TOGGLE_LABEL_GAP)).max(0.0), ..rect };
+-            return self.layout_toggle_label(label, subtitle, colour, action, label_rect, rect);
++            return self.layout_toggle_label(label, subtitle, badge, colour, action, label_rect, rect);
+         }
+         let icon_size = self.scaled(TOGGLE_ICON_SIZE);
+         let mask_padding = self.scaled(TOGGLE_MASK_PADDING);
+@@ -5223,7 +5392,7 @@ impl Engine {
+             width: (rect.x + rect.width - label_x).max(0.0),
+             height: rect.height,
+         };
+-        self.layout_toggle_label(label, subtitle, colour, action, label_rect, rect);
++        self.layout_toggle_label(label, subtitle, badge, colour, action, label_rect, rect);
+     }
+ 
+     /// Reference width of the toggle control, excluding the gap before the label.
+@@ -5245,6 +5414,42 @@ impl Engine {
          let alpha = if enabled { 1.0 } else { 0.5 };
          match &self.theme.toggle {
              ToggleStyle::Line => {}
@@ -1085,8 +1279,17 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              ToggleStyle::Custom { height, images, .. } => {
                  let height = self.scaled(*height);
                  self.scene.images.push(ImageRun {
-@@ -5300,7 +5471,8 @@ impl Engine {
-         let lines = self.wrap_text(label, label_font_size, label_rect.width, None, false);
+@@ -5295,12 +5500,15 @@ impl Engine {
+         }
+     }
+ 
+-    fn layout_toggle_label(&mut self, label: &str, subtitle: Option<&str>, colour: Colour, action: Option<&Action>, label_rect: Rect, rect: Rect) {
++    fn layout_toggle_label(&mut self, label: &str, subtitle: Option<&str>, badge: Option<&str>, colour: Colour, action: Option<&Action>, label_rect: Rect, rect: Rect) {
+         let label_font_size = self.scaled_font(DEFAULT_TEXT_SIZE);
+-        let lines = self.wrap_text(label, label_font_size, label_rect.width, None, false);
++        // A badge goes after the label's last line, so the label's lines leave room for it.
++        let label_width = (label_rect.width - self.badge_space(badge)).max(0.0);
++        let lines = self.wrap_text(label, label_font_size, label_width, None, false);
          let text_height = self.text_line_height(DEFAULT_TEXT_SIZE) * lines.len() as f32;
          let subtitle_size = self.toggle_subtitle_size();
 -        let subtitle_height = if subtitle.is_some() { self.text_line_height(subtitle_size) } else { 0.0 };
@@ -1095,7 +1298,13 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          let text_y = rect.y + (rect.height - text_height - subtitle_height).max(0.0) / 2.0;
          let start = self.scene.text.len();
          self.layout_text(
-@@ -5313,7 +5485,7 @@ impl Engine {
+@@ -5308,12 +5516,13 @@ impl Engine {
+             Rect {
+                 y: text_y,
+                 height: text_height.min(rect.height),
++                width: label_width,
+                 ..label_rect
+             },
          );
          let subtitle_start = self.scene.text.len();
          if let Some(subtitle) = subtitle {
@@ -1104,7 +1313,52 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  Rect { y: text_y + text_height, height: subtitle_height, ..label_rect });
          }
          for run in &mut self.scene.text[start..] {
-@@ -5661,7 +5833,7 @@ impl Engine {
+@@ -5325,11 +5534,44 @@ impl Engine {
+                 run.colour = muted;
+             }
+         }
++        if let (Some(badge), Some(last)) = (badge, lines.last()) {
++            let line_height = self.text_line_height(DEFAULT_TEXT_SIZE);
++            self.layout_badge(badge, label_rect.x + last.width, text_y + line_height * (lines.len() - 1) as f32, line_height);
++        }
+         if let Some(action) = action {
+             self.push_hit_region(rect, action.clone());
+         }
+     }
+ 
++    /// The room a badge takes after a label, its gap included, or none without one.
++    fn badge_space(&self, badge: Option<&str>) -> f32 {
++        badge.map_or(0.0, |badge| self.badge_width(badge) + self.scaled(BADGE_GAP))
++    }
++
++    fn badge_width(&self, badge: &str) -> f32 {
++        (self.text_width(badge, self.scaled_font(BADGE_TEXT_SIZE)) + 2.0 * self.scaled(BADGE_PADDING)).ceil()
++    }
++
++    /// A badge, such as "NEW" after a new setting's name: a small pill in the accent colour with its word in the background's
++    /// colour, a gap after [end] (where the text before it ends), centred on the line from [line_y], [line_height] tall. The pill
++    /// draws behind text, so its word shows on top.
++    fn layout_badge(&mut self, badge: &str, end: f32, line_y: f32, line_height: f32) {
++        let width = self.badge_width(badge);
++        let height = self.scaled(BADGE_HEIGHT).round().max(1.0);
++        let rect = Rect { x: (end + self.scaled(BADGE_GAP)).round(), y: (line_y + (line_height - height) / 2.0).round(), width, height };
++        let key = (width as u32, height as u32);
++        let mask = self.badge_masks.entry(key).or_insert_with(|| masks::rounded_rect(key.0, key.1, height / 2.0)).clone();
++        let fill = self.scene.accent(Colour::WHITE);
++        self.scene.background_masks.push(MaskRun { mask, rect, clip: self.clip, colour: fill, scrolling: self.scrolling });
++        let font_size = self.scaled_font(BADGE_TEXT_SIZE);
++        let colour = self.scene.background();
++        self.scene.text.push(TextRun {
++            font: self.theme.body_font, text: badge.into(),
++            rect: Rect { y: rect.y + (rect.height - font_size) / 2.0, height: font_size, ..rect },
++            clip: self.clip, font_size, colour, align: TextAlign::Centre, tabular_numbers: false, scrolling: self.scrolling,
++        });
++    }
++
+     fn layout_tabs(&mut self, value: &usize, tabs: &[Tab], rect: Rect) {
+         let keyboard_visible = self.keyboard_inset > 0;
+         let nav_height = if keyboard_visible {
+@@ -5661,7 +5903,7 @@ impl Engine {
                  continue;
              }
  
@@ -1113,7 +1367,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
              let protected = unbroken_links.iter().copied().filter(|range| {
                  range.start >= offset && range.end <= offset + paragraph.len()
              }).collect::<Vec<_>>();
-@@ -5684,7 +5856,7 @@ impl Engine {
+@@ -5684,7 +5926,7 @@ impl Engine {
                  let mut measure = fonts::TextWidth::new_in(font_size, tabular_numbers, role);
                  for end in breakpoints.iter().copied().filter(|end| *end > start) {
                      let display_end = trim_whitespace_end(paragraph, start, end);
@@ -1122,7 +1376,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                          text_width_in(&paragraph[start..display_end], font_size, tabular_numbers, role)
                      } else { measure.push(&paragraph[measured_end..display_end]) };
                      measured_end = display_end;
-@@ -5729,11 +5901,11 @@ impl Engine {
+@@ -5729,11 +5971,11 @@ impl Engine {
          role: FontRole,
      ) -> usize {
          let mut best = start;
@@ -1136,7 +1390,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
                  text_width_in(&text[start..end], font_size, tabular_numbers, role)
              } else { measure.push(grapheme) };
              if best > start && width > available_width {
-@@ -5757,6 +5929,15 @@ impl Engine {
+@@ -5757,6 +5999,15 @@ impl Engine {
      }
  
      fn text_cursor_for_offset(&self, text: &str, font_size: f32, offset: f32, role: FontRole) -> usize {
@@ -1152,7 +1406,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..322ea58293c467459265996274a1c8b5
          let mut previous = None;
          let mut width = 0.0;
          for (index, grapheme) in text.grapheme_indices(true) {
-@@ -6052,7 +6233,7 @@ fn invert_colour(colour: Colour) -> Colour {
+@@ -6052,7 +6303,7 @@ fn invert_colour(colour: Colour) -> Colour {
  
  fn tone_colour(tone: Tone) -> Colour {
      match tone {
@@ -1194,7 +1448,7 @@ index 813bb54bd7c5e6c0e8c37605160f6cb3d9766e26..cb48603f96004e2738ccc3f379b5906e
          }).to_string()
      }
 diff --git a/crates/ink-core/src/react.rs b/crates/ink-core/src/react.rs
-index ea746fcdb7a5c39f222ed540765d7cd9514c5ce2..732c07f0157e47a40831a922fd9d1fef8e29068b 100644
+index ea746fcdb7a5c39f222ed540765d7cd9514c5ce2..4d7f237c650de71c8b6d6b15375c76b2f1b1467c 100644
 --- a/crates/ink-core/src/react.rs
 +++ b/crates/ink-core/src/react.rs
 @@ -56,6 +56,7 @@ enum HostProps {
@@ -1238,7 +1492,12 @@ index ea746fcdb7a5c39f222ed540765d7cd9514c5ce2..732c07f0157e47a40831a922fd9d1fef
              }
              node.identity = NodeIdentity(id);
              return Ok(Some(node));
-@@ -919,6 +928,7 @@ impl ReactTree {
+@@ -915,10 +924,12 @@ impl ReactTree {
+                 text: string(props, "text").unwrap_or_default().to_owned(),
+                 max_lines: number(props, "maxLines")?.map(|value| value.max(1.0) as u32),
+                 children: self.children(host, depth)?,
++                badge: string(props, "badge").filter(|badge| !badge.is_empty()).map(str::to_owned),
+             } },
              HostKind::Row => Node {
                  identity: NodeIdentity(id),
                  kind: NodeKind::Row {
@@ -1246,7 +1505,7 @@ index ea746fcdb7a5c39f222ed540765d7cd9514c5ce2..732c07f0157e47a40831a922fd9d1fef
                      end: None,
                      children: self.children(host, depth)?,
                      has_image: props.get("hasImage") == Some(&Json::Bool(true)),
-@@ -949,11 +959,11 @@ impl ReactTree {
+@@ -949,11 +960,11 @@ impl ReactTree {
              HostKind::Screen | HostKind::MediaPickerScreen => {
                  let left_action = string(props, "leftIcon").map(|icon| {
                      ensure!(props.get("onLeftPress") == Some(&Json::Bool(true)), "Screen left action requires onPress");
@@ -1260,7 +1519,7 @@ index ea746fcdb7a5c39f222ed540765d7cd9514c5ce2..732c07f0157e47a40831a922fd9d1fef
                  }).transpose()?;
                  let background = canvas_colour(props, "background")?.map(super::Colour::to_linear);
                  let props = props.object().context("invalid Screen properties")?;
-@@ -1035,10 +1045,22 @@ impl ReactTree {
+@@ -1035,10 +1046,22 @@ impl ReactTree {
                      align,
                      justify,
                  );
@@ -1285,7 +1544,7 @@ index ea746fcdb7a5c39f222ed540765d7cd9514c5ce2..732c07f0157e47a40831a922fd9d1fef
                      Node { identity: NodeIdentity(id), kind: NodeKind::Pressable {
                          haptic: props.get("haptic") != Some(&Json::Bool(false)),
                          selected: false,
-@@ -1084,6 +1106,8 @@ impl ReactTree {
+@@ -1084,6 +1107,8 @@ impl ReactTree {
                      options.read_only = props.get("readOnly") == Some(&Json::Bool(true));
                      options.error = string(props, "error").unwrap_or("").to_owned();
                      options.label = string(props, "label").unwrap_or("").to_owned();
@@ -1294,7 +1553,26 @@ index ea746fcdb7a5c39f222ed540765d7cd9514c5ce2..732c07f0157e47a40831a922fd9d1fef
                      options.description = string(props, "description").unwrap_or("").to_owned();
                      options.invalid = !options.error.is_empty() || props.get("invalid") == Some(&Json::Bool(true));
                      options.clearable = props.get("clearable") != Some(&Json::Bool(false));
-@@ -1330,7 +1354,7 @@ impl Engine {
+@@ -1271,6 +1296,7 @@ impl ReactTree {
+                             .then(|| event(id, "onChange", vec![Json::Bool(!value)])),
+                         off: Mask::toggle_circle(false),
+                         on: Mask::toggle_circle(true),
++                        badge: string(props, "badge").filter(|badge| !badge.is_empty()).map(str::to_owned),
+                     },
+                 }
+             }
+@@ -1288,8 +1314,9 @@ impl ReactTree {
+                         label,
+                         action,
+                     );
+-                    if let NodeKind::Field { disabled, .. } = &mut field.kind {
++                    if let NodeKind::Field { disabled, badge, .. } = &mut field.kind {
+                         *disabled = props.get("disabled") == Some(&Json::Bool(true));
++                        *badge = string(props, "badge").filter(|badge| !badge.is_empty()).map(str::to_owned);
+                     }
+                     field
+                 } else {
+@@ -1330,7 +1357,7 @@ impl Engine {
          let mut result = Vec::with_capacity(patches.len());
          for patch in patches {
              let node = patch.as_ref()?;
@@ -1304,10 +1582,20 @@ index ea746fcdb7a5c39f222ed540765d7cd9514c5ce2..732c07f0157e47a40831a922fd9d1fef
              if !links.is_empty() || *align == TextAlign::Justify || previous.width != *width || previous.font_size != *font_size
                  || previous.align != *align || previous.tabular_numbers != *tabular_numbers { return None; }
 diff --git a/crates/ink-core/src/react/row.rs b/crates/ink-core/src/react/row.rs
-index 30adcfd334405086f53f677b2ca4314818435b3e..a228115e7938a49b41ecf3031c3b0d7cc9652ad2 100644
+index 30adcfd334405086f53f677b2ca4314818435b3e..0df26fce18c0a10ea48a06fe16d8c6310874dab8 100644
 --- a/crates/ink-core/src/react/row.rs
 +++ b/crates/ink-core/src/react/row.rs
-@@ -15,7 +15,8 @@ impl ReactTree {
+@@ -9,13 +9,16 @@ impl ReactTree {
+         let icon = |name: &str, size| -> Result<Node> {
+             Ok(Node { identity: NodeIdentity(0), kind: NodeKind::Icon { mask: self.icon(name)?, size, tone: Tone::Primary, bounds: None } })
+         };
+-        let mut content = vec![if let Some(name) = string(props, "titleIcon") {
++        let badge = string(props, "titleBadge").filter(|badge| !badge.is_empty()).map(str::to_owned);
++        let title_icon = string(props, "titleIcon");
++        let mut content = vec![if title_icon.is_some() || badge.is_some() {
+             Node { identity: NodeIdentity(0), kind: NodeKind::RowTitle { text: title.into(), size: 26.0, max_lines,
+-                children: vec![icon(name, 26.0)?] } }
++                children: title_icon.map(|name| icon(name, 26.0)).transpose()?.into_iter().collect(), badge } }
          } else { Node::text(title.into(), Some(26.0), TextAlign::Start, max_lines, false) }];
          let mut subtitle = Vec::new();
          if let Some(name) = string(props, "subtitleIcon") { subtitle.push(icon(name, 16.0)?); }
@@ -1317,7 +1605,7 @@ index 30adcfd334405086f53f677b2ca4314818435b3e..a228115e7938a49b41ecf3031c3b0d7c
          if !subtitle.is_empty() { content.push(Node::stack(subtitle, Axis::Horizontal, Some(6.0), Alignment::Centre, Justification::Start)); }
          let mut children = Vec::new();
          let image = string(props, "image");
-@@ -24,6 +25,7 @@ impl ReactTree {
+@@ -24,6 +27,7 @@ impl ReactTree {
          let end_action = (props.get("onEndPress") == Some(&Json::Bool(true))).then(|| event(id, "onEndPress", vec![]));
          let end = string(props, "endIcon").map(|name| Ok::<_, anyhow::Error>((self.icon(name)?, end_action))).transpose()?;
          Ok(Node { identity: NodeIdentity(id), kind: NodeKind::Row { children, has_image: image.is_some(), end,
@@ -1462,7 +1750,7 @@ index 7a02cfda0b412bd6341cb14dab78f6dcd11174ca..342e9f11a82fb1b4caccfcd1c0b9cbf6
      let y = clip.y.max(0.0).floor() as u32;
      let right = (clip.x + clip.width)
 diff --git a/packages/ink/src/index.ts b/packages/ink/src/index.ts
-index 1ceb202d667ff442649a28c0ca0662b5e1e4ea80..891d5bc5329c5781ba6f52c02b344389a2ba3e62 100644
+index 1ceb202d667ff442649a28c0ca0662b5e1e4ea80..b38fe766430123f883cfaa7cdfcbaa890d878ef4 100644
 --- a/packages/ink/src/index.ts
 +++ b/packages/ink/src/index.ts
 @@ -13,7 +13,7 @@ export { useSnapshot, type Snapshot, type SnapshotSource } from "./snapshot";
@@ -1495,6 +1783,24 @@ index 1ceb202d667ff442649a28c0ca0662b5e1e4ea80..891d5bc5329c5781ba6f52c02b344389
  }
  
  // Keep text as a host element while checking literal route parameters in JSX.
+@@ -105,6 +112,8 @@ export { Canvas, Rectangle, CanvasPath, CanvasRange, CanvasText, CanvasIcon } fr
+ 
+ export function Field<const D extends Destination>(props: PressProps<D> & {
+   label: string;
++  /** A small pill in the accent colour after the label, such as "NEW". */
++  badge?: string;
+   disabled?: boolean;
+   children?: ReactNode;
+ }) {
+@@ -114,6 +123,8 @@ export function Field<const D extends Destination>(props: PressProps<D> & {
+ 
+ export function Toggle(props: HitAreaProps & {
+   label: string;
++  /** A small pill in the accent colour after the label, such as "NEW". */
++  badge?: string;
+   subtitle?: string;
+   value: boolean;
+   disabled?: boolean;
 diff --git a/packages/ink/src/input.ts b/packages/ink/src/input.ts
 index 75f3a64c717498033ce031377accde9c3800eaed..652ea41433872fe35e3a200f1c7ed5c3e074462d 100644
 --- a/packages/ink/src/input.ts
@@ -1511,17 +1817,18 @@ index 75f3a64c717498033ce031377accde9c3800eaed..652ea41433872fe35e3a200f1c7ed5c3
    leadingIcon?: IconAsset;
    minLines?: number;
 diff --git a/packages/ink/src/navigation.ts b/packages/ink/src/navigation.ts
-index 6bfbfc8c5c9edaf038e29dff78cfc2f354467606..6ce983659f86b287c74d7826f0d57f8112961dd1 100644
+index 6bfbfc8c5c9edaf038e29dff78cfc2f354467606..250a58b9dec2934d119cd7c846e06844b959d50d 100644
 --- a/packages/ink/src/navigation.ts
 +++ b/packages/ink/src/navigation.ts
-@@ -42,6 +42,24 @@ export function back() { send({ type: "back" }); }
+@@ -42,6 +42,35 @@ export function back() { send({ type: "back" }); }
  
  export function presentPage(page: ReactElement) { send({ type: "present", page }); }
  
 +/**
 + * The parent of each page: a path, `null` for the top of a tree of pages, or `undefined` for a page in no tree. A link
 + * into a page in a tree, such as a notification's, then replaces the stack with the page's parents and the page, so Back
-+ * goes up the tree and never leaves it. The top of a tree opens alone. Call it once, when a module loads.
++ * goes up the tree and never leaves it. The top of a tree opens alone. A page opened from another page in the same tree
++ * opens over it, so Back goes back to where it was opened from. Call it once, when a module loads.
 + */
 +let parentOf: ((path: string) => string | null | undefined) | undefined;
 +export function setRouteParents(parent: (path: string) => string | null | undefined) { parentOf = parent; }
@@ -1536,10 +1843,20 @@ index 6bfbfc8c5c9edaf038e29dff78cfc2f354467606..6ce983659f86b287c74d7826f0d57f81
 +  return parents;
 +}
 +
++/** The top of the tree the page is in, or undefined for a page in no tree. */
++function rootOf(path: string) {
++  if (!parentOf || parentOf(path) === undefined) return undefined;
++  let root = path;
++  for (let parent = parentOf(path), steps = 0; parent && steps < 16; parent = parentOf(parent), steps++) root = parent;
++  return root;
++}
++
++const sameParams = (a: Params, b: Params) => JSON.stringify(a) === JSON.stringify(b);
++
  export function useRouteParams<Path extends string>(path: Path): PathParams<Path>;
  export function useRouteParams(): Readonly<Partial<Params>>;
  export function useRouteParams<T extends object>(decode: (value: unknown) => T): T;
-@@ -84,9 +102,11 @@ export function NavigationStack({ routes, renderEntries, initialDestination }: {
+@@ -84,9 +113,11 @@ export function NavigationStack({ routes, renderEntries, initialDestination }: {
      const start = { key: 0, path: "/", params: {} };
      if (initialDestination === undefined) return [start];
      const target = resolveDestination(routes, initialDestination);
@@ -1552,7 +1869,7 @@ index 6bfbfc8c5c9edaf038e29dff78cfc2f354467606..6ce983659f86b287c74d7826f0d57f81
    // Tab membership belongs to the route table, even while its layout is covered or unmounted.
    const tabGroups = useMemo(() => new Map<object, readonly string[]>(), [routes]);
    const registerTabs = useMemo(() => (group: object, paths: readonly string[], ownsStart: boolean) => {
-@@ -125,12 +145,15 @@ export function NavigationStack({ routes, renderEntries, initialDestination }: {
+@@ -125,12 +156,22 @@ export function NavigationStack({ routes, renderEntries, initialDestination }: {
          return;
        }
        const target = resolve(action.destination);
@@ -1564,36 +1881,45 @@ index 6bfbfc8c5c9edaf038e29dff78cfc2f354467606..6ce983659f86b287c74d7826f0d57f81
          const index = group ? current.findIndex(entry => entry.tabGroup === group) : -1;
          if (index >= 0) return [...current.slice(0, index), { ...current[index], path: entry.path, params: entry.params }];
          const next = { ...entry, tabGroup: group };
++        // Inside one tree, a page opens over the page it was opened from, so Back goes back there, even when that isn't its
++        // parent (a page reached from more than one place). A page already in the stack is gone back to instead, so no loop.
++        const top = current.at(-1);
++        if (parents && action.type === "push" && top && !top.page && rootOf(top.path) === rootOf(next.path)) {
++          const open = current.findIndex(each => !each.page && each.path === next.path && sameParams(each.params, next.params));
++          return open >= 0 ? current.slice(0, open + 1) : [...current, next];
++        }
 +        if (parents && (action.type === "open" || current.at(-1)?.path !== parents.at(-1)?.path)) return [...parents, next];
          if (action.type === "open") return current[0].path === next.path ? [next] : [current[0], next];
          return action.type === "replace" ? [...current.slice(0, -1), next] : [...current, next];
        });
 diff --git a/packages/ink/src/row.ts b/packages/ink/src/row.ts
-index 34c93cf873299dcf5fddf68b2c79d05ea0d616cb..435c53291c3fe8c80c156ccfc42b517968ac60a7 100644
+index 34c93cf873299dcf5fddf68b2c79d05ea0d616cb..cd423e4d6296dadba6386f065df8985366080792 100644
 --- a/packages/ink/src/row.ts
 +++ b/packages/ink/src/row.ts
-@@ -3,12 +3,14 @@ import { createElement, memo } from "./react";
+@@ -3,12 +3,16 @@ import { createElement, memo } from "./react";
  import type { Destination } from "./navigation";
  import { pressHandler, type HitAreaProps, type PressProps } from "./press";
  
 -function RowComponent<const D extends Destination>({ image, title, titleMaxLines, titleIcon, subtitle, subtitleIcon, endIcon, endAction, href, url, onPress, onLongPress, hitSlop }: PressProps<D> & {
-+function RowComponent<const D extends Destination>({ image, title, titleMaxLines, titleIcon, subtitle, wrapSubtitle, subtitleIcon, endIcon, endAction, href, url, onPress, onLongPress, hitSlop }: PressProps<D> & {
++function RowComponent<const D extends Destination>({ image, title, titleMaxLines, titleIcon, badge, subtitle, wrapSubtitle, subtitleIcon, endIcon, endAction, href, url, onPress, onLongPress, hitSlop }: PressProps<D> & {
    image?: string;
    title: string;
    titleMaxLines?: number;
    titleIcon?: IconAsset;
++  /** A small pill in the accent colour after the title, such as "NEW". */
++  badge?: string;
    subtitle?: string;
 +  /** Wrap the subtitle onto as many lines as it needs, instead of one line. */
 +  wrapSubtitle?: boolean;
    subtitleIcon?: IconAsset;
    /** A muted icon at the end of the row, such as an arrow for a link. Pressing it presses the row. */
    endIcon?: IconAsset;
-@@ -17,7 +19,7 @@ function RowComponent<const D extends Destination>({ image, title, titleMaxLines
+@@ -17,7 +21,7 @@ function RowComponent<const D extends Destination>({ image, title, titleMaxLines
    onLongPress?: () => void;
  }) {
    return createElement("RowContent", {
 -    image, title, titleMaxLines, titleIcon, subtitle, subtitleIcon,
-+    image, title, titleMaxLines, titleIcon, subtitle, wrapSubtitle, subtitleIcon,
++    image, title, titleMaxLines, titleIcon, titleBadge: badge, subtitle, wrapSubtitle, subtitleIcon,
      endIcon: endAction?.icon ?? endIcon,
      onEndPress: endAction?.onPress,
      onPress: pressHandler({ href, url, onPress }) ?? (onLongPress ? () => {} : undefined),

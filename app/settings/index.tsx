@@ -9,8 +9,10 @@ import { Note } from "../../lib/note";
 import { SupportCard } from "../../lib/support-art";
 import { openSupport } from "../../lib/support";
 import { useRecheck } from "../../lib/system-needs";
-import { TopNotices, noticeCount } from "../../lib/notice-rows";
-import { type SettingPage, groupNote, newOn } from "../../lib/new-settings";
+import { noticeCount } from "../../lib/notice-rows";
+import { type SettingPage, groupBadge } from "../../lib/new-settings";
+import { TitanToolsCard } from "../../lib/titantools-card";
+import { titanToolsText } from "../../lib/titantools";
 import { languagesLabel } from "./languages";
 import { snippetsLabel } from "./snippets/index";
 import { touchpadNote, touchpadTitle } from "./touchpad";
@@ -39,7 +41,7 @@ const GROUPS: { title: string; note: string; page: SettingPage | "/settings/snip
 ];
 
 /**
- * The top of Settings (#173, option A): what needs you first, then Notices, then a short list of groups, each with a line naming
+ * The top of Settings (#173, option A): Notices, then a short list of groups, each with a line naming
  * what's inside, so every setting is one tap in and someone who reads little still sees where it is. × goes to the front page,
  * and there is no ←.
  */
@@ -58,19 +60,24 @@ export default function Settings() {
   const settings = result.data;
   const count = noticeCount(settings);
   return <Screen title="Settings" rightAction={closeAction}>
-    {/* What needs you, most important first, at most three (#174), then Notices, where everything is, even what you left. */}
-    <TopNotices state={settings} />
-    <Row title={noticesText.row(count)} subtitle={groupNote(newOn(settings.newSettings, "/settings").length, noticesText.rowNote)}
-      wrapSubtitle endIcon={chevronRight} href="/settings/notices" />
+    {/* No warning rows up here (owner, 2026-12-02, #174): they live in Settings > Notices. Its row is accented with their
+        count while there are any, and its line counts them (#182). */}
+    <Row title={noticesText.title} badge={count > 0 ? String(count) : groupBadge(settings, "/settings")}
+      subtitle={noticesText.rowNote(count)} wrapSubtitle endIcon={chevronRight} href="/settings/notices" />
     {/* First in Settings (owner, 2026-11-16: "Languages shd be first in settings"). Each language's page has its input methods,
         its fixes and its punctuation (#173). */}
-    <Row title="Languages" subtitle={`${languagesLabel(settings)}. Input methods, fixes and punctuation`} wrapSubtitle
+    <Row title="Languages" badge={groupBadge(settings, "/settings/languages")}
+      subtitle={`${languagesLabel(settings)}. Input methods, fixes and punctuation`} wrapSubtitle
       endIcon={chevronRight} href="/settings/languages" />
     {GROUPS.map(group => {
-      const note = group.page === "/settings/snippets" ? snippetsLabel(settings)
-        : groupNote(newOn(settings.newSettings, group.page as SettingPage).length, group.note);
-      return <Row key={group.page} title={group.title} subtitle={note} wrapSubtitle endIcon={chevronRight} href={group.page} />;
+      const snippets = group.page === "/settings/snippets";
+      return <Row key={group.page} title={group.title} badge={snippets ? undefined : groupBadge(settings, group.page as SettingPage)}
+        subtitle={snippets ? snippetsLabel(settings) : group.note} wrapSubtitle endIcon={chevronRight} href={group.page} />;
     })}
+    {/* TitanKeys' sidekick app, pushed like a little ad, with its logo (owner, 2026-12-02, #182). */}
+    <Section title={titanToolsText.section}>
+      <TitanToolsCard installed={settings.titanTools} />
+    </Section>
     {/* So many settings, it's easy to mess them up (owner, 2026-11-13: "Two resets. Reset most things and reset literally
         everything"). Plain rows: each asks first, on its own page. */}
     <Section title="Start over">

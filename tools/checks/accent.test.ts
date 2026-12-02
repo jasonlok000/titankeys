@@ -98,9 +98,9 @@ test("a button on an accent background stays visible with accents off", () => {
 test("turned off, the choice roasts you; Settings and Accent.kt offer the same choices", () => {
   const names = read("lib/setting-names.ts");
   expect(names).toContain('"No accents anywhere. Boring, just like you."');
-  // Settings > Look and feel since #173, with its New badge in front of the colour's name while it's new (#146).
-  expect(read("app/settings/look.tsx")).toContain('<Field label={accentTitle} href="/settings/accent">');
-  expect(read("app/settings/look.tsx")).toContain("const accent = accentLabel(settings.accentColour);");
+  // Settings > Look and feel since #173, with its NEW badge after its name while it's new (#146).
+  expect(read("app/settings/look.tsx")).toContain('<Field label={accentTitle} badge={badge(settings, "accentColour")} href="/settings/accent">');
+  expect(read("app/settings/look.tsx")).toContain("{accentLabel(settings.accentColour)}</Field>");
   const ids = [...names.matchAll(/\{ value: "(\w+)", label: "[^"]+" \}/g)].map(match => match[1]);
   expect(ids).toEqual(["off", ...Object.keys(presets()), "phone"]);
 });

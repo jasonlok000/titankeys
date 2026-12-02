@@ -157,4 +157,12 @@ private fun newSettings() {
     same(NoticeBoard.newSince(added, "3.0.2", "3.0.4", setOf("notices")), listOf("emojiStays"), "Opened, it's not new any more")
     same(NoticeBoard.newSince(added, null, "3.0.4", emptySet()), emptyList<String>(), "A fresh install has nothing new")
     same(NoticeBoard.newSince(mapOf("later" to "3.1.0"), "3.0.2", "3.0.4", emptySet()), emptyList<String>(), "Not from a later version")
+    // A badge only counts where its setting shows (#146): the home screen's shortcuts with Scroll assistant off, French's region
+    // with French on.
+    val all = listOf("flickPick", "homeShortcuts", "frenchRegion")
+    same(NoticeBoard.shown(all, scrollAssistantOff = true, inputMethods = listOf("en", "fr")), all, "Everything shows")
+    same(NoticeBoard.shown(all, scrollAssistantOff = false, inputMethods = listOf("en")), listOf("flickPick"),
+        "Scroll assistant on and no French: only what shows")
+    same(NoticeBoard.shown(all, scrollAssistantOff = false, inputMethods = listOf("fr")), listOf("flickPick", "frenchRegion"),
+        "French on")
 }

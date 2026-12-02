@@ -54,6 +54,8 @@ export type State = {
   touchpadFunction: string;
   /** Build.DEVICE, "Titan_2" on the Titan 2 Elite. */
   device: string;
+  /** TitanTools, TitanKeys' sidekick app, is installed (#182: Settings' card opens it, or its download page). */
+  titanTools: boolean;
   /** TitanKeys Debug only: act as another phone, so the other-phone warning can be checked on the Elite. Always false elsewhere. */
   fakeOtherPhone: boolean;
   /** The other-phone warning has shown once. */
@@ -586,6 +588,8 @@ export const enableKeyboard = () => titankeys("enable");
 export const chooseKeyboard = () => titankeys("choose");
 export const allowOverlay = () => titankeys("overlay");
 export const openScrollAssistant = () => titankeys("scrollAssistant");
+/** Opens TitanTools; false when it isn't installed (#182). */
+export const openTitanTools = async () => String(await titankeys("openTitanTools")) === "true";
 export const allowBack = () => titankeys("backService");
 /** The same system screens, reached specifically from Settings > Setup. */
 export const openSetupStep = (step: "enable" | "choose" | "overlay" | "scrollAssistant" | "backService" | "shortcutKeys") =>

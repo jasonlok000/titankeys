@@ -1,36 +1,72 @@
-import { Row, Screen, Section, navigate, openURL } from "ink";
+import { Canvas, CanvasText, Row, Screen, Section, Stack, navigate, openURL } from "ink";
 import { arrowOutward, chevronRight, close } from "ink/icons";
 import { NEW_SETTINGS } from "./new-settings";
 import { notesSince, releaseNotesURL } from "./release-notes";
+import { noteLine, wrapWords } from "./release-notes-format";
+import { CREAM, useAccent } from "./brand";
 import { Note } from "./note";
-import { Topic } from "./topic";
+import { RoundedFill, RoundedOutline } from "./rounded";
+
+/** The width of the highlight card: a screen's content width, as the support card's. */
+const CARD_WIDTH = 594;
+const CARD_PAD = 28;
+const SUMMARY_SIZE = 30;
+const LINE_HEIGHT = 40;
+const LABEL_SIZE = 20;
+const SURFACE = "#110E0C";
+/** A canvas line doesn't wrap: the summary is broken by words, at a width that leaves room for wide letters. */
+const CHAR_WIDTH = .56 * SUMMARY_SIZE;
+
+/**
+ * The release's one-line summary (the "> " line in release-notes.txt) as a card on top of What's new (#180), so the main
+ * differences are the first thing you read. F: draft label.
+ */
+function Highlight({ version, summary }: { version: string; summary: string }) {
+  const accent = useAccent();
+  const lines = wrapWords(summary, Math.floor((CARD_WIDTH - 2 * CARD_PAD) / CHAR_WIDTH));
+  const top = CARD_PAD + LABEL_SIZE + 14;
+  const height = top + lines.length * LINE_HEIGHT + CARD_PAD - 6;
+  const label = `${version} in short`;
+  return <Stack accessibilityLabel={`${label}. ${summary}`}>
+    <Canvas width={CARD_WIDTH} height={height}>
+      <RoundedFill x={1} y={1} width={CARD_WIDTH - 2} height={height - 2} radius={28} fill={SURFACE} />
+      <RoundedOutline x={1} y={1} width={CARD_WIDTH - 2} height={height - 2} radius={28} stroke={accent} strokeWidth={1.5} />
+      <CanvasText x={CARD_PAD} y={CARD_PAD - 4} width={CARD_WIDTH - 2 * CARD_PAD} height={LABEL_SIZE + 8} size={LABEL_SIZE}
+        colour={accent} align="start">{label.toUpperCase()}</CanvasText>
+      {lines.map((line, index) => <CanvasText key={index} x={CARD_PAD} y={top + index * LINE_HEIGHT} width={CARD_WIDTH - 2 * CARD_PAD}
+        height={LINE_HEIGHT} size={SUMMARY_SIZE} colour={CREAM} align="start">{line}</CanvasText>)}
+    </Canvas>
+  </Stack>;
+}
 
 /**
  * The release notes of every version newer than `from`, the version someone had before this update, newest first, so a
  * skipped version's changes still show (#121); with no `from`, the current version's. With `onClose` it opens by itself
  * after an update; otherwise it has a back arrow.
+ *
+ * #180 (owner, 2026-12-02): the summary as a highlight card on top, then the release's sections, every note a plain bullet.
  */
 export function WhatsNew({ version, from, onClose, fresh = [] }: { version: string; from?: string | null; onClose?: () => void;
-  /** The settings with a New badge (#146): listed first, each opening the page it's on. */
+  /** The settings with a New badge (#146): listed after the notes, each opening the page it's on. */
   fresh?: readonly string[] }) {
   const versions = notesSince(from);
   const several = versions.length > 1;
   const subtitle = several ? `New since ${from}. You're on TitanKeys ${version}.`
     : onClose ? `You're on TitanKeys ${version}.` : `Version ${version}`;
   const settings = fresh.filter(id => NEW_SETTINGS[id]);
+  const newest = versions[0];
   return <Screen title="What's new" subtitle={subtitle} rightAction={onClose && { icon: close, onPress: onClose }}>
+    {newest?.summary ? <Highlight version={newest.version} summary={newest.summary} /> : null}
+    {versions.flatMap(notes => notes.sections.map(section => {
+      const title = several && !section.title.includes(notes.version) ? `${notes.version}: ${section.title}` : section.title;
+      return <Section key={`${notes.version} ${section.title}`} title={title}>
+        {section.notes.map(note => <Note key={note.title}>{`• ${noteLine(note)}`}</Note>)}
+      </Section>;
+    }))}
     {settings.length > 0 && <Section title={settings.length === 1 ? "1 new setting" : `${settings.length} new settings`}>
       {settings.map(id => <Row key={id} title={NEW_SETTINGS[id].label} endIcon={chevronRight}
         onPress={() => navigate(NEW_SETTINGS[id].open as never)} />)}
     </Section>}
-    {versions.flatMap(notes => notes.sections.map(section => {
-      const title = several && !section.title.includes(notes.version) ? `${notes.version}: ${section.title}` : section.title;
-      return <Section key={`${notes.version} ${section.title}`} title={title}>
-        {section.notes.map(note => note.detail
-          ? <Topic key={note.title} title={note.title}>{note.detail}</Topic>
-          : <Note key={note.title}>{`• ${note.title}`}</Note>)}
-      </Section>;
-    }))}
     <Row title="Full release notes" endIcon={arrowOutward} onPress={() => void openURL(releaseNotesURL(version))} />
   </Screen>;
 }

@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { Field, Screen, Section, navigate, useAction, useRouteParams, useSnapshot } from "ink";
-import { type InputMethodEntry, state, update } from "../../../lib/titankeys";
+import { type InputMethodEntry, settingsOpened, state, update } from "../../../lib/titankeys";
 import { Toggle } from "../../../lib/app-haptics";
 import { Note } from "../../../lib/note";
 import { MAX_LANGUAGES, MAX_PER_LANGUAGE } from "./index";
@@ -20,6 +21,9 @@ export default function LanguagePage() {
   const pageText = textFor(id);
   const result = useSnapshot(state);
   const save = useAction(update);
+  // French's region is new in 3.0.4 (#154): its New badge goes once French's page is left (#146).
+  const freshRegion = result.status === "ready" && id === "fr" && result.data.newSettings.includes("frenchRegion");
+  useEffect(() => () => { if (freshRegion) void settingsOpened(["frenchRegion"]); }, [freshRegion]);
   if (result.status !== "ready") return <Screen title={pageText.page.language} />;
   const row = languagesOf(result.data).find(each => each.language.id === id);
   if (!row) return <Screen title={pageText.page.language} />;

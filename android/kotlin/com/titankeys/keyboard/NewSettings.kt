@@ -1,6 +1,7 @@
 package com.titankeys.keyboard
 
 import android.content.Context
+import com.titankeys.engine.TypingSettings
 
 /**
  * "New" badges (#146): people missed settings a version added, so they asked for what was already there. A setting added since
@@ -24,15 +25,22 @@ internal object NewSettings {
         "tripleSpaceSelect" to "3.0.3",
         "deleteFlick" to "3.0.3",
         "notices" to "3.0.4",
+        "waitForTyping" to "3.0.4",
+        "homeShortcuts" to "3.0.4",
+        "flickPick" to "3.0.4",
+        "frenchRegion" to "3.0.4",
     )
 
     private const val PREFERENCES = "app"
     private const val OPENED = "settings_opened"
 
-    /** The settings that carry a New badge now. */
+    /** The settings that carry a New badge now: new since the update, not opened, and showing in this setup ([NoticeBoard.shown]). */
     fun fresh(context: Context): List<String> {
         val current = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: return emptyList()
-        return NoticeBoard.newSince(ADDED, UpdateNote.notesFrom(context), current, opened(context))
+        val fresh = NoticeBoard.newSince(ADDED, UpdateNote.notesFrom(context), current, opened(context))
+        if (fresh.isEmpty()) return fresh
+        return NoticeBoard.shown(fresh, TypingSettings.touchpadOnlyInFields(context),
+            TypingSettings.inputMethods(context).split(',').map(String::trim))
     }
 
     fun opened(context: Context): Set<String> = preferences(context).getStringSet(OPENED, emptySet()).orEmpty().toSet()

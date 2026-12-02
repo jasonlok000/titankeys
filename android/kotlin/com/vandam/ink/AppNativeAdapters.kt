@@ -851,6 +851,8 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
             .put("emojiStays", TypingSettings.emojiStays(activity))
             .put("largerEmoji", TypingSettings.largerEmoji(activity))
             .put("touchpadOnlyInFields", TypingSettings.touchpadOnlyInFields(activity))
+            .put("homeShortcuts", TypingSettings.homeShortcuts(activity))
+            .put("waitForTyping", TypingSettings.waitForTyping(activity))
             .put("accentColour", Accent.choice)
             .put("accent", Accent.hex())
             .put("accentSwatches", JSONObject(Accent.swatches(activity)))
@@ -1120,6 +1122,8 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
             "emojiStays" -> TypingSettings.emojiStays(activity, value as Boolean)
             "largerEmoji" -> TypingSettings.largerEmoji(activity, value as Boolean)
             "touchpadOnlyInFields" -> TypingSettings.touchpadOnlyInFields(activity, value as Boolean)
+            "homeShortcuts" -> TypingSettings.homeShortcuts(activity, value as Boolean)
+            "waitForTyping" -> TypingSettings.waitForTyping(activity, value as Boolean)
             "accentColour" -> {
                 TypingSettings.accentColour(activity, value as String)
                 // Everything follows at once: Settings now, and every other window as it next draws.

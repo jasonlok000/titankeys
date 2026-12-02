@@ -157,6 +157,8 @@ class TitanKeysIme : InputMethodService() {
     private val barHover = SteadyKey(Layout::keyAt)
     private val keyPreview = KeyPreview()
     private var field = Field.None
+    /** The field only takes numbers, so letter keys type theirs (#165), or null. */
+    private var numbers: NumberField? = null
     /** A settings refresh can finish switching to English synchronously, before the field's composer has started. */
     private var startingInput = false
     /** The user chose to hide the bar in this app. The window stays, one pixel high. See [showSuggestions]. */
@@ -173,6 +175,12 @@ class TitanKeysIme : InputMethodService() {
     private val backPush = BackPush()
     /** Back hid the strip, so it stays hidden in this field until you tap the field or type. */
     private var hiddenByBack = false
+    /** This new box waits for a key or a tap, as after Back, and the touchpad acts as with no field until then. See [WaitForTyping]. */
+    private var waitingToType = false
+    /** A field the keys and the touchpad type in: one that isn't waiting. */
+    private val typingField get() = editing && !waitingToType
+    /** The home app is in front: the last input started there (#148). */
+    private var onHome = false
     private var inLauncher = false
     /** The field is the home launcher's own search box with nothing in it: Titan Tools' held keys may act (kind "home"). */
     private var homeSearch = false
@@ -1087,7 +1095,7 @@ class TitanKeysIme : InputMethodService() {
         // keyboard's window. They arrive at the window, not at any view, so catch them there.
         val window = window.window!!
         window.callback = TouchpadWindowCallback(window.callback) { event ->
-            (editing && touchpad.accepts(event)).also { if (it) motion(event) }
+            (editing && touchpad.accepts(event)).also { if (it && typingField) motion(event) }
         }
         overlay = TouchpadOverlay(this, touchpad = overlayEvent)
         TypingSettings.listen(this, overlaySetting)
@@ -1218,7 +1226,7 @@ class TitanKeysIme : InputMethodService() {
     /** The settings screen is open when this changes, so the keyboard is idle and no field start would apply it. */
     private val overlaySetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            TypingSettings.TOUCHPAD_ONLY_IN_FIELDS -> {
+            TypingSettings.TOUCHPAD_ONLY_IN_FIELDS, TypingSettings.HOME_SHORTCUTS -> {
                 updateOverlay()
                 updateHold()
             }
@@ -1413,7 +1421,7 @@ class TitanKeysIme : InputMethodService() {
 
     private val overlayEvent: (MotionEvent) -> Boolean = { event ->
         touchpad.accepts(event).also {
-            if (it && editing) {
+            if (it && typingField) {
                 motion(event)
                 titanTools.active(this)
             }
@@ -1435,7 +1443,8 @@ class TitanKeysIme : InputMethodService() {
      * owner's phone, 2026-11-16).
      */
     private fun updateOverlay(raise: Boolean = false) {
-        val wanted = !destroyed && PhoneSetup.selected(this) && (editing || TypingSettings.touchpadOnlyInFields(this))
+        val wanted = !destroyed && PhoneSetup.selected(this) &&
+            (editing || TouchpadHold.overlayWithoutField(TypingSettings.touchpadOnlyInFields(this), homeFree()))
         if (wanted) overlay.show() else overlay.hide()
         // At a field start, back on top of any other app's leftover window of the same kind: see TouchpadOverlay.raise.
         if (wanted && raise) overlay.raise()
@@ -1453,8 +1462,18 @@ class TitanKeysIme : InputMethodService() {
 
     private val releaseHighTouchpad = Runnable { BackService.releaseTouchpad(overlayEvent) }
 
-    private fun holdWanted() =
-        TouchpadHold.wanted(TypingSettings.touchpadOnlyInFields(this), editing, overlay.up, BackService.enabled(this), hold.lettingGo)
+    private fun holdWanted() = TouchpadHold.wanted(TypingSettings.touchpadOnlyInFields(this), typingField, overlay.up,
+        BackService.enabled(this), hold.lettingGo, homeFree())
+
+    /** The home screen is in front with its shortcuts kept, so the touchpad and the keys are the phone's there (#148). */
+    private fun homeFree() = onHome && TypingSettings.homeShortcuts(this)
+
+    /** The box stops waiting: a key or a tap. The hold, if the box had one, gives way to the bar. */
+    private fun stopWaiting() {
+        if (!waitingToType) return
+        waitingToType = false
+        updateHold()
+    }
 
     /** Puts the status that the firmware reads where the setting and the field need it. See [TouchpadHold]. */
     private fun updateHold() {
@@ -1468,7 +1487,7 @@ class TitanKeysIme : InputMethodService() {
         val wasHeld = hold.held
         hold.hidden()
         // With a field, the strip takes over the window that is already up.
-        if (wasHeld && !editing) hideHeldWindow()
+        if (wasHeld && !typingField) hideHeldWindow()
     }
 
     /**
@@ -1548,7 +1567,12 @@ class TitanKeysIme : InputMethodService() {
     /** With no field, a hide takes only the window away. Android's own would also turn the status off. See [TouchpadHold]. */
     override fun hideWindow() {
         if (!TouchpadHold.keepsStatus(holdWanted(), inputViewShown)) {
-            super.hideWindow()
+            // A window that Android took away underneath, as when Android Auto connects, can't be resized as it hides (#141).
+            try {
+                super.hideWindow()
+            } catch (error: IllegalArgumentException) {
+                Log.w("TitanKeys", "The keyboard's window was already gone as it hid", error)
+            }
             return
         }
         // A panel that nobody can see must not take the next key.
@@ -1889,11 +1913,19 @@ class TitanKeysIme : InputMethodService() {
             // Apps also restart input on the field that stays, so only a new start ends what Back did.
             hiddenByBack = false
         }
+        onHome = info.packageName != null && info.packageName == launcherPackage()
+        // A new box can wait for a key or a tap, as after Back (#134), and an empty home search always does (#148).
+        waitingToType = WaitForTyping.waits(TypingSettings.waitForTyping(this),
+            onHome && TypingSettings.launcherHidesBar(this) && info.initialSelStart <= 0 && info.initialSelEnd <= 0,
+            editing, restarting, exact, info.packageName == packageName,
+            window.window?.decorView?.windowVisibility == View.VISIBLE) || restarting && waitingToType && editing
+        if (waitingToType) hiddenByBack = true
         // TitanKeys's own Settings fields hold snippets and words to add, which must not be learned. The guide's field is for
         // practice, so it learns nothing either: the guide never changes your real words (owner, 2026-11-12).
         val ownSettings = info.packageName == packageName && !GuideHooks.practice(info.privateImeOptions)
         field = if (exact) Field.Exact else if (editing) Field.of(info.inputType, info.imeOptions) else Field.None
         if (info.packageName == packageName) field = field.copy(learning = false)
+        numbers = if (editing && !exact) NumberField.of(info.inputType) else null
         // Android only calls onFinishInput first when the input is not restarting.
         rawLog?.finish()
         // Exact typing is for commands and remote computers, which are no typing to learn from.
@@ -1951,6 +1983,7 @@ class TitanKeysIme : InputMethodService() {
             sticky.clear()
         }
         updateExactBar()
+        showModifierBar()
         hold.started(info.packageName, editing)
         if (!statusReported) {
             statusReported = true
@@ -2230,6 +2263,7 @@ class TitanKeysIme : InputMethodService() {
         panelPress = -1
         barHover.keysReleased()
         clearKeyPreview()
+        strip?.gesture?.swipeCancelled()
         super.onWindowHidden()
         sleepIdleBar()
         if (field.exact) logExact("window hidden: typed $typedInField")
@@ -2267,6 +2301,7 @@ class TitanKeysIme : InputMethodService() {
     private fun showStripAfterBack() {
         if (!hiddenByBack) return
         hiddenByBack = false
+        stopWaiting()
         main.post(showStrip)
     }
 
@@ -2276,6 +2311,7 @@ class TitanKeysIme : InputMethodService() {
         main.removeCallbacks(sendBack)
         // The app has lost the keyboard, so coming back to it counts as a new start.
         hiddenByBack = false
+        waitingToType = false
         super.onUnbindInput()
     }
 
@@ -2912,6 +2948,8 @@ class TitanKeysIme : InputMethodService() {
         backKept = false
         engineEditor = null
         clearKeyPreview()
+        // A field that closes mid-swipe takes the swipe's trail with it (#168).
+        strip?.gesture?.swipeCancelled()
         // A held Backspace stops with its field.
         backspaceRepeat.up()
         main.removeCallbacks(repeatBackspace)
@@ -2928,6 +2966,8 @@ class TitanKeysIme : InputMethodService() {
         editing = false
         Connected.field(this, false)
         field = Field.None
+        numbers = null
+        waitingToType = false
         updateKeyWatch()
         rawLog?.finish()
         rawLog = null
@@ -2965,13 +3005,16 @@ class TitanKeysIme : InputMethodService() {
      * that all wrote 0). Android builds the reported status from this method, so while the hold is on with no field it says
      * visible. The window itself stays off the screen, as [holdWindow] leaves it.
      */
-    override fun isInputViewShown(): Boolean = super.isInputViewShown() || TouchpadHold.reportsVisible(hold.held, editing)
+    override fun isInputViewShown(): Boolean = super.isInputViewShown() || TouchpadHold.reportsVisible(hold.held, typingField)
 
     /** Android calls this when you tap the field, so the tap also brings the strip back after Back. */
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
         if (field.exact || currentInputEditorInfo?.inputType == EditorInfo.TYPE_NULL)
             logExact("show asked by ${currentInputEditorInfo?.packageName} editing $editing")
+        // A box that waits for you only shows for you: a tap on it, not an app's hint as its screen opens (#134).
+        if (waitingToType && !WaitForTyping.showEnds(flags, configChange)) return false
         hiddenByBack = false
+        stopWaiting()
         return editing
     }
 
@@ -3467,7 +3510,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     private fun keyPreviewUnderFinger(): String {
-        if (!editing || field.exact || altOrPanel || choicesMenuOpen) return ""
+        if (!editing || field.exact || numbers != null || altOrPanel || choicesMenuOpen) return ""
         val open = openPicker()
         if (open != null && open !is LanguagePicker.Choices) return ""
         val method = languages.current
@@ -4157,6 +4200,7 @@ class TitanKeysIme : InputMethodService() {
 
     /** Only a plain letter from the phone's own keyboard can become its symbol. With Shift, Alt, Sym or a shortcut key it stays a letter. */
     private fun canHold(event: KeyEvent): Boolean {
+        if (numbers != null) return false
         // A key with choices holds them; every other key holds as in English (owner, 2026-11-22, #107).
         if (holdKind(event) == HoldKind.Choices) return canHoldAccent(event)
         if (heldLetterOf(event, false) != null) return canHoldThird(event)
@@ -4173,9 +4217,9 @@ class TitanKeysIme : InputMethodService() {
         return symbol > 0 && !Character.isISOControl(symbol)
     }
 
-    /** What holding [event]'s key types on the current input method's third layer (Thai), or null. */
+    /** What holding [event]'s key types on the current input method's third layer (Thai), or null. Never in exact typing (#108). */
     private fun heldLetterOf(event: KeyEvent, shift: Boolean): String? =
-        if (event.keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) languages.current.held(printedLetter(event.keyCode), shift) else null
+        if (!field.exact && event.keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) languages.current.held(printedLetter(event.keyCode), shift) else null
 
     /**
      * A key with a letter on the third layer (Thai's Kedmanee keys the Titan doesn't have): holding it types that letter, with
@@ -4190,9 +4234,12 @@ class TitanKeysIme : InputMethodService() {
         return !device.isVirtual && !device.isExternal && event.isFromSource(InputDevice.SOURCE_KEYBOARD)
     }
 
-    /** What holding [event]'s letter key does in the current input method ([HoldKind]). */
+    /**
+     * What holding [event]'s letter key does in the current input method ([HoldKind]). Exact typing always holds as in English, for
+     * its symbol, whatever language is on (#108).
+     */
     private fun holdKind(event: KeyEvent): HoldKind =
-        if (event.keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) HoldKind.of(languages.current, printedLetter(event.keyCode))
+        if (!field.exact && event.keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) HoldKind.of(languages.current, printedLetter(event.keyCode))
         else HoldKind.Symbol
 
     /**
@@ -5234,7 +5281,7 @@ class TitanKeysIme : InputMethodService() {
             pickerKey = keyCode
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !editing) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingField) {
             if (event.repeatCount == 0) backLog("Back to the touchpad hold")
             return heldBack(event, down = true)
         }
@@ -5400,7 +5447,7 @@ class TitanKeysIme : InputMethodService() {
             return true
         }
         if (KeyCapture.waiting?.invoke(event) == true) return true
-        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !editing) return heldBack(event, down = false)
+        if (keyCode == KeyEvent.KEYCODE_BACK && hold.held && !typingField) return heldBack(event, down = false)
         // A kept Back push keeps its release, and a push the app had gets its release, whatever changed in between: before, the
         // two were decided by the keyboard's state at each, so the app could get a press with no release or the reverse (key audit,
         // 2026-11-20).
@@ -5503,6 +5550,7 @@ class TitanKeysIme : InputMethodService() {
         }
         if (panelKey(event)) return true
         if (field.exact) return exactKey(event)
+        if (numberKey(event)) return true
         // With text being built, Enter is the engine's: it types the code as letters and clears it (docs/languages.md). Only
         // with nothing pending does Enter reach the field: before, the field's Enter came first, so a code stayed pending
         // and a new line went in (phone check, 2026-11-16).
@@ -5870,7 +5918,20 @@ class TitanKeysIme : InputMethodService() {
     private fun showModifierBar() {
         // Shift and Caps show only where Shift changes what a key types: not in Hebrew, Chinese or Japanese.
         val shiftShows = !::languages.isInitialized || languages.current.shiftMatters
-        strip?.modifiers = ModifierBar.of(modifiers, restingKey, shiftShows) { Keys.letter(it, KeyEvent.META_ALT_ON) }
+        val number = numbers?.let { only -> { key: String -> Keys.letter(key, KeyEvent.META_ALT_ON)?.let { only.typed(it.codePointAt(0)) } } }
+        strip?.modifiers = ModifierBar.of(modifiers, restingKey, shiftShows, number) { Keys.letter(it, KeyEvent.META_ALT_ON) }
+    }
+
+    /**
+     * In a field that only takes numbers, a letter key types its number, what Alt + key types, or nothing if the field can't take
+     * that (#165). Its repeats type nothing, so a hold types no more. With Alt the key goes the usual way. See [NumberField].
+     */
+    private fun numberKey(event: KeyEvent): Boolean {
+        val numbers = numbers ?: return false
+        if (!NumberField.types(event.keyCode, event.metaState or modifiers.metaState)) return false
+        if (event.repeatCount == 0) numbers.typed(event.getUnicodeChar(KeyEvent.META_ALT_ON))?.let { composer.type(it) }
+        modifiers.consume()
+        return true
     }
 
     override fun onDestroy() {

@@ -17,6 +17,8 @@ fun main() {
     aBackFromTheHandlerHidesAndPasses()
     oneRealPushIsOneSystemBack()
     onlyAClearedStatusIsSentAgain()
+    theHomeScreenKeepsItsShortcuts()
+    aWaitingBoxWaitsForYou()
     println("Touchpad hold checks passed")
 }
 
@@ -172,4 +174,36 @@ private fun onlyAClearedStatusIsSentAgain() {
     same(TouchpadHold.reportsVisible(held = false, editing = false), false, "with no hold, nothing is reported visible")
     same(TouchpadHold.otherDisposition(1), 0, "the hold's back disposition changes to the default and back")
     same(TouchpadHold.otherDisposition(0), 1, "a field's default changes to another and back")
+}
+
+/** #148: with Scroll assistant off, the home screen with no field lets go, so its shortcuts work; every other app keeps the block. */
+private fun theHomeScreenKeepsItsShortcuts() {
+    same(TouchpadHold.wanted(settingOn = true, editing = false, overlayUp = true, backServiceOn = true, homeFree = true), false,
+        "On the home screen that keeps its shortcuts, the status must stay off")
+    same(TouchpadHold.wanted(settingOn = true, editing = false, overlayUp = true, backServiceOn = true, homeFree = false), true,
+        "In any other app, the block must stay")
+    same(TouchpadHold.overlayWithoutField(settingOn = true, homeFree = true), false, "On that home screen the overlay lets go too")
+    same(TouchpadHold.overlayWithoutField(settingOn = true, homeFree = false), true, "Elsewhere it stays up with the setting on")
+    same(TouchpadHold.overlayWithoutField(settingOn = false, homeFree = false), false, "With Scroll assistant on, nothing changes")
+}
+
+/** #134, #147, #148: which new boxes wait for a key or a tap, and which show requests end the wait. */
+private fun aWaitingBoxWaitsForYou() {
+    fun waits(setting: Boolean = true, home: Boolean = false, editing: Boolean = true, restarting: Boolean = false,
+        exact: Boolean = false, own: Boolean = false, up: Boolean = false) =
+        WaitForTyping.waits(setting, home, editing, restarting, exact, own, up)
+    same(waits(), true, "With the option on, a new box waits")
+    same(waits(setting = false), false, "With it off (the default), a box shows TitanKeys as before")
+    same(waits(setting = false, home = true), true, "An empty home search always waits")
+    same(waits(editing = false), false, "No field, nothing to wait for")
+    same(waits(restarting = true), false, "The same box starting again keeps what it had")
+    same(waits(exact = true), false, "Exact typing keeps its own bar")
+    same(waits(own = true), false, "TitanKeys' own boxes never wait")
+    same(waits(up = true), false, "A box you move to while TitanKeys is up doesn't wait")
+    same(WaitForTyping.showEnds(flags = 0, configChange = false), true, "A tap on the box asks outright, and ends the wait")
+    same(WaitForTyping.showEnds(flags = 1, configChange = false), false, "An app's hint as its screen opens doesn't")
+    same(WaitForTyping.showEnds(flags = 0, configChange = true), false, "Nor does the screen's setup changing")
+    // A waiting box is no typing field for the hold: with Scroll assistant off, the keys do nothing there, as outside a box.
+    same(TouchpadHold.wanted(settingOn = true, editing = false, overlayUp = true, backServiceOn = true), true,
+        "A waiting box keeps the block, as with no field")
 }

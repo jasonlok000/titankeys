@@ -29,6 +29,14 @@ export const vibrationTitle = "Vibration";
 /** Settings > Symbols and emoji. */
 export const shortcodesLabel = "Type :name: for an emoji";
 
+/** Under Scroll assistant, only while it's off: the home screen keeps the phone's shortcuts (#148). On to start. */
+export const homeShortcutsLabel = "Keep the home screen's shortcuts";
+export const homeShortcutsNote = "Letter shortcuts, Space to home and typing to search work there.";
+
+/** A new text box waits for you, as after Back (#134). Off to start. */
+export const waitLabel = "Wait for me to start typing";
+export const waitNote = "A new text box keeps TitanKeys away until you press a key or tap the box.";
+
 /** Space taps: a double tap moves the cursor, a triple tap selects words. The quick setting turns both (#120). */
 export const cursorLabel = "Space taps move and select";
 

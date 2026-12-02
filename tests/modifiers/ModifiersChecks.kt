@@ -105,7 +105,55 @@ fun main() {
     autoShift()
     automaticShiftFollowsMethodAndEditor()
     chipsBesideTheWords()
+    numberFieldsTypeNumbers()
+    numberFieldsShowNum()
     println("Modifier checks passed")
+}
+
+/** #165: only a field that takes nothing but numbers types them from the letter keys, and only what that field can take. */
+private fun numberFieldsTypeNumbers() {
+    same(NumberField.of(InputType.TYPE_CLASS_TEXT), null, "A text field is never a number field")
+    same(NumberField.of(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD), null, "Nor is a password field")
+    same(NumberField.of(InputType.TYPE_NULL), null, "Nor is no field")
+    val number = NumberField.of(InputType.TYPE_CLASS_NUMBER)!!
+    val decimal = NumberField.of(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED)!!
+    val phone = NumberField.of(InputType.TYPE_CLASS_PHONE)!!
+    val date = NumberField.of(InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE)!!
+    for (field in listOf(number, decimal, phone, date)) same(field.typed('5'.code), "5", "Every number field takes a digit")
+    same(number.typed('.'.code), null, "A whole number takes no point")
+    same(decimal.typed('.'.code), ".", "A decimal number takes a point")
+    same(decimal.typed('-'.code), "-", "A signed number takes a minus")
+    same(number.typed('-'.code), null, "An unsigned one doesn't")
+    same(phone.typed('+'.code), "+", "A phone number takes +")
+    same(phone.typed('#'.code), "#", "and #")
+    same(date.typed('/'.code), "/", "A date takes /")
+    for (field in listOf(number, decimal, phone, date)) {
+        same(field.typed('%'.code), null, "A key whose Alt character the field can't take types nothing")
+        same(field.typed('a'.code), null, "A letter never goes in")
+        same(field.typed(0), null, "A key with no Alt character types nothing")
+    }
+    same(NumberField.types(KeyEvent.KEYCODE_W, 0), true, "A letter key types its number")
+    same(NumberField.types(KeyEvent.KEYCODE_W, KeyEvent.META_SHIFT_ON), true, "Shift changes nothing")
+    same(NumberField.types(KeyEvent.KEYCODE_W, KeyEvent.META_ALT_ON), false, "With Alt it goes the usual way, which types the same number")
+    same(NumberField.types(KeyEvent.KEYCODE_C, KeyEvent.META_CTRL_ON), false, "Ctrl shortcuts stay shortcuts")
+    same(NumberField.types(KeyEvent.KEYCODE_DEL, 0), false, "Backspace stays Backspace")
+    same(NumberField.types(KeyEvent.KEYCODE_SPACE, 0), false, "Space stays Space")
+    same(NumberField.types(KeyEvent.KEYCODE_ENTER, 0), false, "Enter stays Enter")
+}
+
+/** #165: a number field shows a Num chip, and a resting finger shows the number its key types, as Alt shows its symbol. */
+private fun numberFieldsShowNum() = Keyboard().run {
+    val number = { key: String -> "5".takeIf { key == "D" } }
+    fun numbers(hover: String = "") = ModifierBar.of(modifiers, hover, number = number) { key -> "%".takeIf { key == "Q" } }
+    same(numbers()?.chips, listOf(ModifierBar.NUM), "A number field shows Num with nothing else on")
+    same(numbers()?.replacesWords, true, "It takes the bar, as Alt does")
+    same(numbers()?.hint, "", "With no finger on a key, there's nothing to show")
+    same(numbers("D")?.hint, "5", "A finger on D shows the 5 it types")
+    same(numbers("P")?.hint, "", "A key that types nothing here shows nothing")
+    same(bar("D"), null, "Outside a number field there's no Num")
+    press(ALT)
+    same(numbers("Q")?.chips, listOf(ModifierBar.ALT, ModifierBar.NUM), "Alt shows beside Num")
+    same(numbers("Q")?.hint, "%", "With Alt on, the finger shows what Alt types")
 }
 
 /** The interactive guide puts the keyboard in the menu that a step needs. */

@@ -1,7 +1,7 @@
 import { Field, Screen, useAction, useSnapshot } from "ink";
 import { Toggle } from "../../lib/app-haptics";
 import { showKeyCalibration, state, update } from "../../lib/titankeys";
-import { scrollLabel, swipeTrailLabel, tapKeysTitle } from "../../lib/setting-names";
+import { homeShortcutsLabel, homeShortcutsNote, scrollLabel, swipeTrailLabel, tapKeysTitle, waitLabel, waitNote } from "../../lib/setting-names";
 import pageText from "../../tools/im/page-text.json";
 import { Needs, needs, useRecheck } from "../../lib/system-needs";
 import { useOpened } from "../../lib/notice-rows";
@@ -36,8 +36,12 @@ export default function Touchpad() {
       onChange={scroll => save.run({ touchpadOnlyInFields: !scroll })} />
     {/* Only Accessibility here: the overlay shows above, and the keyboard itself under Setup. */}
     <Needs list={needs.scrollBlock(settings).filter(need => need.id === "backService")} />
-    {/* W2's spot (#148, #134): "Keep the home screen's shortcuts" right under Scroll assistant, shown only while it's off, then
-        "Wait for me to start typing". */}
+    {/* Only with Scroll assistant off, which is what stops the home screen's shortcuts; on to start (#148). */}
+    {settings.touchpadOnlyInFields && <Toggle label={homeShortcutsLabel} subtitle={homeShortcutsNote} value={settings.homeShortcuts}
+      onChange={homeShortcuts => save.run({ homeShortcuts })} />}
+    {/* Off to start (#134, #147): a chat's message box is selected as it opens, and the keys should still scroll it. */}
+    <Toggle label={waitLabel} subtitle={waitNote} value={settings.waitForTyping}
+      onChange={waitForTyping => save.run({ waitForTyping })} />
     {/* Key calibration is only in TitanKeys Debug, as the Haptics lab is, so it shows with the Haptics lab. */}
     {settings.hapticsLab && <Field label="Key calibration" onPress={() => void showKeyCalibration()} />}
   </Screen>;

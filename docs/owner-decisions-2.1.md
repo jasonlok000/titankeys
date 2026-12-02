@@ -1121,3 +1121,5 @@ Owner, trying Debug 5f4d7224: "Rn chinese suggestion (first word) doesn't get up
 - **Support page (owner, 2026-12-02):** "Keep it going" becomes "Continue supporting" and shows the "You'd be #" place like the other buttons; "Nah" becomes "Nah (never show again)".
 - **Support intro (owner, 2026-12-02):** "Donating gets you nothing, but it motivates me."
 - **#118 flick glow (owner, 2026-12-02):** a flick to pick shows a glow under its row, like the Space gestures, growing as the flick grows and full when it counts; haptics like the delete flick's (owner, same day).
+- **Learned words graduate (owner, 2026-12-02):** 5 uses on 3 different days make a learned word a saved word.
+- **#176 exact bar (owner, 2026-12-02):** fix the missing bottom pixel row; the extra keys become a one-row, touch-only Sym-style bar with several pages, swiping between them, with as many special keys as possible.

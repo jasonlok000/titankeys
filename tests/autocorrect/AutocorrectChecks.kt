@@ -707,7 +707,9 @@ private fun composerFlow(world: Realistic) {
     same(typed("teh, ").also { it.backspace() }.text, "the,", "Backspace after more keys is a normal Backspace")
     same(typed("teh,").backspace().text, "teh,", "Undo keeps the punctuation")
     same(typed("teh ").backspace().type(" ").text, "teh ", "The restored word stays when it ends again")
-    same(typed("teh ").backspace().type(" and teh ").text, "teh and teh ", "An undone word stays uncorrected for the session")
+    // An undo protects the occurrences already in the text; a new one typed after it is judged fresh (owner, 2026-12-02).
+    same(typed("recieve ").backspace().type(" and recieve ").text, "recieve and receive ", "An undone word stays, and a new one is fixed")
+    same(typed("recieve ").backspace().type(" it now ").text, "recieve it now ", "The undone one stays as the words after it come")
     same(typed("get dome food ").backspace().text, "get dome food ", "Undo of the second check restores all that was typed")
     typed("get dome food ").also {
         same(it.externalChanges, 0, "The app's report of a second-check fix is not taken for an outside change")
@@ -720,9 +722,9 @@ private fun composerFlow(world: Realistic) {
     }
     run {
         val typist = Typist(world).type("recieve ").backspace().swipe("it").type("then recieve ")
-        same(typist.text, "recieve it then recieve ", "A restored word stays uncorrected when the next word is swiped")
+        same(typist.text, "recieve it then receive ", "A restored word stays as the next word is swiped, and a new one is fixed")
         val tapped = Typist(world).type("recieve ").backspace().tap("a").type("then recieve ")
-        same(tapped.text, "recieve a then recieve ", "A restored word stays uncorrected when the next word is a tap")
+        same(tapped.text, "recieve a then receive ", "A restored word stays as the next word is tapped, and a new one is fixed")
         same(Typist(world).type("recieve ").backspace().backspace().swipe("it").type("then recieve ").text,
             "reciev it then receive ", "A restored word that the user changed gets no protection")
     }
@@ -1092,7 +1094,7 @@ private fun composerFlow(world: Realistic) {
         val autocorrect = world.wired(Autocorrect(store, { saved += it }, learning = { false }))
         val first = Typist(world, autocorrect).type("teh ").backspace().type(" ")
         same(store.contains("teh"), false, "With learning off, a kept word is not noted")
-        same(first.type("and teh ").text, "teh and teh ", "With learning off, an undone word still stays for the session")
+        same(first.type("and teh ").text, "teh and the ", "With learning off, an undone word stays and a new one is fixed")
         autocorrect.newField()
         Typist(world, autocorrect).type("teh ").backspace().type(" ")
         same(saved.toList(), emptyList<String>(), "With learning off, a word kept on two occasions is not saved")
@@ -2526,7 +2528,12 @@ private fun apostrophes(world: Realistic) {
         must(text.startsWith("Bring a coat, it's"), "\"${mark.replace("\n", "\\n")}\" settles a waiting word at once: $text")
     }
     same(typist(with = keen).type("its, ").text, "its, ", "A word alone at a mark stays as typed: too few words")
-    same(typist(with = keen).type("so its, ").text, "so its, ", "One word besides it is still too few")
+    // Any mark decides a waiting word with one other word (owner, 2026-12-02); without a mark, two.
+    same(typist(with = keen).type("so its, ").text, "so it's, ", "At a mark, one word besides it is enough")
+    same(typist(with = keen).type("its fine.").text, "it's fine.", "\"its fine.\" becomes \"it's fine.\"")
+    same(typist(with = keen).type("Sure, ill.").text, "Sure, I'll.", "\"Sure, ill.\" becomes \"Sure, I'll.\"")
+    same(typist(with = keen).type("its fine ").text, "its fine ", "Without a mark, one word after it still waits")
+    same(typist(with = keen).type("its fine now ").text, "it's fine now ", "and two words decide it")
     same(typist(with = keen).type("Bring a coat, its well-known ").text, "Bring a coat, its well-known ", "A hyphen inside a word settles nothing")
     same(typist(with = keen).type("Bring a coat, it's, ").text, "Bring a coat, it's, ", "An apostrophe is never taken out")
 
@@ -2629,7 +2636,8 @@ private fun apostrophes(world: Realistic) {
         "A swiped were at +2.5 doesn't")
     same(typist(Lists(world.words, off = setOf(FixKind.CONTEXT_APOSTROPHES)), scoring(5.0)).type("Sorry, were going to ").text,
         "Sorry, were going to ", "Switched off, \"were\" stays")
-    same(typist(with = scoring(5.0)).type("so were, ").text, "so were, ", "Too few words: \"were\" stays")
+    same(typist(with = scoring(5.0)).type("were, ").text, "were, ", "Too few words: \"were\" stays")
+    same(typist(with = scoring(5.0)).type("so were, ").text, "so we're, ", "At a mark, one other word is enough for were too")
     same(typist(with = scoring(5.0)).type("Sorry, we're going to ").text, "Sorry, we're going to ", "\"we're\" never loses its apostrophe")
 
     // Always fixed at the word's end, though "whats", "cant", "wont", "hes" and "shes" are in the word lists.
@@ -2643,7 +2651,7 @@ private fun apostrophes(world: Realistic) {
             fixed.replaceFirstChar(Char::uppercaseChar), "\"$typed\" keeps its capital")
     }
     same(typist(with = null).type("so cant ").backspace().text, "so cant", "Backspace right after puts \"cant\" back")
-    same(typist(with = null).type("so cant ").backspace().type(" or cant ").text, "so cant or cant ", "and it stays for the field")
+    same(typist(with = null).type("so cant ").backspace().type(" or cant ").text, "so cant or can't ", "and that one stays, a new one is fixed")
     // "lets" is a context word now: alone it stays.
     same(typist(with = null).type("so lets ").text, "so lets ", "\"lets\" isn't always fixed")
 
@@ -2787,7 +2795,7 @@ private fun apostropheFixes(world: Realistic) {
     }
     val chat = typist().type("so im ").backspace()
     same(chat.text, "so im", "#105 Backspace right after puts im back")
-    same(chat.type(" so im ").text, "so im so im ", "#105 the undo lasts for this message")
+    same(chat.type(" so im ").text, "so im so I'm ", "The undo keeps that im only: a new one is fixed (owner, 2026-12-02)")
     sendByApp(chat)
     same(chat.type("im here ").text, "I'm here ", "#105 the next message fixes im again")
     val sent = typist().also { it.editor.enters = Editor.Enter.Action }.type("so im ").backspace().type("\n")
@@ -2805,14 +2813,34 @@ private fun apostropheFixes(world: Realistic) {
     late.type("s")
     late.words.heldAnswers.removeFirst()()
     late.settle()
-    same(late.text, "so ill call you s", "#105 an answer after the next key changes nothing yet")
+    same(late.text, "so I'll call you s", "An answer after the next key, with its words as they were, goes in")
     late.type("oon ")
-    must(late.words.heldAnswers.isNotEmpty(), "#105 the word is asked again at the next word's end")
-    while (late.words.heldAnswers.isNotEmpty()) {
-        late.words.heldAnswers.removeFirst()()
-        late.settle()
+    same(late.text, "so I'll call you soon ", "and typing goes on")
+    // The owner's phone (2026-12-02, likely ChatGPT): "its not doing well." kept "its". The answer came while "well." was typed
+    // fast; each key made it late again, and after three it was let go.
+    val fast = typist(with = scoring(5.0))
+    fast.words.holdAnswers = true
+    fast.type("its not doing ")
+    for (key in "well.") {
+        fast.type(key.toString())
+        if (fast.words.heldAnswers.isNotEmpty()) fast.words.heldAnswers.removeFirst()()
+        fast.settle()
     }
-    same(late.text, "so I'll call you soon ", "#105 and the late word gets its apostrophe")
+    while (fast.words.heldAnswers.isNotEmpty()) {
+        fast.words.heldAnswers.removeFirst()()
+        fast.settle()
+    }
+    must(fast.text.startsWith("It's not doing") || fast.text.startsWith("it's not doing"),
+        "\"its not doing well.\" typed fast gets its apostrophe: ${fast.text}")
+    // A late answer for words that changed meanwhile isn't used: it's asked again.
+    val changed = typist(with = scoring(5.0))
+    changed.words.holdAnswers = true
+    changed.type("so ill call you ").backspace().backspace().backspace().backspace()
+    while (changed.words.heldAnswers.isNotEmpty()) {
+        changed.words.heldAnswers.removeFirst()()
+        changed.settle()
+    }
+    must(!changed.text.contains("I'll call you"), "An answer for words no longer there changes nothing: ${changed.text}")
     val onTime = typist(with = scoring(5.0))
     onTime.words.holdAnswers = true
     onTime.type("so ill call you ")

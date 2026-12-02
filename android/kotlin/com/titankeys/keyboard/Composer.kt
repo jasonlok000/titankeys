@@ -1920,6 +1920,7 @@ class Composer(
 
     private fun findFix(word: String, anchor: Snapshot): TypedCorrector.Fix? {
         val before = anchor.before ?: return null
+        protectAt(anchor, word.length)
         guideFix(word, before)?.let { return it }
         val corrector = corrector()
         if (keptLowercase(word, before.dropLast(word.length))) return null
@@ -1929,6 +1930,27 @@ class Composer(
             ?: return null
         // A word hidden from the bar while it waits to be forgotten isn't put in by Space either (#98).
         return fix.takeIf { mayUseFix(it, anchor) }
+    }
+
+    /**
+     * Tells autocorrect that the word it looks at next starts [fromEnd] characters before [anchor]'s cursor, so an undo protects only
+     * the occurrences of its word that were in the text at the undo, not new ones (owner, 2026-12-02, [Autocorrect.protectAt]).
+     */
+    private fun protectAt(anchor: Snapshot, fromEnd: Int) {
+        val position = if (anchor.knownSelection) anchor.selection.end - fromEnd else -1
+        autocorrect?.protectAt(position)
+        shorthandOnly?.protectAt(position)
+    }
+
+    /** Where in [text] the word before its last word starts: the word that a second look ([TypedCorrector.review]) may change. */
+    private fun previousWordStart(text: String): Int {
+        fun wordLetter(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '’'
+        var at = text.length
+        while (at > 0 && !wordLetter(text[at - 1])) at--
+        while (at > 0 && wordLetter(text[at - 1])) at--
+        while (at > 0 && !wordLetter(text[at - 1])) at--
+        while (at > 0 && wordLetter(text[at - 1])) at--
+        return at
     }
 
     private fun mayUseFix(fix: TypedCorrector.Fix, anchor: Snapshot) =
@@ -2001,6 +2023,7 @@ class Composer(
         }
         val anchor = snapshot()
         val text = anchor.before.orEmpty()
+        protectAt(anchor, text.length - previousWordStart(text))
         val review = corrector.review(text.takeLast(REVIEW_LENGTH), text.length >= REVIEW_LENGTH, endedWord, word, true)
             ?.takeIf { anchor.available && !anchor.selected && text.endsWith(it.original) && words.allowed(it.fix)
                 && words.fixAllowed(it.word, it.fix) }
@@ -2047,6 +2070,7 @@ class Composer(
         if (!anchor.available || anchor.selected || !anchor.knownSelection) return
         if (start < 0 || !before.regionMatches(start, word, 0, word.length) || start > 0 && !before[start - 1].isWhitespace()) return
         val textBefore = before.substring(0, start)
+        protectAt(anchor, before.length - start)
         if (intended(textBefore) != null || !corrector.awaitsApostrophe(word, textBefore)) return
         apostropheTargets += ApostropheTarget(word, anchor.selection.end - (before.length - start))
         if (apostropheTargets.size > MAX_APOSTROPHE_TARGETS) apostropheTargets.removeAt(0)
@@ -2084,8 +2108,29 @@ class Composer(
             target.asking = true
             val textBefore = before.dropLast(offset)
             val current = epoch
-            words.background({ corrector.contextApostrophe(textBefore, target.word, following.after) }) { fixed ->
+            words.background({ corrector.contextApostrophe(textBefore, target.word, following.after, following.marked) }) { fixed ->
                 target.asking = false
+                // Keys came before the answer, but the words it was asked with are still there as they were: the answer holds,
+                // and goes in now. Before, each key made it late again, and a fast word after them let it go: "its not doing well."
+                // kept "its" (owner, 2026-12-02).
+                if ((current != epoch || snapshot() != anchor) && !hasPendingInput && target in apostropheTargets
+                    && corrector() != null) {
+                    val now = snapshot()
+                    val text = now.before
+                    val at = now.selection.end - target.start
+                    val nowTail = if (text != null && now.available && !now.selected && now.knownSelection && at in 1..text.length)
+                        text.takeLast(at) else null
+                    val asked = target.word + following.after
+                    if (nowTail != null && text!!.dropLast(at) == textBefore && nowTail.startsWith(asked)
+                        && (nowTail.length == asked.length || !nowTail[asked.length].isLetterOrDigit())) {
+                        apostropheTargets.remove(target)
+                        if (fixed != null && fixed != target.word && words.allowed(fixed) && words.fixAllowed(target.word, fixed))
+                            addApostrophe(target, fixed, nowTail, now)
+                        else fixLog?.invoke("\"${target.word}\" kept: the model wasn't sure enough, had too few words, or the fix is refused")
+                        checkApostrophes()
+                        return@background
+                    }
+                }
                 if (current != epoch || hasPendingInput || snapshot() != anchor) {
                     // A key came before the model answered (fast typing): the word keeps waiting and is asked again with the text
                     // as it is now, not let go (#105). A word the text no longer holds is let go by the next check.
@@ -2191,7 +2236,7 @@ class Composer(
             // The word after the mark went back as typed too, if this Space had fixed it.
             if (pending.word.isNotEmpty()) {
                 onRestored?.invoke()
-                (autocorrect ?: shorthandOnly)?.undone(pending.word)
+                (autocorrect ?: shorthandOnly)?.undone(pending.word, undoneEnd(snapshot()))
             }
             confirmState(snapshot())
             return true
@@ -2217,7 +2262,7 @@ class Composer(
             confirmState(accepted)
             return true
         }
-        (autocorrect ?: shorthandOnly)?.undone(pending.word)
+        (autocorrect ?: shorthandOnly)?.undone(pending.word, undoneEnd(accepted))
         if (pending.keptAsTyped) {
             val before = accepted.before.orEmpty().dropLast(pending.restored.length)
             if (field.learning) autocorrect?.keep(pending.word, before)
@@ -2225,6 +2270,9 @@ class Composer(
         confirmState(accepted)
         return true
     }
+
+    /** Where an undo left the cursor: the occurrences of its word before it are protected ([Autocorrect.undone]). */
+    private fun undoneEnd(accepted: Snapshot) = if (accepted.knownSelection) accepted.selection.end else Int.MAX_VALUE
 
     /** Edits text behind the cursor, and keeps a swiped word that is showing as it was. False if the edit failed. */
     private fun replaceBehind(showing: Composition, anchor: Snapshot, cause: EditCause, count: Int, text: String): Boolean {

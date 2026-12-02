@@ -64,7 +64,11 @@ class ApostropheContext(
     sealed interface Following {
         data object Wait : Following
         data object Drop : Following
-        data class Ready(val after: String) : Following
+        data class Ready(val after: String) : Following {
+            /** A mark settled it, not enough words: one other word is then enough for the model ([judge]). */
+            var marked = false
+                internal set
+        }
     }
 
     /** How many words after a waiting word to wait for. */
@@ -74,15 +78,18 @@ class ApostropheContext(
      * What [typed] should become, or null to keep it. [before] is all the text before it and [after] the words after it as written,
      * each with the space before it: " going to".
      */
-    fun decide(before: String, typed: String, after: String): String? =
-        judge(before, typed, after)?.takeIf { it.margin > margin() + (EXTRA_MARGIN[typed.lowercase()] ?: 0.0) }?.form
+    fun decide(before: String, typed: String, after: String, marked: Boolean = false): String? =
+        judge(before, typed, after, marked)?.takeIf { it.margin > margin() + (EXTRA_MARGIN[typed.lowercase()] ?: 0.0) }?.form
 
-    /** The best apostrophe form for [typed] with its margin, or null when there is none or too little to go on. */
-    fun judge(before: String, typed: String, after: String): Verdict? {
+    /**
+     * The best apostrophe form for [typed] with its margin, or null when there is none or too little to go on. [marked]: a mark
+     * after it settled it, where one other word is enough ("its fine.", "Sure, ill."; owner, 2026-12-02).
+     */
+    fun judge(before: String, typed: String, after: String, marked: Boolean = false): Verdict? {
         val forms = CANDIDATES[typed.lowercase()] ?: return null
         val context = window.before(before)
-        // Too thin: a word alone, or with one word beside it, stays as typed.
-        if (words(context) + words(after) < MIN_OTHER_WORDS) return null
+        // Too thin: a word alone, or with one word beside it unless a mark settled it, stays as typed.
+        if (words(context) + words(after) < if (marked) MIN_OTHER_WORDS_AT_MARK else MIN_OTHER_WORDS) return null
         val opening = context.isEmpty()
         val lead = if (opening) "" else " "
         val texts = (listOf(typed) + forms).map { lead + cased(it, typed, opening) + after }
@@ -98,6 +105,8 @@ class ApostropheContext(
         const val SURE_MARGIN = 2.0
         /** Words besides the target, before and after it together, that the model needs. */
         private const val MIN_OTHER_WORDS = 2
+        /** The same once a mark after the word settled it: any mark decides with whatever words there are (owner, 2026-12-02). */
+        private const val MIN_OTHER_WORDS_AT_MARK = 1
 
         /**
          * More margin for words that are right far more often than not. "were" is a very common right word, so it becomes "we're"
@@ -172,14 +181,15 @@ class ApostropheContext(
             if (rest.isEmpty() || rest[0].isLetterOrDigit() || rest[0] == '\'' || rest[0] == '’') return Following.Drop
             // A hyphen straight after the word joins it to another, or may: "its-" is no longer the word that waited.
             if (rest[0] in HYPHENS && (rest.length == 1 || isWordLetter(rest[1]))) return Following.Drop
-            fun ready(end: Int) = Following.Ready(rest.substring(0, rest.firstFrom(end) { it.isWhitespace() }))
+            fun ready(end: Int, marked: Boolean = false) =
+                Following.Ready(rest.substring(0, rest.firstFrom(end) { it.isWhitespace() })).also { it.marked = marked }
             var at = 0
             var words = 0
             var end = 0
             while (true) {
                 val gap = at
                 while (at < rest.length && !isWordLetter(rest[at])) at++
-                if (rest.substring(gap, at).any { !it.isWhitespace() || it == '\n' }) return ready(end)
+                if (rest.substring(gap, at).any { !it.isWhitespace() || it == '\n' }) return ready(end, marked = true)
                 if (at == rest.length) return Following.Wait
                 // A hyphen between letters keeps the word going, and one at the cursor may still get the rest of the word.
                 while (at < rest.length && (isWordLetter(rest[at]) || rest[at] in HYPHENS && isWordLetter(rest[at - 1])

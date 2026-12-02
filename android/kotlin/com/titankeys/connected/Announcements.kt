@@ -130,7 +130,7 @@ object Announcements {
     }
 
     /** The newest version for this build when this app is older (#137), or null; null too with Show news off. */
-    fun latest(context: Context): Feed.Latest? {
+    internal fun latest(context: Context): Feed.Latest? {
         if (!enabled(context)) return null
         val text = Connected.preferences(context).getString(FEED, null) ?: return null
         val feed = try { Feed.read(text) } catch (error: Feed.Invalid) { return null }
@@ -146,7 +146,7 @@ object Announcements {
     }
 
     /** Where to update to [latest]: Play's listing for the Play build, else its GitHub release. */
-    fun updateUrl(context: Context, latest: Feed.Latest): String =
+    internal fun updateUrl(context: Context, latest: Feed.Latest): String =
         if (Connected.build(context) == "play") PLAY_URL else latest.url ?: RELEASES_URL
 
     /** The entries for this app and build now, newest first, as the News page shows them. */

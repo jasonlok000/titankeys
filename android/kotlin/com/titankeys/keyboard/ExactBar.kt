@@ -14,9 +14,9 @@ import android.widget.LinearLayout
 import kotlin.math.abs
 
 /**
- * The bar for exact typing (experimental), as tall as the strip and worked by touch: chips for Shift, Alt and Ctrl, then Esc, Tab
- * and "more". "More", or a swipe up on the bar, opens exact typing's panel on its special keys ([ExactPanel], #176), as a swipe up
- * opens the Chinese bar's bigger menu. A tap on a chip turns it on for the next key, a long press locks it. Like the strip, it
+ * The bar for exact typing (experimental), as tall as the strip and worked by touch: chips for Shift, Alt and Ctrl, then Esc and
+ * Tab. A swipe up on the bar, on the screen or the touchpad, opens exact typing's panel on its special keys ([ExactPanel], #176), as
+ * a swipe up opens the Chinese bar's bigger menu, and Sym opens it on the symbols. The bar has no "More" (owner, 2026-12-02). A tap on a chip turns it on for the next key, a long press locks it. Like the strip, it
  * keeps clear of the screen's rounded corners and the gesture handle, and its labels sit on the bar's line ([StripFit.LINE_DP]), in the same place by the screen's border; a chip's box hugs its label there, inside the
  * bar, while the whole cell still takes the touch.
  */
@@ -24,8 +24,8 @@ internal class ExactBar(
     context: Context,
     private val chip: (ExactTyping.BarKey, Boolean) -> Unit,
     private val key: (Int) -> Unit,
-    /** A swipe up on the bar, or More: the panel opens on its special keys. */
-    private val more: () -> Unit,
+    /** A swipe up on the bar: the panel opens on its special keys. */
+    private val swipedUp: () -> Unit,
 ) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
     // The labels are made just below and read these, so they come first.
@@ -57,8 +57,6 @@ internal class ExactBar(
         for (view in chips.values) addView(view, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         addView(keyView("Esc", KeyEvent.KEYCODE_ESCAPE), LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         addView(keyView("Tab", KeyEvent.KEYCODE_TAB), LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        addView(label(context.getString(R.string.exact_bar_more)).apply { setOnClickListener { more() } },
-            LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         setOnApplyWindowInsetsListener { _, insets ->
             navigationInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
             corners = Corners.of(insets, display)
@@ -115,7 +113,7 @@ internal class ExactBar(
                 swiping = false
             }
             MotionEvent.ACTION_UP -> {
-                if (swiping && ExactKeys.swipe(event.x - downX, event.y - downY, dp(SWIPE_UP)) == ExactKeys.Swipe.Up) more()
+                if (swiping && ExactKeys.swipe(event.x - downX, event.y - downY, dp(SWIPE_UP)) == ExactKeys.Move.PageNext) swipedUp()
                 swiping = false
             }
             MotionEvent.ACTION_CANCEL -> swiping = false

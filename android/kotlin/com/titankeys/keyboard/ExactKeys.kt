@@ -3,19 +3,20 @@ package com.titankeys.keyboard
 import android.view.KeyEvent
 
 /**
- * Exact typing's panel (#176, owner's final spec, 2026-12-02): two pages, as the Sym panel has symbols then emoji. The special
- * keys, the keys a PC has and the Titan doesn't, on one screen in a PC's layout: F1 to F12 along the top, Ins, Home and PgUp over
- * Del, End and PgDn, and the arrows as an inverted T. Then the symbols, the Sym panel's own, in its groups. Sym opens the panel on
- * the symbols, as Sym does everywhere; a swipe up on exact typing's bar opens it on the special keys; a sideways swipe switches.
- * On the symbols, up and down turn a group's pages, as on the Sym panel, and the band's marks open a group.
+ * Exact typing's panel (#176), the owner's redesign of 2026-12-02: it works like the Sym panel. Sym once opens the symbols, the Sym
+ * panel's own in its groups, on its own cells and band ([SymPanel]); Sym again shows the special keys, as the Sym panel goes from
+ * the symbols to the emoji; Sym a third time closes it, and Back does too. A swipe up on exact typing's bar, on the screen or the
+ * touchpad, opens it on the special keys. The special keys are the keys a PC has and the Titan doesn't, on one screen in a PC's
+ * layout: F1 to F12 along the top, Ins, Home and PgUp over Del, End and PgDn, and the arrows as an inverted T.
  *
- * The layout is plain data, so a change of grouping is a change here only. A page is a grid of [ROWS] rows and its own number of
- * columns; a key takes [Cell.span] columns. The panel ([ExactPanel]) opens over the bar, like the Chinese bar's bigger menu, and
- * is only ever touched.
+ * Sideways swipes go through the symbols' groups and then the special keys, round and round; up and down turn a group's pages.
+ * The panel is only ever touched: the phone's own keys never pick from it, and go to the app as they always do in exact typing.
+ *
+ * The decisions are plain data and rules here, so the JVM checks reach them (tests/exact-panel). [ExactPanel] draws them.
  */
 internal object ExactKeys {
-    /** One key: [label] shows, and a tap sends the key [code], or types [text] when it has one. */
-    data class Cell(val row: Int, val column: Int, val span: Int, val label: String, val code: Int = 0, val text: String? = null)
+    /** One key: [label] shows, and a tap sends the key [code]. */
+    data class Cell(val row: Int, val column: Int, val span: Int, val label: String, val code: Int)
 
     /** One page: its keys over [columns] columns. */
     data class Page(val columns: Int, val cells: List<Cell>)
@@ -32,19 +33,6 @@ internal object ExactKeys {
             Cell(2, 8, 2, "↓", KeyEvent.KEYCODE_DPAD_DOWN), Cell(2, 10, 2, "→", KeyEvent.KEYCODE_DPAD_RIGHT),
         ))
 
-    /** Symbols go ten to a row, as the Sym panel's do over the letter keys. */
-    const val SYMBOL_COLUMNS = 10
-    const val PER_SYMBOL_PAGE = SYMBOL_COLUMNS * ROWS
-
-    /** Page [sub] of a group's [symbols]. */
-    fun symbolPage(symbols: List<String>, sub: Int) = Page(SYMBOL_COLUMNS,
-        symbols.drop(sub * PER_SYMBOL_PAGE).take(PER_SYMBOL_PAGE).mapIndexed { index, symbol ->
-            Cell(index / SYMBOL_COLUMNS, index % SYMBOL_COLUMNS, 1, symbol, text = symbol)
-        })
-
-    /** How many pages a group of [count] symbols takes. */
-    fun symbolPages(count: Int) = maxOf(1, (count + PER_SYMBOL_PAGE - 1) / PER_SYMBOL_PAGE)
-
     /** The key at [x] of [width] across, in [row], or null for a gap. */
     fun cellAt(page: Page, x: Float, width: Float, row: Int): Cell? {
         if (width <= 0f || x < 0f || x >= width) return null
@@ -52,54 +40,108 @@ internal object ExactKeys {
         return page.cells.firstOrNull { it.row == row && column >= it.column && column < it.column + it.span }
     }
 
-    /** A swipe on the screen, [across] and [down] in px, [least] the shortest that counts. */
-    enum class Swipe { None, Up, Down, Left, Right }
+    /** The panel's two pages, in the order Sym goes through them: the symbols, then the special keys. */
+    enum class Shown { Symbols, Keys }
 
-    fun swipe(across: Float, down: Float, least: Float): Swipe = when {
-        maxOf(Math.abs(across), Math.abs(down)) < least -> Swipe.None
-        Math.abs(across) > Math.abs(down) -> if (across < 0) Swipe.Left else Swipe.Right
-        else -> if (down < 0) Swipe.Up else Swipe.Down
+    /** What Sym does: opens the panel on the symbols, then shows the special keys, then closes it (null), as on the Sym panel. */
+    fun sym(shown: Shown?): Shown? = when (shown) {
+        null -> Shown.Symbols
+        Shown.Symbols -> Shown.Keys
+        Shown.Keys -> null
     }
 
-    /** Which page is open, and on the symbols which group and which of its pages. [groups] are the Sym panel's symbols. */
-    class State(val groups: List<List<String>>) {
-        var symbols = false
-            private set
-        var group = 0
-            private set
-        var sub = 0
+    /** What a phone key does to the panel: Sym goes on to its next page, Back closes it. */
+    enum class PanelKey { Sym, Close }
+
+    /**
+     * Which phone keys the panel takes in exact typing: Sym (not with Alt, which keeps its own job, the next keyboard), and Back
+     * while it's open. Every other key goes to the app as it always does in exact typing: the panel never picks from a key
+     * press, where the Sym panel does (owner, 2026-12-02).
+     */
+    fun panelKey(code: Int, altOn: Boolean, open: Boolean): PanelKey? = when {
+        code == KeyEvent.KEYCODE_SYM && !altOn -> PanelKey.Sym
+        code == KeyEvent.KEYCODE_BACK && open -> PanelKey.Close
+        else -> null
+    }
+
+    /** A move on the panel, from a swipe on the screen or the touchpad. */
+    enum class Move { Next, Previous, PageNext, PagePrevious }
+
+    /** Where the panel shows: a page, and on the symbols which group. */
+    data class Place(val shown: Shown, val group: Int)
+
+    /**
+     * Where a sideways move goes from [shown] with group [group] of [groups] open: the next or the group before, as on the Sym
+     * panel, and past the last group the special keys, then the first group again. Before the first group, the special keys too.
+     */
+    fun sideways(shown: Shown, group: Int, groups: Int, next: Boolean): Place {
+        if (groups <= 0) return Place(Shown.Keys, 0)
+        if (shown == Shown.Keys) return Place(Shown.Symbols, if (next) 0 else groups - 1)
+        val to = group + if (next) 1 else -1
+        return if (to < 0 || to >= groups) Place(Shown.Keys, 0) else Place(Shown.Symbols, to)
+    }
+
+    /** A swipe on the screen, [across] and [down] in px, [least] the shortest that counts: the Sym panel's directions. */
+    fun swipe(across: Float, down: Float, least: Float): Move? = when {
+        maxOf(Math.abs(across), Math.abs(down)) < least -> null
+        // Left for the next, right for the one before, as on the Sym panel ([com.titankeys.engine.EmojiPages.swipe]).
+        Math.abs(across) > Math.abs(down) -> if (across < 0) Move.Next else Move.Previous
+        // Up for the next page.
+        else -> if (down < 0) Move.PageNext else Move.PagePrevious
+    }
+
+    /** The header over the rows: the two pages' tabs, and the ✕. */
+    enum class Header { Symbols, Keys, Close }
+
+    /** The Sym key's column on the phone's keyboard, the third column from the right: the ✕ sits over it (owner, 2026-12-02). */
+    val SYM_COLUMN = Layout.rows[2].indexOf(Layout.SYM)
+
+    /** The tabs' columns: the symbols' over the first three keys, the special keys' over the next three. */
+    const val TAB_COLUMNS = 3
+
+    /**
+     * What the header has over key column [column], counted as [KeyGeometry] does from 0 at the left: the symbols' tab over
+     * Q to E, the special keys' over R to Y, the ✕ over Sym and Enter, so it is easy to hit at the edge, and nothing between.
+     */
+    fun headerAt(column: Int): Header? = when (column) {
+        in 0 until TAB_COLUMNS -> Header.Symbols
+        in TAB_COLUMNS until 2 * TAB_COLUMNS -> Header.Keys
+        in SYM_COLUMN..SYM_COLUMN + 1 -> Header.Close
+        else -> null
+    }
+
+    /** The keys that repeat while a finger holds them, as a held key does on a PC: the arrows, Del and the page keys. */
+    fun repeats(code: Int) = code in REPEATING
+
+    private val REPEATING = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_PAGE_UP,
+        KeyEvent.KEYCODE_PAGE_DOWN)
+
+    /**
+     * A finger on a special key. A tap sends the key once when the finger lifts. A key that [repeats] goes out once [wait] ms
+     * after the finger landed and then every [every] ms until it lifts, at Android's own key repeat wait and rate, as a held key
+     * would; the lift then sends nothing more. Any other key sends once, at the lift, however long it was held.
+     */
+    class Hold(val code: Int, private val wait: Long, private val every: Long) {
+        val repeating = repeats(code)
+        /** How many presses have gone out. */
+        var sent = 0
             private set
 
-        /** Opens on the symbols ([symbols] true: Sym) or the special keys (a swipe up), at the first group's first page. */
-        fun open(symbols: Boolean) {
-            this.symbols = symbols && groups.isNotEmpty()
-            group = 0
-            sub = 0
+        /** How many presses are due when the finger has been down [held] ms: the caller sends them and then calls [sentAll]. */
+        fun due(held: Long): Int {
+            if (!repeating || held < wait) return 0
+            return (1 + (held - wait) / every).toInt() - sent
         }
 
-        val page: Page get() = if (symbols) symbolPage(groups[group], sub) else SPECIAL
-
-        /** How many pages the open group has, or 1 on the special keys. */
-        val subPages get() = if (symbols) symbolPages(groups[group].size) else 1
-
-        /**
-         * Follows a swipe on the panel. Left goes to the symbols and right back to the special keys, as the next and the page
-         * before; up and down turn a group's pages, up for the next, as on the Sym panel. True if another page shows.
-         */
-        fun swipe(swipe: Swipe): Boolean = when (swipe) {
-            Swipe.Left -> !symbols && groups.isNotEmpty() && run { open(true); true }
-            Swipe.Right -> symbols && run { open(false); true }
-            Swipe.Up -> symbols && sub + 1 < subPages && run { sub++; true }
-            Swipe.Down -> symbols && sub > 0 && run { sub--; true }
-            Swipe.None -> false
+        fun sentAll(count: Int) {
+            sent += count
         }
 
-        /** A tap on a group's mark in the band. True if another group shows. */
-        fun pickGroup(index: Int): Boolean {
-            if (!symbols || index !in groups.indices || index == group) return false
-            group = index
-            sub = 0
-            return true
-        }
+        /** When the next press is due, in ms after the finger landed. */
+        fun nextAt(): Long = wait + sent * every
+
+        /** The finger lifted on the key: true if the key goes out now, once (a tap, or a key that doesn't repeat). */
+        fun liftSends() = sent == 0
     }
 }

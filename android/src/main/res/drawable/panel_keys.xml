@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- A keyboard: exact typing's special keys, which Sym shows next on its panel (#176). -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M4,5h16a2,2 0 0,1 2,2v10a2,2 0 0,1 -2,2h-16a2,2 0 0,1 -2,-2v-10a2,2 0 0,1 2,-2ZM4,7v10h16v-10ZM6,8.5h2v2h-2ZM9,8.5h2v2h-2ZM12,8.5h2v2h-2ZM15,8.5h3v2h-3ZM6,11.5h2v2h-2ZM9,11.5h2v2h-2ZM12,11.5h2v2h-2ZM15,11.5h3v2h-3ZM8,14.5h8v1.5h-8Z" />
+</vector>

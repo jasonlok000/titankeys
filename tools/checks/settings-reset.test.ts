@@ -30,7 +30,7 @@ function typingKeys(): string[] {
   const exact = read("android/kotlin/com/titankeys/keyboard/ExactTyping.kt");
   const literal = [...typing.matchAll(/preferences(?:\(context\))?\.(?:get\w+|put\w+|remove|contains)\("([a-z_]+)"/g)].map(m => m[1]);
   const constants = [...typing.matchAll(/static final String \w+ = "([a-z_]+)";/g)].map(m => m[1]);
-  const exactKeys = [...exact.matchAll(/private const val (?:APPS|REAL_ALT) = "([a-z_]+)"/g)].map(m => m[1]);
+  const exactKeys = [...exact.matchAll(/private const val (?:APPS|REAL_ALT|HOLD) = "([a-z_]+)"/g)].map(m => m[1]);
   return [...new Set([...literal, ...constants, ...exactKeys])];
 }
 

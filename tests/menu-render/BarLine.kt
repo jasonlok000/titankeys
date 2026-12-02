@@ -596,8 +596,8 @@ internal object BarLine {
         val boxTop = StripFit.boxTop(line, 4 * UNIT + textPx * 1984 / 2048f - textPx * StripFit.X_HEIGHT / 2, boxHeight, floor)
         val side = if (look.after) maxOf((8 * UNIT).toInt(), look.corners.clearInset(height - (boxTop + boxHeight), look.edge))
             else maxOf((8 * UNIT).toInt(), look.corners.inset(16 * UNIT) + (4 * UNIT).toInt())
-        // "More" opens exact typing's panel now (#176): the bar has no second page.
-        val cells = listOf("Shift" to 2, "Alt" to 1, "Ctrl" to 0, "Esc" to 0, "Tab" to 0, string("exact_bar_more") to 0)
+        // No "More" (#176, owner 2026-12-02): Sym or a swipe up opens exact typing's panel.
+        val cells = listOf("Shift" to 2, "Alt" to 1, "Ctrl" to 0, "Esc" to 0, "Tab" to 0)
         var x = side.toFloat()
         val across = (WIDTH - 2f * side) / cells.size
         for ((name, level) in cells) {

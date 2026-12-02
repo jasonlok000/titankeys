@@ -25,6 +25,7 @@ private const val GAP = 100L
 private const val WORD = 900L
 
 fun main() {
+    aLongPressLockInExactTypingEndsWithTheNextPress()
     aCancelledFeedKeepsNewerModifierPresses()
     heldBackspaceRepeats()
     shiftShowsOnlyWhereItMatters()
@@ -1777,4 +1778,23 @@ private fun heldBackspaceRepeats() {
     same(repeat.down(0, handled = false), false, "A press the app took isn't repeated by TitanKeys")
     repeat.down(0, handled = true)
     same(!repeat.down(1, handled = true) && repeat.next() == -1, true, "Android's own repeat arrives: TitanKeys stops, never twice")
+}
+
+/** Exact typing locks Shift or Alt after a long press of it alone (ExactTyping.LongLock): the next press turns it off (#176). */
+private fun aLongPressLockInExactTypingEndsWithTheNextPress() {
+    val modifiers = Modifiers()
+    modifiers.down(SHIFT, 1_000L)
+    modifiers.up(SHIFT, 1_400L)
+    modifiers.lock(Modifiers.Key.Shift)
+    same(modifiers.shift, Level.Locked, "a long press of Shift alone locks it")
+    modifiers.consume()
+    same(modifiers.shift, Level.Locked, "it stays on for every key")
+    modifiers.down(SHIFT, 5_000L)
+    same(modifiers.shift, Level.Off, "the next press of Shift turns it off")
+    modifiers.up(SHIFT, 5_080L)
+    same(modifiers.shift, Level.Off, "and it stays off")
+    modifiers.lock(Modifiers.Key.Alt)
+    same(modifiers.alt to modifiers.shift, Level.Locked to Level.Off, "Alt locks the same way")
+    modifiers.down(ALT, 6_000L)
+    same(modifiers.alt, Level.Off, "and a press of Alt unlocks it")
 }

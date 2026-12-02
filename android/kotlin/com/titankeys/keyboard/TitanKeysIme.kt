@@ -1805,11 +1805,11 @@ class TitanKeysIme : InputMethodService() {
         words.words = barWords
         words.selected = barSelected
         // Exact typing's bar starts hidden and is made before the first check, so a normal field never shows it.
-        val exact = ExactBar(ui, ::exactChip, ::exactBarKey) { openExactPanel(symbols = false) }.apply { visibility = View.GONE }
+        val exact = ExactBar(ui, ::exactChip, { exactBarKey(it) }) { openExactPanel(symbols = false) }.apply { visibility = View.GONE }
         exactBar = exact
-        // Exact typing's panel, over its bar (#176): the special keys and the symbols, only ever touched.
-        val exactKeys = ExactPanel(ui, { Keys.symbolGroups().map { it.emoji() } }, ::exactBarKey, ::exactPanelText,
-            { haptics.play(Haptic.PanelPage) }, ::closeExactPanel).apply { visibility = View.GONE }
+        // Exact typing's panel, over its bar (#176): the symbols on a Sym panel of its own, and the special keys, only ever touched.
+        val exactKeys = ExactPanel(ui, ::exactBarKey, ::exactKeyReleased, ::exactPanelText, { haptics.play(Haptic.PanelPage) },
+            { haptics.play(Haptic.PanelGroup) }, { haptics.play(Haptic.PanelMark) }, ::closeExactPanel).apply { visibility = View.GONE }
         exactPanel = exactKeys
         words.showSuggestions = showSuggestions()
         showModifiers()
@@ -1916,6 +1916,9 @@ class TitanKeysIme : InputMethodService() {
     private val keyboardAt = IntArray(2)
     /** The keyboard's top with no panel open, for [ExactTyping.insetTop]. */
     private var closedTop: Int? = null
+    /** Exact typing's bar's top as last laid out, and the app's top last given, for [ExactTyping.insetTop]. */
+    private var exactBarTop: Int? = null
+    private var exactAppTop = -1
 
     /** Only the keyboard counts, not the empty window above it: see [fillScreen]. */
     override fun onComputeInsets(outInsets: Insets) {
@@ -1928,9 +1931,17 @@ class TitanKeysIme : InputMethodService() {
             keyboardAt[1]
         } else decor.height
         val covering = panelOpen || exactPanelOpen
-        if (!covering) closedTop = top
-        // In exact typing a panel covers the app rather than resize it (#176): touches still go to the whole keyboard.
-        val appTop = ExactTyping.insetTop(top, field.exact, covering, closedTop)
+        // A keyboard that isn't laid out has no top of its own: the window's bottom is no closed top for a panel to keep.
+        if (!covering && top < decor.height) closedTop = top
+        // In exact typing the app's top stays at exact typing's bar's top, whatever opens over it (#176): touches still go to the
+        // whole keyboard. The bar's last place stands in while it isn't laid out.
+        exactBar?.takeIf { field.exact && it.isShown && it.height > 0 }?.let { bar ->
+            bar.getLocationInWindow(keyboardAt)
+            exactBarTop = keyboardAt[1]
+        }
+        val appTop = ExactTyping.insetTop(top, field.exact, covering, closedTop, exactBarTop)
+        if (field.exact && appTop != exactAppTop) logExact("app's top $appTop: keyboard's top $top, panel ${if (covering) "open" else "closed"}")
+        exactAppTop = appTop
         outInsets.contentTopInsets = appTop
         outInsets.visibleTopInsets = appTop
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
@@ -2119,7 +2130,7 @@ class TitanKeysIme : InputMethodService() {
         composer.liftOffMillis = TypingSettings.liftOffGraceMillis(this)
         tapKeys = TypingSettings.tapKeys(this)
         holdSymbols = TypingSettings.holdSymbolsIn(this, languages.languageId)
-        holdEngine.threshold(ExactTyping.holdMillis(TypingSettings.holdSymbolMillis(this), field.exact))
+        holdEngine.threshold(ExactTyping.holdMillis(TypingSettings.holdSymbolMillis(this), ExactTyping.exactHold(this), field.exact))
         modifiers.doublePressLocks = TypingSettings.doublePressLocks(this)
         modifiers.altSymSwitches = TypingSettings.altSymNextKeyboard(this)
         cursorControl = TypingSettings.cursorControl(this)
@@ -3294,8 +3305,9 @@ class TitanKeysIme : InputMethodService() {
             wakeIdleBar(cut = false)
         }
         // The panel and the cursor work in every field. Where the touchpad types no words, swipes and taps type nothing: see [outcome].
-        // With exact typing the touchpad sends nothing, so a resting finger never reaches a terminal or a remote computer.
-        if (field.exact && !panelOpen) return
+        // With exact typing the touchpad sends nothing, so a resting finger never reaches a terminal or a remote computer: only
+        // exact typing's panel takes its swipes and, on the symbols, its resting finger, as the Sym panel does (#176).
+        if (field.exact && !panelOpen) return exactTouchpad(event)
         typedInField = true
         val samples = touchpad.samples(event)
         TouchSizes.record(event)
@@ -3601,7 +3613,7 @@ class TitanKeysIme : InputMethodService() {
     private fun hover(event: MotionEvent, samples: List<Sample>): Boolean {
         val last = samples.lastOrNull { it.valid }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            pickingCategory = last != null && Layout.isBottomRow(last.y) && panel?.hasCategories == true
+            pickingCategory = last != null && Layout.isBottomRow(last.y) && touchPanel?.hasCategories == true
             categoryLandedAt = last?.x ?: 0f
             categoryAt = categoryLandedAt
             categoryMoved = false
@@ -3619,24 +3631,24 @@ class TitanKeysIme : InputMethodService() {
         if (last == null) return picking
         if (!picking) {
             panelHover.touch(last.x, last.y)
-            panel?.hover = panelHover.key
+            touchPanel?.hover = panelHover.key
             return false
         }
         categoryAt = last.x
         categoryMoved = categoryMoved || Layout.movedAlongBottomRow(categoryLandedAt, last.x)
-        if (categoryMoved && panel?.pickCategory(last.x) == true) haptics.play(Haptic.PanelGroup)
+        if (categoryMoved && touchPanel?.pickCategory(last.x) == true) haptics.play(Haptic.PanelGroup)
         return true
     }
 
     /** A finger that stayed on the bottom row opens the group under it. A key press lifts the finger first, which calls this off. */
     private val restOnCategory = Runnable {
-        if (pickingCategory && panelOpen && panel?.pickCategory(categoryAt) == true) haptics.play(Haptic.PanelGroup)
+        if (pickingCategory && (panelOpen || exactPanelOpen) && touchPanel?.pickCategory(categoryAt) == true) haptics.play(Haptic.PanelGroup)
     }
 
     /** A finger that has stayed off the touchpad no longer marks a key. */
     private val expireHover = Runnable {
         val now = SystemClock.uptimeMillis()
-        if (panelHover.expire(now)) panel?.hover = ""
+        if (panelHover.expire(now)) touchPanel?.hover = ""
         if (barHover.expire(now)) {
             restingKey = ""
             markMenu("")
@@ -5553,6 +5565,8 @@ class TitanKeysIme : InputMethodService() {
         }
         // The touchpad hears the physical press now, before the key is typed.
         contact.key(keyCode, true, event.eventTime, event.downTime)
+        if (field.exact) exactTouch.key(keyCode, true, event.eventTime, event.downTime)
+        if (field.exact) exactModifierDown(event)
         val carried = carryCtrl(event)
         val repeatOfHold = trackHold(carried)
         // A key press means the finger was pressing, not resting on the touchpad.
@@ -5696,6 +5710,8 @@ class TitanKeysIme : InputMethodService() {
         }
         if (touchpad.isGestureKey(event)) return true
         contact.key(keyCode, false, event.eventTime)
+        if (field.exact) exactTouch.key(keyCode, false, event.eventTime)
+        if (field.exact) exactModifierUp(event)
         if (takeBack) takeBackUnheldLetter(keyCode)
         if (holdEngine.up(keyCode, event.deviceId, event.eventTime)) {
             consumedKeys.remove(keyCode)
@@ -5956,13 +5972,13 @@ class TitanKeysIme : InputMethodService() {
     private var exactPanel: ExactPanel? = null
     private val exactPanelOpen get() = exactPanel?.visibility == View.VISIBLE
 
-    /** Opens exact typing's panel: on the symbols for Sym, as Sym does everywhere, or on the special keys for a swipe up or More. */
+    /** Opens exact typing's panel: on the symbols for Sym, as Sym does everywhere, or on the special keys for a swipe up. */
     private fun openExactPanel(symbols: Boolean) {
         val panel = exactPanel ?: return
         if (!editing || !field.exact) return
         if (!inputViewShown) main.post(showStrip)
         haptics.play(Haptic.PanelPage)
-        panel.open(symbols)
+        panel.open(if (symbols) ExactKeys.Shown.Symbols else ExactKeys.Shown.Keys)
         panel.visibility = View.VISIBLE
         logExact("panel open on ${if (symbols) "symbols" else "special keys"}")
     }
@@ -5970,9 +5986,64 @@ class TitanKeysIme : InputMethodService() {
     private fun closeExactPanel() {
         val panel = exactPanel ?: return
         if (panel.visibility != View.VISIBLE) return
+        panel.closed()
         panel.visibility = View.GONE
         logExact("panel closed")
     }
+
+    /** The touchpad in exact typing (#176): only swipes for the panel, see [ExactTouchpad]. */
+    private val exactTouch by lazy {
+        ExactTouchpad({ at, run -> main.postAtTime(run, at) }, { exactPanelOpen }) { action ->
+            if (!editing || !field.exact) return@ExactTouchpad
+            when (action) {
+                ExactTouchpad.Action.Open -> if (!exactPanelOpen) openExactPanel(symbols = false)
+                is ExactTouchpad.Action.Panel -> if (exactPanel?.move(action.move) == true) haptics.play(Haptic.PanelPage)
+            }
+        }
+    }
+
+    /**
+     * A touchpad event in exact typing, which types nothing: with the panel open on the symbols, a resting finger marks a key and
+     * the bottom row picks a group, as on the Sym panel ([hover]); swipes go to [exactTouch].
+     */
+    private fun exactTouchpad(event: MotionEvent) {
+        val samples = touchpad.samples(event)
+        if (exactPanel?.touchPanel != null && hover(event, samples)) return exactTouch.cancel()
+        exactTouch.motion(event.actionMasked, samples, SystemClock.uptimeMillis())
+    }
+
+    /** A long press of the phone's Shift, Alt or Ctrl alone locks it in exact typing: see [ExactTyping.LongLock]. */
+    private val exactLocks = ExactTyping.LongLock()
+
+    private fun exactModifierDown(event: KeyEvent) {
+        val key = ExactTyping.barKeyOf(event.keyCode)
+        val locked = when (key) {
+            ExactTyping.BarKey.Shift -> modifiers.shift == Modifiers.Level.Locked
+            ExactTyping.BarKey.Alt -> modifiers.alt == Modifiers.Level.Locked
+            ExactTyping.BarKey.Ctrl -> sticky.level(ExactTyping.BarKey.Ctrl) == ExactTyping.Level.Locked
+            null -> false
+        }
+        // Ctrl has no lock in [modifiers]: the bar's chip keeps it, and a press of Ctrl or fn lets go of it, as Shift's does.
+        if (key == ExactTyping.BarKey.Ctrl && locked && event.repeatCount == 0) {
+            sticky.tap(ExactTyping.BarKey.Ctrl)
+            updateExactBar()
+        }
+        exactLocks.down(event.keyCode, event.eventTime, event.repeatCount, locked)
+    }
+
+    private fun exactModifierUp(event: KeyEvent) {
+        when (exactLocks.up(event.keyCode, event.eventTime, ExactTyping.exactHold(this))) {
+            ExactTyping.BarKey.Shift -> modifiers.lock(Modifiers.Key.Shift)
+            ExactTyping.BarKey.Alt -> modifiers.lock(Modifiers.Key.Alt)
+            ExactTyping.BarKey.Ctrl -> if (sticky.lock(ExactTyping.BarKey.Ctrl)) haptics.play(Haptic.ExactLock)
+            null -> return
+        }
+        logExact("modifier ${event.keyCode} held alone: locked")
+        showModifiers()
+    }
+
+    /** The Sym panel the touchpad's resting finger and bottom row reach: exact typing's symbols while they show. */
+    private val touchPanel: SymPanel? get() = if (exactPanelOpen) exactPanel?.touchPanel else panel
 
     /** A symbol from the panel goes in as text, as one from the Sym panel does in exact typing. */
     private fun exactPanelText(text: String) {
@@ -5981,18 +6052,24 @@ class TitanKeysIme : InputMethodService() {
     }
 
     /**
-     * In exact typing, Sym opens and closes the panel, as a PC has no Sym key (owner, #176), and Back closes it. Their repeats
+     * In exact typing, Sym goes through the panel as through the Sym panel, the symbols, then the special keys, then closed, as a
+     * PC has no Sym key (owner, #176), and Back closes it. Every other key goes to the app ([ExactKeys.panelKey]). Their repeats
      * and releases stay here, through [pickerKey].
      */
     private fun exactPanelKey(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (!editing || !field.exact) return false
-        // Alt + Sym keeps its own job, the next keyboard.
-        val sym = code == KeyEvent.KEYCODE_SYM && modifiers.alt == Modifiers.Level.Off
-        if (!sym && !(code == KeyEvent.KEYCODE_BACK && exactPanelOpen && backShown)) return false
-        if (event.repeatCount == 0) {
-            if (code == KeyEvent.KEYCODE_SYM && !exactPanelOpen) openExactPanel(symbols = true) else closeExactPanel()
-            if (code == KeyEvent.KEYCODE_BACK) backLog("Back taken: closed exact typing's panel")
+        val taken = ExactKeys.panelKey(code, modifiers.alt != Modifiers.Level.Off, exactPanelOpen && backShown) ?: return false
+        if (event.repeatCount == 0) when (taken) {
+            ExactKeys.PanelKey.Sym -> when (ExactKeys.sym(exactPanel?.shown?.takeIf { exactPanelOpen })) {
+                ExactKeys.Shown.Symbols -> openExactPanel(symbols = true)
+                ExactKeys.Shown.Keys -> if (exactPanel?.showKeys() == true) haptics.play(Haptic.PanelPage)
+                null -> closeExactPanel()
+            }
+            ExactKeys.PanelKey.Close -> {
+                closeExactPanel()
+                backLog("Back taken: closed exact typing's panel")
+            }
         }
         pickerKey = code
         return true
@@ -6063,6 +6140,8 @@ class TitanKeysIme : InputMethodService() {
         val bar = exactBar ?: return
         val shown = ExactTyping.barShown(editing, field.exact, barAllowed(), panelOpen)
         bar.visibility = if (shown) View.VISIBLE else View.GONE
+        // With no bar in this field, the app's top follows the keyboard's again ([ExactTyping.insetTop]).
+        if (!field.exact || !barAllowed()) exactBarTop = null
         // The see-through strip under the bar is filled with the bar's black, so the app doesn't show along the bottom edge (#176).
         inputRoot?.setBackgroundColor(ExactTyping.underBar(shown, Look.of(this).paper))
         if (!shown) return
@@ -6090,14 +6169,22 @@ class TitanKeysIme : InputMethodService() {
         updateExactBar()
     }
 
-    /** A key on the bar goes to the app as a key event, with the modifiers that are on, which it then uses up. */
-    private fun exactBarKey(code: Int) {
+    /**
+     * A key on the bar or the panel goes to the app as a key event, with the modifiers that are on, which it then uses up. A key
+     * held on the panel goes again and again ([repeat] counts them, and only the first plays its feel); it keeps the modifiers
+     * while [more] says the hold goes on, and [exactKeyReleased] uses them up when it lets go (#176).
+     */
+    private fun exactBarKey(code: Int, repeat: Int = 0, more: Boolean = false) {
         val time = SystemClock.uptimeMillis()
         val like = KeyEvent(time, time, KeyEvent.ACTION_DOWN, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
             KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE, InputDevice.SOURCE_KEYBOARD)
         val meta = KeyEvent.normalizeMetaState(ExactTyping.meta(modifiers.metaState, modifiers.ctrlHeld, sticky.meta))
-        haptics.exactKey()
+        if (repeat == 0) haptics.exactKey()
         sendExact(like, ExactTyping.plan(code, 0, meta) { 0 }.events)
+        if (!more) exactKeyReleased()
+    }
+
+    private fun exactKeyReleased() {
         sticky.used()
         modifiers.consume()
         showModifiers()

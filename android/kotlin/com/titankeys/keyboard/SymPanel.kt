@@ -51,6 +51,12 @@ class SymPanel(
     private val clipKey: (String) -> Unit = {},
     /** A touch held on a clip, which pins or unpins it. The key is one under the clip. */
     private val holdClip: (String) -> Unit = {},
+    /**
+     * Exact typing's panel shows its symbols on this panel's own cells and band ([ExactPanel], #176): Sym's place shows the special
+     * keys, which Sym opens next there, Alt's and A's places are empty, as exact typing has no quick settings or clipboard page,
+     * and it tells the guide nothing, as only the keyboard's own Sym panel is drawn there.
+     */
+    private val exact: Boolean = false,
     /** A touch on A, which opens the clipboard from the symbols or emoji. */
     private val openClipboard: () -> Unit = {},
 ) : LinearLayout(context) {
@@ -164,7 +170,7 @@ class SymPanel(
             if (field == value) return
             field = value
             showHover()
-            KeyboardEvents.publish { KeyboardEvent.Resting(value) }
+            if (!exact) KeyboardEvents.publish { KeyboardEvent.Resting(value) }
         }
 
     private val pages get() = when (mode) {
@@ -280,7 +286,7 @@ class SymPanel(
             render()
             slideIn(across, down)
         }
-        KeyboardEvents.publish { KeyboardEvent.PanelSwiped(across, down, moved) }
+        if (!exact) KeyboardEvents.publish { KeyboardEvent.PanelSwiped(across, down, moved) }
         return moved
     }
 
@@ -342,6 +348,13 @@ class SymPanel(
         return open(current.groupUnder(left, right))
     }
 
+    /** The open group's place in the band, and how many groups the symbols have: exact typing's panel goes on past the last one. */
+    val groupIndex: Int get() = pages?.groupIndex() ?: 0
+    val symbolGroupCount: Int get() = symbols.samples().size
+
+    /** Opens group [group], as a touch on its tab does. Returns true if the group changes. */
+    fun openGroup(group: Int) = open(group)
+
     private fun open(group: Int): Boolean {
         if (clipboard) {
             if (clipSandbox && group != ClipboardHistory.RECENT) return false
@@ -349,7 +362,7 @@ class SymPanel(
             if (!clipPages.open(group)) return false
             render()
             slideIn(if (group > before) -1f else 1f, 0f)
-            KeyboardEvents.publish { KeyboardEvent.GroupPicked(group) }
+            if (!exact) KeyboardEvents.publish { KeyboardEvent.GroupPicked(group) }
             return true
         }
         val current = pages ?: return false
@@ -357,7 +370,7 @@ class SymPanel(
         if (!current.open(group)) return false
         render()
         slideIn(if (group > before) -1f else 1f, 0f)
-        KeyboardEvents.publish { KeyboardEvent.GroupPicked(group) }
+        if (!exact) KeyboardEvents.publish { KeyboardEvent.GroupPicked(group) }
         return true
     }
 
@@ -420,10 +433,13 @@ class SymPanel(
     /** An icon, for a key whose purpose is not a letter or symbol. It is the same size at any system font size. */
     private class Icon(val drawable: Int, val description: String)
 
-    private fun opensClipboard(key: String) = pages != null && key == Layout.CLIPBOARD_KEY
+    private fun opensClipboard(key: String) = !exact && pages != null && key == Layout.CLIPBOARD_KEY
 
     private fun icon(key: String) = when {
         opensClipboard(key) -> Icon(R.drawable.clipboard, context.getString(R.string.clipboard_open))
+        exact && key == Layout.ALT -> null
+        // Exact typing's panel: Sym shows its special keys next.
+        exact && key == Layout.SYM -> Icon(R.drawable.panel_keys, "Show the special keys")
         key == Layout.ALT -> if (quick || clipboard) Icon(R.drawable.panel_back, "Go back")
             else Icon(R.drawable.panel_settings, "Open quick settings")
         // What Sym does next: from the symbols it opens the emoji, and from the other pages it closes the panel.
@@ -550,6 +566,9 @@ class SymPanel(
         contentDescription = when {
             quick -> "$QUICK_TITLE. Rest a finger on a key to see its setting. Press the key to switch it."
             clipboard -> context.getString(R.string.clipboard_description)
+            // Exact typing's keys go to the app: only a touch types a symbol there.
+            exact && current != null -> "Symbols, ${current.group()}. Tap a symbol to type it. " +
+                "Swipe left or right on the keyboard to change the group, or put a finger on the bottom row of keys."
             current != null -> "${if (mode == Modifiers.Panel.Symbols) "Symbols" else "Emoji"}, ${current.group()}. " +
                 "Press a key to type it. Swipe up or down on the keyboard for more, or press Backspace or Enter. " +
                 "Swipe left or right on the keyboard to change the group, or put a finger on the bottom row of keys."
@@ -557,7 +576,7 @@ class SymPanel(
         }
         showHover()
         // The guide draws the keys as the panel shows them, so that the drawing on its slide matches the real panel.
-        KeyboardEvents.publish { KeyboardEvent.PanelFace(mode, if (mode == Modifiers.Panel.Closed) emptyMap() else face()) }
+        if (!exact) KeyboardEvents.publish { KeyboardEvent.PanelFace(mode, if (mode == Modifiers.Panel.Closed) emptyMap() else face()) }
     }
 
     /** What each key shows now, as text, with a short mark for each icon. */

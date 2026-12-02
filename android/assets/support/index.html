@@ -99,14 +99,15 @@
   .primary .sub { font-size: var(--t-xs); font-weight: 400; color: color-mix(in srgb, currentColor 85%, transparent); margin-top: 2px; font-variant-numeric: tabular-nums; }
   .primary .sub.blank { visibility: hidden; }
   .primary .sub b { font-weight: 700; display: inline-grid; vertical-align: baseline; overflow: hidden; line-height: 1.2; height: 1.2em; }
-  /* The numbers slide with transform, not top: moving top re-laid out the line every frame, and the phone's WebView drew
-     "You'd be" squeezed until the roll ended (owner, 2026-12-02). */
-  .primary .sub b > span { grid-area: 1 / 1; will-change: transform; }
+  /* Nothing in the rank line gets a layer of its own: the numbers move by top and fade by colour, never opacity or transform,
+     and the line dims by colour, not opacity. An opacity fade inside the dimmed line put "You'd be" in a layer, which this
+     WebView drew squeezed until the roll ended (owner, 2026-12-02; layers draw squeezed here, see SupportWebActivity). */
+  .primary .sub b > span { grid-area: 1 / 1; position: relative; }
   .primary .sub b .old { animation: rollout .4s var(--ease) forwards; }
   .primary .sub b .new { animation: rollin .5s cubic-bezier(.2, .9, .3, 1.2); }
   .primary .sub .from { font-weight: 400; }
-  @keyframes rollout { to { transform: translateY(-1.3em); opacity: 0; } }
-  @keyframes rollin { from { transform: translateY(1.3em); opacity: 0; } }
+  @keyframes rollout { to { top: -1.3em; color: transparent; } }
+  @keyframes rollin { from { top: 1.3em; color: transparent; } }
   .quiet { display: block; width: 100%; height: 52px; color: var(--muted); font-weight: 700; font-size: var(--t-m); }
   .link { color: #9A8F88; font-size: var(--t-s); font-weight: 700; }
 

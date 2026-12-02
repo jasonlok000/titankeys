@@ -37,6 +37,10 @@ test("no transition or animation on the page moves opacity or transform directly
     .replace("transform-origin: 50% 100%; transition: transform .7s", "");
   expect(style).not.toMatch(/transition:[^;}]*\b(opacity|transform)\b/);
   expect(style).not.toMatch(/@keyframes [\w-]+ \{[^}]*transform:/);
+  // The pay button's rank line: no opacity in it or in its roll, so "You'd be" never lands in a layer (owner, 2026-12-02).
+  expect(style).toMatch(/\.primary \.sub \{[^}]*color: color-mix/);
+  expect(style).not.toMatch(/\.primary \.sub \{[^}]*opacity/);
+  expect(style).not.toMatch(/@keyframes roll(in|out) \{[^}]*opacity/);
   expect(style).toContain('@property --fade { syntax: "<number>"');
 });
 

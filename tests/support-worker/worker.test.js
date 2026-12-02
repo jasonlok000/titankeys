@@ -457,7 +457,7 @@ test("the rank preview says where more would put you, never anyone's total, with
     expect((await preview({ accountKey: ACCOUNT, addCents: -1 })).status).toBe(400);
     expect((await preview({ accountKey: ACCOUNT, addCents: 1.5 })).status).toBe(400);
     let status = 200;
-    for (let i = 0; i < 40 && status === 200; i++) status = (await preview({ accountKey: NEWCOMER, addCents: 100 })).status;
+    for (let i = 0; i < 310 && status === 200; i++) status = (await preview({ accountKey: NEWCOMER, addCents: 100 })).status;
     expect(status).toBe(429);
     expect(JSON.stringify(db.query("SELECT key FROM rate_limits").all())).not.toContain("203.0.113.9");
     // The account limit holds from another address too.

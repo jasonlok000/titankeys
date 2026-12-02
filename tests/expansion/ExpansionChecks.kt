@@ -283,4 +283,39 @@ private fun exactMetaStates() {
     same(realAlt.text, null, "With Alt sending Alt, Alt and a letter are no symbol")
     same(realAlt.events.map { it.code }, listOf(KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_ALT_LEFT),
         "but Alt + Q, with Alt's own key around it")
+    check(realAlt.events.all { it.meta == alt }, "In a terminal, Alt stays in the letter's meta state: Termux reads it there")
+    exactRemote(alt, shift, ctrl, symbol)
+}
+
+/** #176: a remote desktop turns the letter's meta state into a character, so there the letter goes without Alt, and Alt's key around it. */
+private fun exactRemote(alt: Int, shift: Int, ctrl: Int, symbol: (Int) -> Int) {
+    check(ExactTyping.remote("com.anydesk.anydeskandroid") && ExactTyping.remote("tv.parsec.client"), "AnyDesk and Parsec are remote")
+    check(!ExactTyping.remote("com.termux") && !ExactTyping.remote("org.connectbot") && !ExactTyping.remote("com.server.auditor.ssh.client"),
+        "terminals are not")
+    check(!ExactTyping.remote(null) && !ExactTyping.remote("com.example.editor"), "nor an app the user added")
+    check(ExactTyping.REMOTE_APPS.all { it in ExactTyping.DEFAULT_APPS }, "every remote app is on the default list")
+    val remote = ExactTyping.plan(KeyEvent.KEYCODE_B, 0, alt, altSymbols = false, altOnKey = false, charFor = symbol)
+    same(remote.text, null, "Alt + B in AnyDesk is no symbol")
+    same(remote.events.map { it.down to it.code }, listOf(true to KeyEvent.KEYCODE_ALT_LEFT, true to KeyEvent.KEYCODE_B,
+        false to KeyEvent.KEYCODE_B, false to KeyEvent.KEYCODE_ALT_LEFT), "Alt's key goes down around B")
+    same(remote.events.map { it.meta }, listOf(alt, 0, 0, alt), "and B itself carries no Alt, so AnyDesk sees b, not !")
+    val shifted = ExactTyping.plan(KeyEvent.KEYCODE_B, 0, alt or shift, altSymbols = false, altOnKey = false, charFor = symbol)
+    same(shifted.events.filter { it.code == KeyEvent.KEYCODE_B }.map { it.meta }, listOf(shift, shift), "Shift stays on the letter: it types B as a PC does")
+    val ctrlAlt = ExactTyping.plan(KeyEvent.KEYCODE_B, 0, alt or ctrl, altSymbols = false, altOnKey = false, charFor = symbol)
+    same(ctrlAlt.events.filter { it.code == KeyEvent.KEYCODE_B }.map { it.meta }, listOf(ctrl, ctrl), "Ctrl + Alt + B: B carries Ctrl only")
+    val tab = ExactTyping.plan(KeyEvent.KEYCODE_TAB, 0, alt, altSymbols = false, altOnKey = false) { 0 }
+    check(tab.events.all { it.meta == alt }, "a key that Alt gives no character keeps Alt, as Alt + Tab did")
+    val plain = ExactTyping.plan(KeyEvent.KEYCODE_B, 0, 0, altSymbols = false, altOnKey = false, charFor = symbol)
+    same(plain.events.map { it.code to it.meta }, listOf(KeyEvent.KEYCODE_B to 0, KeyEvent.KEYCODE_B to 0), "B alone is unchanged")
+    // The symbol hold is short in exact typing (owner, #176): Settings' Quick, or the setting if it is quicker.
+    same(ExactTyping.holdMillis(400, exact = true), ExactTyping.SHORT_HOLD_MILLIS, "Medium becomes Quick in exact typing")
+    same(ExactTyping.holdMillis(1000, exact = true), 250, "Slow too")
+    same(ExactTyping.holdMillis(200, exact = true), 200, "a quicker setting stays")
+    same(ExactTyping.holdMillis(600, exact = false), 600, "other fields keep the setting")
+    // The Sym panel covers an exact typing app rather than resize it (#176).
+    same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = 2200), 2200, "a panel in exact typing: the app keeps its size")
+    same(ExactTyping.insetTop(1500, exact = false, panelOpen = true, closedTop = 2200), 1500, "other apps make room for the panel")
+    same(ExactTyping.insetTop(2200, exact = true, panelOpen = false, closedTop = 2200), 2200, "no panel: the keyboard's own top")
+    same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = null), 1500, "no top known yet: the keyboard's own")
+    same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = 1000), 1500, "never above the keyboard itself")
 }

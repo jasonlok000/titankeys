@@ -1841,6 +1841,8 @@ class TitanKeysIme : InputMethodService() {
     }
 
     private val keyboardAt = IntArray(2)
+    /** The keyboard's top with no panel open, for [ExactTyping.insetTop]. */
+    private var closedTop: Int? = null
 
     /** Only the keyboard counts, not the empty window above it: see [fillScreen]. */
     override fun onComputeInsets(outInsets: Insets) {
@@ -1852,8 +1854,11 @@ class TitanKeysIme : InputMethodService() {
             keyboard.getLocationInWindow(keyboardAt)
             keyboardAt[1]
         } else decor.height
-        outInsets.contentTopInsets = top
-        outInsets.visibleTopInsets = top
+        if (!panelOpen) closedTop = top
+        // In exact typing a panel covers the app rather than resize it (#176): touches still go to the whole keyboard.
+        val appTop = ExactTyping.insetTop(top, field.exact, panelOpen, closedTop)
+        outInsets.contentTopInsets = appTop
+        outInsets.visibleTopInsets = appTop
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
         outInsets.touchableRegion.set(0, top, decor.width, decor.height)
     }
@@ -2029,7 +2034,7 @@ class TitanKeysIme : InputMethodService() {
         composer.liftOffMillis = TypingSettings.liftOffGraceMillis(this)
         tapKeys = TypingSettings.tapKeys(this)
         holdSymbols = TypingSettings.holdSymbolsIn(this, languages.languageId)
-        holdEngine.threshold(TypingSettings.holdSymbolMillis(this))
+        holdEngine.threshold(ExactTyping.holdMillis(TypingSettings.holdSymbolMillis(this), field.exact))
         modifiers.doublePressLocks = TypingSettings.doublePressLocks(this)
         modifiers.altSymSwitches = TypingSettings.altSymNextKeyboard(this)
         cursorControl = TypingSettings.cursorControl(this)
@@ -5774,7 +5779,8 @@ class TitanKeysIme : InputMethodService() {
     private fun exactKey(event: KeyEvent): Boolean {
         if (event.isSystem) return false
         val meta = KeyEvent.normalizeMetaState(ExactTyping.meta(event.metaState or modifiers.metaState, modifiers.ctrlHeld, sticky.meta))
-        val plan = ExactTyping.plan(event.keyCode, event.repeatCount, meta, altSymbols = !exactRealAlt, charFor = event::getUnicodeChar)
+        val plan = ExactTyping.plan(event.keyCode, event.repeatCount, meta, altSymbols = !exactRealAlt,
+            altOnKey = !ExactTyping.remote(currentInputEditorInfo?.packageName), charFor = event::getUnicodeChar)
         logExact("key ${event.keyCode} repeat ${event.repeatCount} meta 0x${Integer.toHexString(meta)}" +
             if (plan.text != null) " as text from Alt" else "")
         plan.text?.let(::commitExact)

@@ -95,6 +95,9 @@ private fun lineFormat() {
         "A motion line must give each raw point's contact size after the recorder's fields")
     same(RawLogLines.key(29, true, 1000, false, 193, 2),
         """{"k":"key","c":29,"d":true,"t":1000,"g":false,"meta":193,"repeat":2}""", "A key line must add meta state and repeat count")
+    same(RawLogLines.took(29, true, 1000, 1600, 250, 10, 240),
+        """{"k":"took","c":29,"d":true,"t":1000,"at":1600,"ms":250,"reads":10,"readMs":240}""",
+        "A key's time must say when the keyboard began on it, how long it took, and its wait on the app (#144)")
     same(RawLogLines.swipe(12, 100, 200, false, 230),
         """{"k":"out","type":"swipe","n":12,"start":100,"end":200,"t":230}""", "A swipe line must match the recorder")
     same(RawLogLines.swipe(12, 100, 200, true, 230),

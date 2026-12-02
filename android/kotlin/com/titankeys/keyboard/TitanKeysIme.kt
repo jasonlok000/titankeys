@@ -1887,7 +1887,7 @@ class TitanKeysIme : InputMethodService() {
         // The units picked belong to the field before ([PickedWords]), unless the same one restarts.
         if (!restarting) pickedWords.clear()
         preserveDestinationInput()
-        editor.cancelState()
+        editor.fieldStarted()
         super.onStartInput(info, restarting)
         slidingField = info.packageName?.let { app ->
             slidingField?.takeIf { it.resume(app, info.fieldId, currentInputConnection, restarting) }
@@ -3005,8 +3005,8 @@ class TitanKeysIme : InputMethodService() {
 
     override fun onUpdateSelection(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, composingStart: Int, composingEnd: Int) {
         super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, composingStart, composingEnd)
-        inputLog()?.selection(newStart, newEnd, composingStart, composingEnd,
-            currentInputConnection?.getTextBeforeCursor(RawLog.BEFORE_LENGTH, 0))
+        inputLog()?.selection(newStart, newEnd, composingStart, composingEnd) {
+            currentInputConnection?.getTextBeforeCursor(RawLog.BEFORE_LENGTH, 0) }
         lastSelectionStart = newStart
         lastSelectionEnd = newEnd
         if (inLauncher && (newStart > 0) != launcherFieldHasText) {
@@ -5109,7 +5109,9 @@ class TitanKeysIme : InputMethodService() {
         if (::languages.isInitialized) languages.androidSays(id)
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = KeyTiming.time(event, rawLog) { timedKeyDown(keyCode, event) }
+
+    private fun timedKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (editing) titanTools.active(this)
         if (keyCode != KeyEvent.KEYCODE_DEL) return keyDown(keyCode, event)
         // A held Backspace repeats, as on a PC: Android's own repeats where they come, else TitanKeys' ([BackspaceRepeat]).
@@ -5352,7 +5354,9 @@ class TitanKeysIme : InputMethodService() {
         return handled || kept || super.onKeyDown(keyCode, event)
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = KeyTiming.time(event, rawLog) { timedKeyUp(keyCode, event) }
+
+    private fun timedKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         // The third Shift of an owner mark keeps its release too, so it changes nothing.
         if (keyCode == ownerMarkKey) {
             ownerMarkKey = -1

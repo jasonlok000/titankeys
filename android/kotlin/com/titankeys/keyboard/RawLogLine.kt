@@ -183,6 +183,14 @@ internal object RawLogLines {
         RawLogLine("key").put("c", code).put("d", down).put("t", time).put("g", gesture)
             .put("meta", meta).put("repeat", repeat).toString()
 
+    /**
+     * How long the keyboard took over the key line before it (#144): [time] is the key's own time, [at] when the keyboard began
+     * on it, [millis] how long that took, and [reads] questions to the app took [readMillis] of it.
+     */
+    fun took(code: Int, down: Boolean, time: Long, at: Long, millis: Long, reads: Int, readMillis: Long) =
+        RawLogLine("took").put("c", code).put("d", down).put("t", time).put("at", at).put("ms", millis)
+            .put("reads", reads).put("readMs", readMillis).toString()
+
     fun swipe(points: Int, start: Long, end: Long, deletesWord: Boolean, time: Long): String {
         val line = RawLogLine("out").put("type", "swipe").put("n", points).put("start", start).put("end", end)
         if (deletesWord) line.put("deletes", true)

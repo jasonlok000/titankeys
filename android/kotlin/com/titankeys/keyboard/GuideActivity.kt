@@ -966,11 +966,15 @@ class GuideActivity : Activity() {
         repairs = repairs and PhoneSetup.mask(part).inv()
     }
 
+    /** When the guide started watching the part whose page is open: see [SETUP_WATCH_MILLIS]. */
+    private var watchSince = 0L
+
     private val watchSetup = object : Runnable {
         override fun run() {
             val part = openedPart ?: return
             if (!setupDone(part)) {
-                main.postDelayed(this, SETUP_POLL_MILLIS)
+                // A page left open for good doesn't keep the keyboard's process busy (#144): coming back here checks it anyway.
+                if (SystemClock.uptimeMillis() - watchSince < SETUP_WATCH_MILLIS) main.postDelayed(this, SETUP_POLL_MILLIS)
                 return
             }
             openedPart = null
@@ -3216,6 +3220,7 @@ class GuideActivity : Activity() {
         openedPart = part
         awaitingAccessibility = part == SetupPart.Back
         main.removeCallbacks(watchSetup)
+        watchSince = SystemClock.uptimeMillis()
         main.postDelayed(watchSetup, SETUP_POLL_MILLIS)
     }
 
@@ -5157,6 +5162,8 @@ class GuideActivity : Activity() {
         private const val CONTACTS_NO_MILLIS = 2500L
         /** How often the guide looks at the part whose page is open. Reading these settings is cheap. */
         private const val SETUP_POLL_MILLIS = 400L
+        /** How long the guide keeps looking while that page is open; back in the guide, [onResume] looks once more. */
+        private const val SETUP_WATCH_MILLIS = 10 * 60_000L
         /** How long the guide waits to be in front again after it closes a page, before it sends for itself. */
         private const val SETUP_RETURN_MILLIS = 350L
         /** The beat after a part is done, before the next part shows, and the wait before its page opens by itself. */

@@ -223,7 +223,18 @@ object RawLog {
         }
 
         fun key(event: KeyEvent, gesture: Boolean) = write {
+            lastKey = event
             RawLogLines.key(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.eventTime, gesture, event.metaState, event.repeatCount)
+        }
+
+        /** The key line written last, for its [took] line: only a key that got a line gets its time. */
+        private var lastKey: KeyEvent? = null
+
+        /** How long the keyboard took over [event], if this recording has its key line ([KeyTiming]). */
+        fun took(event: KeyEvent, at: Long, millis: Long, reads: Int, readMillis: Long) {
+            if (lastKey !== event) return
+            lastKey = null
+            write { RawLogLines.took(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.eventTime, at, millis, reads, readMillis) }
         }
 
         fun outcome(outcome: Contact.Outcome) = write {
@@ -246,8 +257,9 @@ object RawLog {
             RawLogLines.picked(index, word, offered, now())
         }
 
-        fun selection(start: Int, end: Int, composingStart: Int, composingEnd: Int, before: CharSequence?) = writeWithText { keepText ->
-            RawLogLines.selection(start, end, composingStart, composingEnd, if (keepText) before?.toString() else null, now())
+        /** [before] is read only for the full log: a bug recording never keeps it, and the read waits on the app (#144). */
+        fun selection(start: Int, end: Int, composingStart: Int, composingEnd: Int, before: () -> CharSequence?) = writeWithText { keepText ->
+            RawLogLines.selection(start, end, composingStart, composingEnd, if (keepText) before()?.toString() else null, now())
         }
 
         /** Any app can send a mark, so only the debug log takes it, never a user's bug recording. */

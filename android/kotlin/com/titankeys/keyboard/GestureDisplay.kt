@@ -926,6 +926,7 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
             if (live && scene != Scene.Swipe || !begin(Scene.Swipe, now)) return
             pathSize = 0
             thickness.reset()
+            carried = false
         }
         // The thickness follows every point's size, also one too close to draw, so it stays live.
         val width = thickness.next(x, y, step)
@@ -947,6 +948,7 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
         pathY[pathSize] = y
         pathWidth[pathSize] = width
         pathSize++
+        if (carried) drawnSinceCarry++
         changed()
     }
 
@@ -967,6 +969,8 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
     fun swipeCarriesOn(): Boolean {
         if (scene != Scene.Swipe || !leaving) return false
         leaving = false
+        carried = true
+        drawnSinceCarry = 0
         changed()
         return true
     }
@@ -986,10 +990,17 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
      * a finger is still drawing stays.
      */
     fun keyPressed() {
-        if (scene != Scene.Swipe || !leaving) return
+        // The finger that presses a key touches the touchpad first, and a touch soon after a lift carries the path on
+        // ([swipeCarriesOn]): the path was then no longer leaving, so the key left it to fade (owner's phone check, 2026-12-02). Only
+        // a finger drawing it now keeps it: a fresh swipe, or a carried one that has drawn on since.
+        if (scene != Scene.Swipe || !leaving && (!carried || drawnSinceCarry > 0)) return
         clear()
         changed()
     }
+
+    /** The path was carried on by a new touch ([swipeCarriesOn]), which has added [drawnSinceCarry] points since. */
+    private var carried = false
+    private var drawnSinceCarry = 0
 
     /**
      * A Space tap counted as tap [taps] of a series. We can't know how many will come, so each one grows the glow from where it is:
@@ -1324,6 +1335,7 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
 
     private fun clear() {
         scene = Scene.None
+        carried = false
         // A flick's glow lives with its stroke, not with the path that the stroke cancels.
         if (glowHeld && (!glowDelete || flickReach.isNaN())) endGlow()
         fromHold = false

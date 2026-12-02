@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import methods from "../../android/assets/im/index.json";
 import languages from "../../android/assets/im/languages.json";
 import text from "../../tools/im/page-text.json";
-import { availableSettings, globalSettings, languagePage, listMethodCount, practiceMethod, practicePrompt, sharedKeyRoles, stageOf, unavailableNotes } from "../../lib/language-page";
+import { availableSettings, globalSettings, languagePage, listMethodCount, practiceMethod, practicePrompt, sharedKeyRoles, stageOf, tryMethods, unavailableNotes } from "../../lib/language-page";
 import type { InputMethodEntry } from "../../lib/titankeys";
 
 test("every key role on the language diagrams has an explanation", () => {
@@ -81,6 +81,16 @@ test("the practice prompt follows the selected enabled method and falls back whe
   expect(practicePrompt(chosen!)).toBe("Try nihao");
   expect(practiceMethod([yale], pinyin.id)?.id).toBe("yue-yale");
   expect(practiceMethod([], pinyin.id)).toBeUndefined();
+});
+
+test("#182: Try it offers every method of the language, the ones that are on first, with no need to turn one on", () => {
+  const yale = methods.find(method => method.id === "yue-yale")! as InputMethodEntry;
+  const pinyin = methods.find(method => method.id === "zh-pinyin")! as InputMethodEntry;
+  expect(tryMethods([yale, pinyin], [pinyin]).map(method => method.id)).toEqual(["zh-pinyin", "yue-yale"]);
+  expect(tryMethods([yale, pinyin], []).map(method => method.id)).toEqual(["yue-yale", "zh-pinyin"]);
+  expect(practiceMethod(tryMethods([yale, pinyin], []), null)?.id).toBe("yue-yale");
+  const guide = readFileSync(new URL("../../app/settings/languages/guide.tsx", import.meta.url), "utf8");
+  expect(guide).toContain("methods={tryMethods(methods, on)}");
 });
 
 test("languages show their stage: Korean Tested, English and Chinese Polished, Spanish Experimental (owner, 2026-11-22)", () => {

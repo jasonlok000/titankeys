@@ -101,6 +101,14 @@ export function sharedKeyRoles(methods: InputMethodEntry[]) {
   return (roles[0] ?? []).filter(role => roles.every(keys => keys.some(key => key.key === role.key && key.role === role.role)));
 }
 
+/**
+ * The methods Try it offers: the ones that are on first, so it starts on the user's own, then the rest. Trying one that's off
+ * switches it on for the Try it box only (the keyboard's PracticeInputMethod), so nobody turns it on in Languages first (#182).
+ */
+export function tryMethods(methods: InputMethodEntry[], on: InputMethodEntry[]) {
+  return [...on, ...methods.filter(method => !on.some(each => each.id === method.id))];
+}
+
 export function practiceMethod(methods: InputMethodEntry[], picked: string | null) {
   return methods.find(method => method.id === picked) ?? methods[0];
 }

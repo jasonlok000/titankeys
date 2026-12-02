@@ -104,24 +104,25 @@ internal class Languages(
     /** Whether holding Sym opens the overlay: only with two or more on. */
     val switching get() = on.size > 1 && !englishOnly && !practising
 
-    /** An enabled method selected for the current Try it editor instead of the saved method. */
+    /** A method picked in the current Try it editor types instead of the saved one: on, or switched on for that editor only. */
     var practising = false
         private set
     private var rimeAssetsPending = false
 
     /**
      * Reads which input methods are on and which types now, as a field starts: Settings or a restore may have changed them.
-     * An enabled sample method applies to its editor only. Otherwise the setting decides, unless Android's keyboard list
-     * picked another since the keyboard last set it ([KeyboardListSync]).
+     * A sample method applies to its editor only, and one that's off is switched on just for it: the next field goes back to
+     * the setting's, and its engine stops then (#182). Otherwise the setting decides, unless Android's keyboard list picked
+     * another since the keyboard last set it ([KeyboardListSync]).
      */
     fun refresh(sampleId: String? = null, reconcileRimeAssets: Boolean = false) {
         val index = InputMethodList.index(context)
         val setting = TypingSettings.inputMethods(context)
-        val enabled = index.on(setting)
+        val sample = PracticeInputMethod.method(sampleId, index)
+        val enabled = PracticeInputMethod.onWhileTrying(index.on(setting), sample)
         if (on.any { old -> old.engine == RimeEngine.ENGINE && enabled.none { it.id == old.id } }) rimeAssetsPending = true
         on = enabled
         warmUp()
-        val sample = PracticeInputMethod.enabled(sampleId, on)
         practising = sample != null
         if (sample != null) {
             refreshChoice(sample.id, reconcileRimeAssets)

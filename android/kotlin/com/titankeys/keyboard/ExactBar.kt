@@ -45,6 +45,11 @@ internal class ExactBar(
     }
     private var navigationInset = 0
     private var corners = Corners.None
+    /** Where a finger landed, for a swipe up on the bar, which opens the panel and types nothing. */
+    private var downX = 0f
+    private var downY = 0f
+    private var swiping = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     init {
         orientation = HORIZONTAL
@@ -86,12 +91,6 @@ internal class ExactBar(
             }, 0, Math.round(top), 0, Math.round(dp(HEIGHT).toInt() - bottom))
         }
     }
-
-    /** Where a finger landed, for a swipe up on the bar, which opens the panel and types nothing. */
-    private var downX = 0f
-    private var downY = 0f
-    private var swiping = false
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {

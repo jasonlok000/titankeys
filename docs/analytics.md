@@ -1,7 +1,7 @@
 # Sharing: swipes and daily totals under one switch (#96)
 
-Status: **built** on `claude/m3-analytics` (2026-11-16), from the owner's answers on #96. The Worker's new route is written and
-tested but **not deployed**: it waits for the Orchestrator's go. This doc covers:
+Status: **shipped** in 3.0 (main, since 3.0.1), from the owner's answers on #96. The Worker's /v1/counts route is deployed.
+Still to record: one end-to-end check that a 3.0 phone's daily totals reach the server and open. This doc covers:
 - the consent envelope and the never-list;
 - the one sharing switch and its short consent screen;
 - every count as the code sends it;

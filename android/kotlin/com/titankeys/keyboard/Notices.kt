@@ -1,0 +1,104 @@
+package com.titankeys.keyboard
+
+import android.content.Context
+import com.titankeys.connected.Announcements
+import com.titankeys.engine.TypingSettings
+import java.time.LocalDate
+
+/**
+ * The notices that are current now (#174), from what TitanKeys already knows, and what the user did with them: left with "Leave it",
+ * and the days each was seen in the bubble. The keyboard's bubble ([NoticeBubble]), the app's rows (lib/notices.ts) and the front
+ * page's rows (GuideActivity) all read [current], so a fixed notice goes from every place at once. [NoticeBoard] has the rules.
+ *
+ * A notice for an app that blocks Enter from sending (#145) joins [current] here, as an [NoticeBoard.Kind.EnterBlocked].
+ */
+internal object Notices {
+    private const val PREFERENCES = "notices"
+    private const val LEFT = "left"
+    private const val SEEN = "seen_"
+    private const val LAST_DAY = "bubble_day"
+    /** A box opened in a language without swiping, with swiping on (#142): the notice that swiping is English only, once. */
+    private const val ENGLISH_ONLY = "english_only"
+
+    fun today(): Long = LocalDate.now().toEpochDay()
+
+    /** Every notice that's current, left or not, most important first. Reads only preferences and the package list. */
+    fun current(context: Context): List<NoticeBoard.Notice> {
+        val notices = mutableListOf<NoticeBoard.Notice>()
+        if (TypingSettings.swipeTyping(context)) {
+            for ((app, name) in PhoneChecks.outsideSlidingApps(context))
+                notices += NoticeBoard.Notice("swiping:$app", NoticeBoard.Kind.SwipingOff, name)
+            if (preferences(context).getBoolean(ENGLISH_ONLY, false) && otherLanguageOn(context))
+                notices += NoticeBoard.Notice(ENGLISH_ONLY_ID, NoticeBoard.Kind.EnglishOnly)
+        }
+        Announcements.latest(context)?.let { latest ->
+            notices += NoticeBoard.Notice("update:${latest.version}", NoticeBoard.Kind.Update, latest.version, latest.critical)
+        }
+        UpdateNote.due(context)?.let { update -> notices += NoticeBoard.Notice("updated:${update.to}", NoticeBoard.Kind.Updated, update.to) }
+        val fresh = NewSettings.fresh(context)
+        if (fresh.isNotEmpty()) {
+            val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+            notices += NoticeBoard.Notice("new-settings:$version", NoticeBoard.Kind.NewSettings, count = fresh.size)
+        }
+        return NoticeBoard.sorted(notices)
+    }
+
+    /** The bubble for a box that just opened, or null: none today yet, and one is due. */
+    fun bubble(context: Context): NoticeBoard.Bubble? {
+        val preferences = preferences(context)
+        val today = today()
+        val lastDay = preferences.getLong(LAST_DAY, -1L).takeIf { it >= 0 }
+        // The cheap checks first: most boxes open on a day that already had its bubble, or just after one that had none due.
+        if (lastDay == today) return null
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now < quietUntil) return null
+        val current = current(context)
+        val seen = current.associate { it.id to NoticeBoard.readDays(preferences.getString(SEEN + it.id, null)) }
+        return NoticeBoard.bubble(current, left(context), seen, lastDay, today).also { if (it == null) quietUntil = now + QUIET_MILLIS }
+    }
+
+    /** Nothing was due: boxes opening before this ([android.os.SystemClock.uptimeMillis]) don't look again. */
+    private var quietUntil = 0L
+    private const val QUIET_MILLIS = 5 * 60 * 1000L
+
+    /** The bubble naming [id] stayed up long enough to count: seen today, and no other bubble today. */
+    fun seen(context: Context, id: String) {
+        val preferences = preferences(context)
+        val today = today()
+        val days = NoticeBoard.seen(NoticeBoard.readDays(preferences.getString(SEEN + id, null)), today)
+        preferences.edit().putString(SEEN + id, NoticeBoard.writeDays(days)).putLong(LAST_DAY, today).apply()
+    }
+
+    fun left(context: Context): Set<String> = preferences(context).getStringSet(LEFT, emptySet()).orEmpty().toSet()
+
+    /**
+     * "Leave it" on [ids]: their rows move to Settings > Notices > Left alone, and the bubble never names them again. An update
+     * left is that version only; "Updated" left also counts as seen, as What's new is a tap away.
+     */
+    fun leave(context: Context, ids: Collection<String>) {
+        preferences(context).edit().putStringSet(LEFT, left(context) + ids).apply()
+        if (ids.any { it.startsWith("updated:") }) UpdateNote.markSeen(context)
+    }
+
+    /** "Bring back" in Left alone: the row is back at the top, and the bubble may name it again. */
+    fun bringBack(context: Context, ids: Collection<String>) {
+        preferences(context).edit().putStringSet(LEFT, left(context) - ids.toSet()).apply()
+        quietUntil = 0L
+    }
+
+    /** A box opened while typing in [english] or not, with swiping on: in another language, swiping being English only is due. */
+    fun languageInUse(context: Context, english: Boolean) {
+        if (english || !TypingSettings.swipeTyping(context)) return
+        val preferences = preferences(context)
+        if (preferences.getBoolean(ENGLISH_ONLY, false)) return
+        preferences.edit().putBoolean(ENGLISH_ONLY, true).apply()
+        quietUntil = 0L
+    }
+
+    private fun otherLanguageOn(context: Context): Boolean =
+        TypingSettings.inputMethods(context).split(',').map { it.trim() }.any { it.isNotEmpty() && it != InputMethod.ENGLISH_ID }
+
+    const val ENGLISH_ONLY_ID = "english-only"
+
+    private fun preferences(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+}

@@ -61,6 +61,10 @@ import com.titankeys.keyboard.Snippets
 import com.titankeys.keyboard.Trace
 import com.titankeys.keyboard.TouchpadPreview
 import com.titankeys.keyboard.UpdateNotice
+import com.titankeys.keyboard.NewSettings
+import com.titankeys.keyboard.NoticeBoard
+import com.titankeys.keyboard.Notices
+import com.titankeys.connected.Announcements
 import com.titankeys.support.SupportBilling
 import com.titankeys.support.SupportBoard
 import com.titankeys.support.SupportProduct
@@ -584,6 +588,27 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
                 }
                 "notesSeen" -> {
                     appPreferences().edit().putString(SEEN_NOTES, installedVersion()).apply()
+                    // What's new was seen, so the "Updated" notice is done in the bubble and the rows too (#174).
+                    UpdateNote.markSeen(activity)
+                    "null"
+                }
+                // A notice's "Leave it" and Left alone's "Bring back" (#174), by the ids a row stands for.
+                "leaveNotices", "bringBackNotices" -> {
+                    val ids = data.getJSONArray("ids").let { list -> (0 until list.length()).map(list::getString) }
+                    if (operation == "leaveNotices") Notices.leave(activity, ids) else Notices.bringBack(activity, ids)
+                    "null"
+                }
+                // A page with New settings on it was left: their badges go (#146).
+                "settingsOpened" -> {
+                    val ids = data.getJSONArray("ids").let { list -> (0 until list.length()).map(list::getString) }
+                    NewSettings.open(activity, ids)
+                    "null"
+                }
+                // The app came to the front: the feed is asked for at most every 10 minutes, for the update notice (#137).
+                "checkFeed" -> {
+                    Thread {
+                        if (runCatching { Announcements.checkOnOpen(activity) }.getOrDefault(false)) activity.runOnUiThread { publishState() }
+                    }.start()
                     "null"
                 }
                 "guide" -> {
@@ -598,7 +623,9 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
                 "playground", "playgroundFromEnd" -> {
                     // The answer comes as a message when the playground closes. A request held open that long would time out.
                     if (!setupLossFixture() && (GuideActivity.due(activity) || PhoneSetup.repairDue(activity) == 0)) {
-                        GuideActivity.playground(activity, fromEnd = operation == "playgroundFromEnd") { action ->
+                        // The notices' lines for the top of the front page (#174), worded by the app (lib/notices.ts).
+                        val notices = data.optJSONArray("notices")?.let { list -> (0 until list.length()).map(list::getString) }.orEmpty()
+                        GuideActivity.playground(activity, fromEnd = operation == "playgroundFromEnd", notices = notices) { action ->
                             activity.emit(JSONObject().put("type", "titankeys-playground").put("action", action).toString())
                         }
                     }
@@ -793,6 +820,7 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
             .put("symKeyProblem", PhoneChecks.keyCheck(activity, PhoneChecks.Key.Sym)?.problem ?: "")
             .put("fnKeyProblem", PhoneChecks.keyCheck(activity, PhoneChecks.Key.Fn)?.problem ?: "")
             .put("outsideSlidingMode", JSONArray(PhoneChecks.outsideSlidingMode(activity)))
+            .also(::putNotices)
             .put("learning", typing.learningEnabled())
             .put("contactNames", PhoneNameSource.contactsAllowed(activity))
             .put("contactNamesBlocked", TypingSettings.contactNames(activity) && !PhoneNameSource.contactsAllowed(activity))
@@ -990,6 +1018,24 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
     }
 
     /** The Titan's Scroll assistant switch powers the keyboard touchpad, and it ships off. Phones without one pass. */
+    /**
+     * The notice system's state (#174): the current notices, those left alone, the settings with a New badge (#146), and the
+     * newest version when this one is behind (#137).
+     */
+    private fun putNotices(state: JSONObject) {
+        val left = Notices.left(activity)
+        val current = Notices.current(activity)
+        val latest = Announcements.latest(activity)
+        fun json(notice: NoticeBoard.Notice) = JSONObject().put("id", notice.id)
+            .put("kind", notice.kind.name.replaceFirstChar { it.lowercase() }).put("subject", notice.subject)
+            .put("critical", notice.critical).put("count", notice.count)
+        state.put("notices", JSONArray(current.filter { it.id !in left }.map(::json)))
+            .put("noticesLeft", JSONArray(current.filter { it.id in left }.map(::json)))
+            .put("newSettings", JSONArray(NewSettings.fresh(activity)))
+            .put("latest", latest?.let { JSONObject().put("version", it.version).put("critical", it.critical)
+                .put("url", Announcements.updateUrl(activity, it)) } ?: JSONObject.NULL)
+    }
+
     private fun installedVersion(): String = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
 
     /** Release notes show once after each update. A fresh install has nothing new, so it starts as seen. */

@@ -25,7 +25,10 @@ const body = (source: string, name: string) => {
 test("the code floats over the app, above the bar's left edge, only while a code is typed", () => {
   expect(body(strip, "drawEffects")).toContain("drawCodeLine(canvas, layer)");
   const line = body(strip, "drawCodeLine");
-  expect(line).toContain("if ((lead.isEmpty() && next.isEmpty()) || !isShown) return");
+  // With no code, the spot is the notice bubble's (#174), which a code always takes.
+  expect(line).toContain("if (lead.isEmpty() && next.isEmpty()) {");
+  expect(line).toContain("bubble?.let { drawBubble(canvas, layer, it) }");
+  expect(line).toContain("if (!isShown) return");
   // At the bar's size and full brightness, on black with a soft orange glow; no joined tab (owner, 2026-11-17).
   expect(line).toContain("val above = y - height - dp(CODE_GAP_DP)");
   expect(line).toContain("codeText.textSize = wordPixels()");

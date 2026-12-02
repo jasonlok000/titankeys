@@ -115,6 +115,24 @@ private fun feed(entries: String, issued: String = "2026-11-10T12:00:00Z") = """
 
 private const val ENTRY = """{"id":"v2-1","title":"TitanKeys 2.1 is out","text":"Get it on GitHub.","action":{"label":"Get it","url":"https://example.com/x"},"from":"2026-11-01T00:00:00Z","until":"2026-12-01T00:00:00Z","minVersion":"2.0.0","maxVersion":"2.0.9","builds":["github"]}"""
 
+/** The newest version by build (#137): read, compared with the app's own, and refused whole when it's wrong. */
+private fun latest() {
+    same(Feed.read(feed(ENTRY)).latest, emptyMap<String, Feed.Latest>(), "A feed from before 3.0.4 has no latest")
+    val block = """"latest":{"github":{"version":"3.0.5","url":"https://example.com/v3.0.5"},"play":{"version":"3.0.4","critical":true}}"""
+    val contents = Feed.read(feed(ENTRY).dropLast(1) + ",$block}")
+    same(contents.latest["github"], Feed.Latest("3.0.5", false, "https://example.com/v3.0.5"), "GitHub's newest, with its page")
+    same(contents.latest["play"], Feed.Latest("3.0.4", true, null), "Play's newest, critical")
+    same(Feed.newer(contents, "3.0.3", "github")?.version, "3.0.5", "Behind on GitHub")
+    same(Feed.newer(contents, "3.0.5", "github"), null, "Up to date")
+    same(Feed.newer(contents, "3.0.6", "github"), null, "Newer than the feed, as a test build can be")
+    same(Feed.newer(contents, "3.0.4", "play"), null, "Play hasn't got 3.0.5 yet, so a Play build isn't told")
+    same(Feed.newer(contents, "3.0.3", "debug"), null, "A build the block leaves out is never told")
+    for (bad in listOf(""""latest":{"store":{"version":"3.0.5"}}""", """"latest":{"github":{"version":"three"}}""",
+        """"latest":{"github":{"version":"3.0.5","url":"http://x"}}""", """"latest":{"github":{"version":"3.0.5","critical":"yes"}}""",
+        """"latest":{"github":"3.0.5"}"""))
+        fails("A bad latest block must make the feed fail: $bad") { Feed.read(feed(ENTRY).dropLast(1) + ",$bad}") }
+}
+
 private fun feedRules() {
     val contents = Feed.read(feed(ENTRY))
     same(contents.issued, Instant.parse("2026-11-10T12:00:00Z").toEpochMilli(), "The issue time")
@@ -144,6 +162,7 @@ private fun feedRules() {
     )
     for (text in bad) fails("A bad entry must make the feed fail: $text") { Feed.read(feed(text)) }
     fails("A feed of another version must fail") { Feed.read(feed(ENTRY).replace("\"version\":1", "\"version\":2")) }
+    latest()
     // An envelope signed by another key, or changed after signing, fails whole.
     val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
     val text = feed(ENTRY)

@@ -1603,6 +1603,10 @@ class GuideActivity : Activity() {
             clipToPadding = false
             clipChildren = false
             addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (playground) HEADER else TOP_BAR)))
+            // What needs you, at the top of the front page (#174): a touch opens Settings > Notices.
+            if (playground) FrontNotices.view(this@GuideActivity, intent.getStringArrayListExtra(NOTICES).orEmpty()) {
+                leavePlayground(PLAYGROUND_NOTICES)
+            }?.let { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
             addView(spacer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(BLOCK_ROOM) })
             addView(block, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(lowerSpacer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = dp(BLOCK_ROOM) })
@@ -5178,7 +5182,7 @@ class GuideActivity : Activity() {
         /** The end's instruction. */
         /** The one boring thing at the end, in plain words: it is about consent, so no jokes here. */
         private const val SHARE_PLAIN = "Off until you agree. Then we get examples of your swipes and daily totals of how TitanKeys " +
-            "works, to make it better. Change it any time in Settings > Sharing."
+            "works, to make it better. Change it any time in Settings > Your words and privacy > Sharing."
         private const val END_NEXT = "Go type something"
         /** How many things the paste lesson rains down. */
         private const val RAIN_PIECES = 26
@@ -5372,6 +5376,10 @@ class GuideActivity : Activity() {
         const val PLAYGROUND_GUIDE = "guide"
         const val PLAYGROUND_SETTINGS = "settings"
         const val PLAYGROUND_SUPPORT = "support"
+        /** The notices' card on the playground was touched: the app opens Settings > Notices (#174). */
+        const val PLAYGROUND_NOTICES = "notices"
+        /** The playground's notice lines, from the app's front page. */
+        private const val NOTICES = "notices"
         const val PLAYGROUND_CLOSED = "closed"
         const val PLAYGROUND_SETUP = "setup"
         /** The end's playground went back: the app's page under it opens the end again. */
@@ -5410,7 +5418,7 @@ class GuideActivity : Activity() {
          * [PLAYGROUND_SETUP] when it closes from its setup slide, or [PLAYGROUND_CLOSED] when something else closed it.
          * The front page can ask for it while the guide is open, as when setup ends in the guide, so then it waits for the guide.
          */
-        fun playground(activity: Activity, fromEnd: Boolean = false, exit: (String) -> Unit) {
+        fun playground(activity: Activity, fromEnd: Boolean = false, notices: List<String> = emptyList(), exit: (String) -> Unit) {
             playgroundExit = exit
             playgroundAsker = activity
             // The front page asks each time its window is in front, so one that is open, or that a button just closed, is enough.
@@ -5430,7 +5438,7 @@ class GuideActivity : Activity() {
                     !launch.getBooleanExtra(SUPPORT_OPEN_CONSUMED, false)
                 if (launcherOpen) launch.putExtra(SUPPORT_OPEN_CONSUMED, true)
                 activity.startActivity(Intent(activity, GuideActivity::class.java).putExtra(PLAYGROUND, true)
-                    .putExtra(FROM_END, fromEnd).putExtra(SUPPORT_OPEN, launcherOpen))
+                    .putExtra(FROM_END, fromEnd).putExtra(SUPPORT_OPEN, launcherOpen).putStringArrayListExtra(NOTICES, ArrayList(notices)))
             }
             if (guidesOpen > 0) waitingPlayground = open else open()
         }

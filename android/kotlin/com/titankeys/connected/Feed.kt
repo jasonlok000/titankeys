@@ -31,7 +31,18 @@ internal object Feed {
         val notify: Boolean,
     )
 
-    data class Contents(val issued: Long, val entries: List<Entry>)
+    /**
+     * The newest version for one build (#137): the app compares it with its own and, while it's behind, shows the update notice
+     * (#174). [critical] marks a release with a serious fix, shown before any other update. [url] is where a GitHub build gets
+     * it, the release page; null for Play, whose listing is always the same.
+     */
+    data class Latest(val version: String, val critical: Boolean, val url: String?)
+
+    /**
+     * [latest] is by build ("play", "github", "debug"): each build's newest version, as Play can be a few days behind GitHub while
+     * a release is in review. Feeds from before 3.0.4 have none, and older apps ignore it.
+     */
+    data class Contents(val issued: Long, val entries: List<Entry>, val latest: Map<String, Latest> = emptyMap())
 
     const val FORMAT = "titankeys-feed-1"
     const val MAX_ENVELOPE_BYTES = 256 * 1024
@@ -67,7 +78,7 @@ internal object Feed {
         if (list.size > MAX_ENTRIES) throw Invalid("Too many entries")
         val entries = list.map { entry(it as? Map<String, Any?> ?: throw Invalid("An entry is not an object")) }
         if (entries.map { it.id }.toSet().size != entries.size) throw Invalid("Two entries have the same id")
-        Contents(issued, entries)
+        Contents(issued, entries, latest(feed.objectOrNull("latest")))
     } catch (error: Json.Error) {
         throw Invalid(error.message ?: "The feed is not valid")
     }
@@ -96,6 +107,27 @@ internal object Feed {
         return Entry(id, title, text, action, map.textOrNull("from")?.let(::time), map.textOrNull("until")?.let(::time),
             minVersion, maxVersion, builds, notify)
     }
+
+    /** The "latest" block: `{"play": {"version": "3.0.4"}, "github": {"version": "3.0.4", "url": "https://..."}}`. */
+    @Suppress("UNCHECKED_CAST")
+    private fun latest(map: Map<String, Any?>?): Map<String, Latest> {
+        if (map == null) return emptyMap()
+        return map.entries.associate { (build, value) ->
+            if (build !in BUILDS) throw Invalid("latest has an unknown build: $build")
+            val item = value as? Map<String, Any?> ?: throw Invalid("latest.$build must be an object")
+            val version = item.text("version")
+            if (!VERSION.matches(version)) throw Invalid("Bad latest version for $build")
+            val critical = item["critical"]?.let { it as? Boolean ?: throw Invalid("latest.$build.critical must be true or false") } ?: false
+            val url = item.textOrNull("url")
+            if (url != null && (!url.startsWith("https://") || url.length > 500 || url.any { it <= ' ' }))
+                throw Invalid("latest.$build.url must be an https link")
+            build to Latest(version, critical, url)
+        }
+    }
+
+    /** The newest version for [build] when it's newer than [version], else null: the app is up to date, or the feed has none. */
+    fun newer(contents: Contents, version: String, build: String): Latest? =
+        contents.latest[build]?.takeIf { compareVersions(it.version, version) > 0 }
 
     private fun limited(value: String, max: Int, what: String): String {
         if (value.isBlank() || value.length > max) throw Invalid("The $what must have 1 to $max characters")

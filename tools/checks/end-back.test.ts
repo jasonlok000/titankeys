@@ -38,8 +38,10 @@ test("Go type something opens the playground under /end, whose Back goes back to
   expect(read("app/end/play.tsx")).toContain("<FrontPage fromEnd />");
   const front = read("app/index.tsx");
   expect(front).toContain('else if (action === "back") back();');
-  expect(front).toContain("}, fromEnd);");
-  expect(read("lib/titankeys.ts")).toContain('void titankeys(fromEnd ? "playgroundFromEnd" : "playground");');
+  // The notices' lines go along (#174); the end's playground has none.
+  expect(front).toContain("}, fromEnd, notices.current);");
+  expect(front).toContain('notices.current = result.status === "ready" && !fromEnd ? frontLines(result.data) : [];');
+  expect(read("lib/titankeys.ts")).toContain('void titankeys(fromEnd ? "playgroundFromEnd" : "playground", { notices });');
   expect(guide).toContain("if (playgroundFromEnd && !settingUp) leavePlayground(PLAYGROUND_BACK)");
 });
 

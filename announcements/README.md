@@ -1,9 +1,9 @@
 # Announcements
 
 The news that TitanKeys shows (#42): a new version, the move to Google Play, or other important news. The app downloads
-`site/feed.json` from `https://everyones-niche.com/titankeys/feed.json` at most once a day, checks its Ed25519
-signature, and shows each new entry once as a silent notification, only while no text field is active. The News page
-in Settings shows the same entries.
+`site/feed.json` from `https://everyones-niche.com/titankeys/feed.json` once a day, and when the app opens (at most every
+10 minutes, #137), checks its Ed25519 signature, and shows each new entry once as a silent notification, only while no text
+field is active. Settings > Notices shows the same entries, under From TitanKeys.
 
 ## Send news
 
@@ -31,6 +31,9 @@ After a release is out on Google Play and GitHub, tell people on older versions:
    `release-3-0-3-github` (GitHub builds: "Get it from Google Play and updates come by themselves.", with How to get it),
    both for the previous version and older (`maxVersion`), from now for 30 days. It removes older `release-*` entries,
    as only the latest release matters. It doesn't sign or publish.
+
+   It also writes the `latest` block (below) for GitHub at once. Add `--play` once the release is live on Play, and run
+   it again then: a Play build can't update until Play has it. Add `--critical` for a serious fix.
 2. Check the entries, then sign and publish them as in steps 2 and 3 above.
 
 Phones see it the next time they check, within a day. Test first with `"builds": ["debug"]`: only TitanKeys Debug shows
@@ -65,3 +68,26 @@ it. On the phone, `adb shell cmd jobscheduler run -f com.titankeys.debug 42001` 
 
 The app refuses the whole feed if one entry breaks these rules, and so does the signing tool. It also refuses a feed
 older than one that it already has, so an old signed feed cannot come back.
+
+## The newest version
+
+Since 3.0.4 (#137), the feed can say which version is newest for each build. An app on an older one shows the update notice
+(#174): a short bubble above the bar, "TitanKeys 3.0.5 is out. Open TitanKeys.", and an Update row at the top of the app and
+on Settings > Notices, until it updates. Apps from before 3.0.4 ignore it, and still get the release entries above; newer ones
+don't notify those entries when the block names their build, as the notice says it.
+
+```json
+{
+  "entries": [],
+  "latest": {
+    "github": { "version": "3.0.5", "url": "https://github.com/jasonlok000/titankeys/releases/tag/v3.0.5" },
+    "play": { "version": "3.0.5", "critical": false }
+  }
+}
+```
+
+- The keys are builds: some of `github`, `play` and `debug`. Leave one out and that build shows no update notice.
+- `version`: like `3.0.5`. The app compares it number by number with its own.
+- `url` (optional): an https link, where a GitHub build updates. Without one, it opens the newest release. Play builds always
+  open TitanKeys' Play listing.
+- `critical` (optional, false at first): a serious fix, shown before any other update.

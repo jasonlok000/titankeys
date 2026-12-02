@@ -175,18 +175,21 @@ internal object PhoneChecks {
     }
 
     /** The names of the apps on Setup's list that are still on the phone, for Settings > Setup. */
-    fun outsideSlidingMode(context: Context): List<String> {
+    fun outsideSlidingMode(context: Context): List<String> = outsideSlidingApps(context).map { it.second }
+
+    /** The same apps, each as its package and its name, by name: the swiping-off notices (#142) are by package. */
+    fun outsideSlidingApps(context: Context): List<Pair<String, String>> {
         val packages = context.packageManager
         return slidingList(context).outside
             .filter { inPicker(context, it) }
             .mapNotNull { app ->
                 try {
-                    packages.getApplicationLabel(packages.getApplicationInfo(app, 0)).toString()
+                    app to packages.getApplicationLabel(packages.getApplicationInfo(app, 0)).toString()
                 } catch (error: Exception) {
                     null
                 }
             }
-            .sorted()
+            .sortedBy { it.second }
     }
 
     internal fun property(name: String): String? = try {

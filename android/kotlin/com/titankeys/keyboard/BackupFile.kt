@@ -113,6 +113,8 @@ internal object BackupFile {
         "contacts_permission" to Store.Left("it follows what Android was asked on this phone"),
         "easter_egg" to Store.Left("it counts this phone's boots"),
         "support_stats" to Store.Left("the two-week card and its typing counts belong to this phone"),
+        // The notices left alone and the days each showed (#174): they're about this phone's apps and this install's updates.
+        "notices" to Store.Left("they're about this phone's apps and this install's updates"),
     )
 
     /** Data kept in files rather than SharedPreferences, by the start of their names: null if it's in the backup, or why not. */

@@ -168,6 +168,8 @@ internal class ConnectedAdapter(private val activity: MainActivity) : NativeAdap
         .put("version", activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "")
         .put("phone", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
         .put("android", android.os.Build.VERSION.RELEASE)
+        // A newer version is out (#137): the form says so, as updating may already fix it, and still lets you send.
+        .put("latest", Announcements.latest(activity)?.version ?: "")
 
     /**
      * Packs, seals and sends the form's report. "sent"; "kept" if it couldn't go and waits in the outbox for email; "large"

@@ -4,15 +4,16 @@ import android.content.Context
 import com.titankeys.connected.Feed
 
 /**
- * The bar's line after an update (#121): the first field on a new version says what changed, once per version, and a tap opens
- * Settings > What's new. Never on a fresh install. Someone who skipped versions gets the same line, and What's new shows them all,
- * from the version they had ([notesFrom]). Opening the app after an update shows What's new first, tapped or not.
+ * The notice after an update (#121, moved off the bar into the notice system by #174): "Updated to 3.0.4. Open TitanKeys." in the
+ * bubble, and a What's new row in the app, until What's new is seen or the notice is left ([Notices]). Never on a fresh install.
+ * Someone who skipped versions gets the same notice, and What's new shows them all, from the version they had ([notesFrom]).
+ * Opening the app after an update shows What's new first.
  *
  * The summaries come from release-notes.txt and release-history.txt, carried into android/assets/release-summaries.txt by
  * `bun run notes`: one "version<TAB>summary" line per version, newest first.
  */
 object UpdateNote {
-    /** The last version whose update line the keyboard handled: shown, skipped with the bar off, or a fresh install. */
+    /** The last version whose update notice is done: What's new seen, the notice left, or a fresh install. */
     private const val BAR_SEEN = "update_bar_seen"
 
     /** "<from> <to>": the version someone had before updating to <to>, kept by whichever sees the update first. */
@@ -23,12 +24,8 @@ object UpdateNote {
     /** An update to [to] from [from], [count] versions on, with [to]'s summary. */
     data class Update(val from: String, val to: String, val count: Int, val summary: String)
 
-    /** What the bar says about [update]: short, and What's new has the rest (owner, 2026-11-25: "just updated: tap to see whats new"). */
-    @Suppress("UNUSED_PARAMETER")
-    fun text(update: Update): String = "Updated: tap to see what's new"
-
     /**
-     * The update the bar should tell about now, or null. A fresh install, or a version already handled, has none; a fresh
+     * The update to tell about now, or null. A fresh install, or a version already handled, has none; a fresh
      * install, or one whose earlier version is unknown, is marked as handled at once.
      */
     fun due(context: Context): Update? {

@@ -23,14 +23,22 @@ object Announcements {
     private const val FEED = "feed_text"
     private const val ISSUED = "feed_issued"
     private const val CHECKED = "feed_checked"
+    /** When the app last opened and asked for the feed (#137), apart from the daily job's own check. */
+    private const val OPEN_CHECKED = "feed_open_checked"
     private const val DISMISSED = "dismissed"
     private const val NOTIFIED = "notified"
     private const val SNOOZE = "snooze_"
     private const val CHANNEL = "news"
     /** A job can run early after it is set again, so a check this soon after the last one does nothing. */
     private const val MIN_CHECK_GAP_MILLIS = 20 * Connected.HOUR_MILLIS
+    /** Opening the app checks the feed too, at most this often (#137, as TitanTools does). */
+    const val OPEN_GAP_MILLIS = 10 * 60 * 1000L
     const val SNOOZE_MILLIS = Connected.DAY_MILLIS
-    const val NEWS_PAGE = "/settings/news"
+    /** News folded into Settings > Notices (#174). The old /settings/news still lands there, for links in older notifications. */
+    const val NEWS_PAGE = "/settings/notices"
+    /** Where a Play build updates. A GitHub build goes to the release page the feed names, or to the newest release. */
+    const val PLAY_URL = "https://play.google.com/store/apps/details?id=com.titankeys"
+    const val RELEASES_URL = "https://github.com/jasonlok000/titankeys/releases/latest"
 
     fun enabled(context: Context) = Connected.preferences(context).getBoolean(ENABLED, true)
 
@@ -107,6 +115,40 @@ object Announcements {
         return true
     }
 
+    /**
+     * The app came to the front (#137): checks the feed now unless it did in the last 10 minutes, so an update shows the day it's
+     * out. The same signed file as the daily check, under the same Show news switch. Off the main thread; returns whether the
+     * feed was asked for.
+     */
+    fun checkOnOpen(context: Context): Boolean {
+        if (!enabled(context)) return false
+        val preferences = Connected.preferences(context)
+        val now = System.currentTimeMillis()
+        if (now - preferences.getLong(OPEN_CHECKED, 0) in 0 until OPEN_GAP_MILLIS) return false
+        preferences.edit().putLong(OPEN_CHECKED, now).apply()
+        return check(context, force = true)
+    }
+
+    /** The newest version for this build when this app is older (#137), or null; null too with Show news off. */
+    fun latest(context: Context): Feed.Latest? {
+        if (!enabled(context)) return null
+        val text = Connected.preferences(context).getString(FEED, null) ?: return null
+        val feed = try { Feed.read(text) } catch (error: Feed.Invalid) { return null }
+        return Feed.newer(feed, Connected.version(context), Connected.build(context))
+    }
+
+    private const val RELEASE = "release-"
+
+    /** The feed has a newest version for this build, so the update notice takes the place of release notifications. */
+    private fun hasLatest(context: Context): Boolean {
+        val text = Connected.preferences(context).getString(FEED, null) ?: return false
+        return try { Feed.read(text).latest.containsKey(Connected.build(context)) } catch (error: Feed.Invalid) { false }
+    }
+
+    /** Where to update to [latest]: Play's listing for the Play build, else its GitHub release. */
+    fun updateUrl(context: Context, latest: Feed.Latest): String =
+        if (Connected.build(context) == "play") PLAY_URL else latest.url ?: RELEASES_URL
+
     /** The entries for this app and build now, newest first, as the News page shows them. */
     internal fun entries(context: Context): List<Feed.Entry> {
         val text = Connected.preferences(context).getString(FEED, null) ?: return emptyList()
@@ -129,8 +171,11 @@ object Announcements {
         val dismissed = preferences.getStringSet(DISMISSED, emptySet())!!
         val notified = preferences.getStringSet(NOTIFIED, emptySet())!!
         val now = System.currentTimeMillis()
+        // A release's own entry is for versions before the notice system: with a "latest" block, the update notice says it (#174).
+        val updateNotice = hasLatest(context)
         val entry = entries(context).lastOrNull { entry ->
-            entry.notify && entry.id !in dismissed && entry.id !in notified && preferences.getLong(SNOOZE + entry.id, 0) <= now
+            entry.notify && entry.id !in dismissed && entry.id !in notified && preferences.getLong(SNOOZE + entry.id, 0) <= now &&
+                !(updateNotice && entry.id.startsWith(RELEASE))
         } ?: return
         preferences.edit().putStringSet(NOTIFIED, notified + entry.id).remove(SNOOZE + entry.id).apply()
         notify(context, entry)

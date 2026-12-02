@@ -4,10 +4,21 @@
 // It never signs or publishes: signing stays a step on the build machine (announcements/README.md).
 import { spawnSync } from "node:child_process";
 import { compareVersions, parseReleaseHistory, type ReleaseNotes } from "../../lib/release-notes-format";
-import { type Entry, problems } from "./feed";
+import { type Entry, type Feed, problems } from "./feed";
 
 export const PLAY_URL = "https://play.google.com/store/apps/details?id=com.titankeys";
 export const GET_URL = "https://everyones-niche.com/titankeys/#get";
+/** A GitHub release's page, where a GitHub build gets the update (#137). */
+export const releaseUrl = (version: string) => `https://github.com/jasonlok000/titankeys/releases/tag/v${version}`;
+
+/**
+ * The feed's "latest" block for `version` (#137): GitHub's at once, with its release page. Play's only with `play`, once Play has
+ * it live, as a review can take days and a Play build can't update before then. `critical` marks a serious fix.
+ */
+export function latestBlock(version: string, { play = false, critical = false } = {}): NonNullable<Feed["latest"]> {
+  const github = { version, url: releaseUrl(version), ...(critical ? { critical } : {}) };
+  return play ? { github, play: { version, ...(critical ? { critical } : {}) } } : { github };
+}
 const DAY_MILLIS = 24 * 60 * 60 * 1000;
 const SHOW_DAYS = 30;
 
@@ -42,7 +53,7 @@ export function releaseEntries(entries: Entry[], version: string, summary: strin
 if (import.meta.main) {
   const version = process.argv[2];
   if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
-    console.error("Usage: bun tools/announcements/release.ts <version>, such as 3.0.3");
+    console.error("Usage: bun tools/announcements/release.ts <version> [--play] [--critical], such as 3.0.3");
     process.exit(1);
   }
   const root = new URL("../../", import.meta.url);
@@ -57,9 +68,16 @@ if (import.meta.main) {
     process.exit(1);
   }
   const file = new URL("announcements/entries.json", root);
-  const source = await Bun.file(file).json() as { entries: Entry[] };
+  const source = await Bun.file(file).json() as { entries: Entry[]; latest?: Feed["latest"] };
   const entries = releaseEntries(source.entries, version, summary, previous, Date.now());
-  await Bun.write(file, JSON.stringify({ ...source, entries }, null, 2) + "\n");
+  // --play once Play has it live; --critical for a serious fix. Without --play, Play keeps the version it had.
+  const play = process.argv.includes("--play");
+  const critical = process.argv.includes("--critical");
+  const latest = { ...source.latest, ...latestBlock(version, { play, critical }) };
+  const found = problems({ version: 1, issued: new Date().toISOString().replace(/\.\d+Z$/, "Z"), entries, latest });
+  if (found.length) throw new Error(`The feed would not be valid:\n- ${found.join("\n- ")}`);
+  await Bun.write(file, JSON.stringify({ ...source, entries, latest }, null, 2) + "\n");
   console.log(`Wrote release-${version.replaceAll(".", "-")}-play and -github, for ${previous} and older, to announcements/entries.json.`);
+  console.log(`Latest: ${Object.entries(latest).map(([build, item]) => `${build} ${item?.version}`).join(", ")}.${play ? "" : " Run again with --play once Play has it live."}`);
   console.log("Next: sign it on the build machine and publish the site (announcements/README.md).");
 }

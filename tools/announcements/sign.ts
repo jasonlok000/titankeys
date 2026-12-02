@@ -10,8 +10,10 @@ if (!keyPath) {
   process.exit(2);
 }
 const root = new URL("../../", import.meta.url);
-const source = await Bun.file(new URL("announcements/entries.json", root)).json() as { entries: Entry[] };
-const feed: Feed = { version: 1, issued: new Date().toISOString().replace(/\.\d+Z$/, "Z"), entries: source.entries };
+const source = await Bun.file(new URL("announcements/entries.json", root)).json() as { entries: Entry[]; latest?: Feed["latest"] };
+// The newest version by build (#137), when the source has it: release.ts writes it.
+const feed: Feed = { version: 1, issued: new Date().toISOString().replace(/\.\d+Z$/, "Z"), entries: source.entries,
+  ...(source.latest ? { latest: source.latest } : {}) };
 const envelope = await sign(feed, pem(await Bun.file(keyPath).text()));
 await open(envelope, await appKey(root));
 await Bun.write(new URL("site/feed.json", root), JSON.stringify(envelope, null, 1) + "\n");

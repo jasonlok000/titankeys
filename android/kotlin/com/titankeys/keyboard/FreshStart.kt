@@ -45,6 +45,8 @@ internal object FreshStart {
         "keyboard_list",
         // Whether Android was asked for Contacts, #87: wiped, the next press asks, and only goes to App info if Android won't.
         "contacts_permission", "support_stats",
+        // The notices left alone and the days each showed in the bubble, #174: all back, as on a new install.
+        "notices",
     )
 
     /** Files kept whole: the key calibration, which only TitanKeys Debug has. */

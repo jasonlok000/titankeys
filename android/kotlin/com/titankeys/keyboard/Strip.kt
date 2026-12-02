@@ -378,6 +378,17 @@ class Strip(
     /** The picker item a touch went down on, which it picks if it lifts there too. */
     private var pickerTouched = -1
 
+    /**
+     * The notice bubble's words (#174), floating just above the bar where the code line shows, over the app: read-only, as it's
+     * outside the keyboard's touchable area. Null hides it. A code or a key preview being typed always wins the spot.
+     */
+    var bubble: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            effects?.invalidate()
+        }
+
     /** A word's menu or a notice about a word, in the place of everything else. */
     var notice: Notice? = null
         set(value) {
@@ -1236,7 +1247,11 @@ class Strip(
         val picker = notice as? Notice.Picker
         val lead = picker?.lead.orEmpty().takeIf { picker != null && noticeRow.visibility == VISIBLE }.orEmpty()
         val next = nextKey.takeIf { showSuggestions }.orEmpty()
-        if ((lead.isEmpty() && next.isEmpty()) || !isShown) return
+        if (lead.isEmpty() && next.isEmpty()) {
+            bubble?.let { drawBubble(canvas, layer, it) }
+            return
+        }
+        if (!isShown) return
         getLocationInWindow(stripAt)
         layer.getLocationInWindow(layerAt)
         val x = (stripAt[0] - layerAt[0]).toFloat()
@@ -1282,6 +1297,39 @@ class Strip(
             val under = baseline + codeText.descent() / 2
             canvas.drawLine(at, under, at + nextWidth, under, nextKeyLine)
         }
+        canvas.restore()
+    }
+
+    /**
+     * The notice bubble (#174), in the code line's place and look: the bar's black with its frame, no glow (nothing is being
+     * typed), the words in the bar's notice size and muted cream, so it reads as a note and not as typing. Long words shrink to
+     * the bar's width.
+     */
+    private fun drawBubble(canvas: Canvas, layer: android.view.View, words: String) {
+        if (!isShown) return
+        getLocationInWindow(stripAt)
+        layer.getLocationInWindow(layerAt)
+        val x = (stripAt[0] - layerAt[0]).toFloat()
+        val y = (stripAt[1] - layerAt[1]).toFloat()
+        codeText.typeface = typeface
+        codeText.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, NOTICE_SIZE, resources.displayMetrics)
+        val height = dp(CODE_LINE_DP).toFloat()
+        val pad = dp(CODE_PAD_DP).toFloat()
+        val inset = maxOf(menuColumn(0).first, side.toFloat())
+        val left = x + inset
+        val most = width - 2 * inset - 2 * pad
+        val textWidth = codeText.measureText(words)
+        val scale = if (textWidth > most && textWidth > 0f) most / textWidth else 1f
+        val radius = dp(CODE_RADIUS_DP).toFloat()
+        val above = y - height - dp(CODE_GAP_DP)
+        codeBox.set(left, above, left + textWidth * scale + 2 * pad, above + height)
+        menuPaint.color = look.paper or (0xFF shl 24)
+        canvas.drawRoundRect(codeBox, radius, radius, menuPaint)
+        codeText.color = look.muted
+        val baseline = codeBox.top + height / 2 - (codeText.ascent() + codeText.descent()) / 2
+        canvas.save()
+        canvas.scale(scale, scale, left + pad, baseline)
+        canvas.drawText(words, left + pad, baseline, codeText)
         canvas.restore()
     }
 

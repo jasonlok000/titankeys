@@ -14,7 +14,12 @@ export type Entry = {
   builds: ("github" | "play" | "debug")[];
   notify?: boolean;
 };
-export type Feed = { version: 1; issued: string; entries: Entry[] };
+/**
+ * The newest version for one build (#137): an app on an older one shows the update notice (#174). `url` is the GitHub release
+ * page for a GitHub build; Play's listing never changes, so Play has none. `critical` shows it before any other update.
+ */
+export type Latest = { version: string; critical?: boolean; url?: string };
+export type Feed = { version: 1; issued: string; entries: Entry[]; latest?: Partial<Record<"github" | "play" | "debug", Latest>> };
 export type Envelope = { format: typeof FORMAT; feed: string; signature: string };
 
 export const FORMAT = "titankeys-feed-1";
@@ -58,6 +63,13 @@ export function problems(feed: Feed): string[] {
     check(Array.isArray(entry.builds) && entry.builds.length > 0 && entry.builds.every(build => BUILDS.has(build)),
       `${name}: builds must be some of github, play, debug`);
     if (entry.notify !== undefined) check(typeof entry.notify === "boolean", `${name}: notify must be true or false`);
+  }
+  for (const [build, latest] of Object.entries(feed.latest ?? {})) {
+    check(BUILDS.has(build), `latest: unknown build ${build}`);
+    check(typeof latest?.version === "string" && VERSION.test(latest.version), `latest.${build}: version must be like 3.0.4`);
+    if (latest?.critical !== undefined) check(typeof latest.critical === "boolean", `latest.${build}: critical must be true or false`);
+    if (latest?.url !== undefined)
+      check(/^https:\/\/\S+$/.test(latest.url) && latest.url.length <= 500, `latest.${build}: url must be an https link`);
   }
   return found;
 }

@@ -85,6 +85,18 @@ test("one switch: Sharing on counts and sends, off deletes what waits; nothing f
   expect(counts).toContain("File(app.noBackupFilesDir, FILE)");
 });
 
+test("Sharing turned on before the daily totals (2.x) is asked again, and counts nothing until then (#96)", () => {
+  const contributions = read("android/kotlin/com/titankeys/connected/Contributions.kt");
+  expect(contributions).toContain("getInt(Counts.AGREED_ENVELOPE, 0) < DailyCounts.ENVELOPE");
+  expect(contributions).toContain("fun offerDue(context: Context) = Connected.preferences(context).getString(OFFER, null) == DUE || agreedEarlier(context)");
+  // No to the wider envelope is no to the one switch.
+  expect(contributions).toContain("if (agreedEarlier(context)) enabled(context, false)");
+  expect(counts).toContain("on = Contributions.countsAgreed(context)");
+  expect(counts).not.toContain("on = Contributions.enabled(context)");
+  // Sent only under the envelope agreed to.
+  expect(counts).toContain("if (Connected.preferences(context).getInt(AGREED_ENVELOPE, 0) < DailyCounts.ENVELOPE) return true");
+});
+
 test("the consent screen is short, one switch for everything, with the full policy one tap away (owner, #96)", () => {
   const text = read("lib/connected-text.ts");
   const policy = text.slice(text.indexOf("export const sharePolicyText"), text.indexOf("export const contributeText"));

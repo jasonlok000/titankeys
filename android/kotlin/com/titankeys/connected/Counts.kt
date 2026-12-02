@@ -38,7 +38,7 @@ object Counts {
 
     /** The keyboard or the app started: counting follows the switch. */
     fun start(context: Context) {
-        on = Contributions.enabled(context)
+        on = Contributions.countsAgreed(context)
         if (on) store(context)
     }
 
@@ -73,7 +73,7 @@ object Counts {
 
     /** Whether Sharing is on, for the app's own screens, which may run before the keyboard has started. */
     private fun active(context: Context): Boolean {
-        if (!on) on = Contributions.enabled(context)
+        if (!on) on = Contributions.countsAgreed(context)
         return on
     }
 

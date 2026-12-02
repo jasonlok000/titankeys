@@ -175,8 +175,10 @@ class TitanKeysIme : InputMethodService() {
     private var typedInField = false
     private var fieldStartedAt = 0L
     private val backPush = BackPush()
-    /** Back hid the strip, so it stays hidden in this field until you tap the field or type. */
+    /** Back hid the strip, so it stays hidden in this field until you tap the field or type. An app's own hide does too (#189). */
     private var hiddenByBack = false
+    /** The box whose app hid the keyboard itself ([AppHide], #189). */
+    private val appHide = AppHide()
     /** This new box waits for a key or a tap, as after Back, and the touchpad acts as with no field until then. See [WaitForTyping]. */
     private var waitingToType = false
     /** It's the home screen's box, and the launcher hasn't asked for the keyboard: no box yet, keys go to the launcher (#181). */
@@ -2009,8 +2011,10 @@ class TitanKeysIme : InputMethodService() {
             fieldStartedAt = SystemClock.uptimeMillis()
             if (editing && fieldStartedAt - keyToAppAt < KEY_TWICE_MILLIS)
                 keyAudit("A field started ${fieldStartedAt - keyToAppAt} ms after a key went to the app with no field (${info.packageName})")
-            // Apps also restart input on the field that stays, so only a new start ends what Back did.
-            hiddenByBack = false
+            // Apps also restart input on the field that stays, so only a new start ends what Back did; not one of the box the app
+            // just hid itself (#189).
+            hiddenByBack = editing && appHide.keepsHidden(info.packageName, info.fieldId, restarting = false, now = fieldStartedAt)
+            if (!hiddenByBack) appHide.clear()
         }
         // Up now, or up in this very box a moment ago: Android starting it again, as when a held Sym switches language (#185).
         val keyboardUp = window.window?.decorView?.windowVisibility == View.VISIBLE ||
@@ -2370,6 +2374,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     override fun onWindowHidden() {
+        val recycled = recycling || recycleAwaitsHide
         noteLeftBox()
         windowShown = false
         titanTools.idle(this)
@@ -2405,8 +2410,15 @@ class TitanKeysIme : InputMethodService() {
         // A delayed hide from the previous app arrives just after this field starts. A later hide, or one
         // after you have typed, is the app's own, such as a tap outside the field or a Done key.
         cancelShowStrip()
-        if (editing && !typedInField && SystemClock.uptimeMillis() - fieldStartedAt < STALE_HIDE_MILLIS) {
+        val stale = editing && !typedInField && SystemClock.uptimeMillis() - fieldStartedAt < STALE_HIDE_MILLIS
+        if (stale) {
             main.post(showStrip)
+        } else if (AppHide.isAppsOwn(editing, field.exact, hiddenByBack || waitingToType, recycled, stale)) {
+            // The app hid the keyboard itself, as Google Maps does: it stays hidden as after Back, until a key, a tap or the app's
+            // own show. Before, the box starting again brought the bar back over the app's hide (#189).
+            currentInputEditorInfo?.let { appHide.hid(it.packageName, it.fieldId, SystemClock.uptimeMillis()) }
+            hiddenByBack = true
+            keyAudit("The app hid the keyboard itself: it stays hidden in this box until a key or a tap")
         }
         updateHold()
     }
@@ -2421,6 +2433,7 @@ class TitanKeysIme : InputMethodService() {
     private fun showStripAfterBack() {
         if (!hiddenByBack) return
         hiddenByBack = false
+        appHide.clear()
         stopWaiting()
         main.post(showStrip)
     }
@@ -2429,8 +2442,9 @@ class TitanKeysIme : InputMethodService() {
         cancelShowStrip()
         cancelRecycle()
         main.removeCallbacks(sendBack)
-        // The app has lost the keyboard, so coming back to it counts as a new start.
+        // The app has lost the keyboard, so coming back to it counts as a new start: an app's own hide too (#189).
         hiddenByBack = false
+        appHide.clear()
         waitingToType = false
         waitingForLauncher = false
         switcherFrom = null
@@ -3173,6 +3187,7 @@ class TitanKeysIme : InputMethodService() {
             }
         }
         hiddenByBack = false
+        appHide.clear()
         stopWaiting()
         return editing
     }

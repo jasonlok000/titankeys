@@ -237,6 +237,10 @@ test("Settings > Notices works like phone notifications: cards, then Notify me (
   // The page's name lives in one constant, so a rename is one line.
   expect(read("lib/new-settings.ts")).toContain("label: noticesText.title,");
   expect(read("app/settings/guide-boring.tsx")).not.toMatch(/"[^"\n]*Settings > Notices|title="Notices/);
+  // The name (owner, 2026-12-02): TitanKeys notifications, and Android's own permission row is Phone notifications.
+  expect(noticesText.title).toBe("TitanKeys notifications");
+  expect(newsText.allow).toBe("Phone notifications");
+  expect(read("release-notes.txt")).not.toMatch(/\bNotices\b/);
 });
 
 test("the Notices row on the top of Settings counts what's there (#182)", () => {

@@ -13,7 +13,8 @@ export const newsText = {
   subtitle: "New versions and anything else worth knowing.",
   toggle: "Show news",
   toggleNote: "TitanKeys checks for news once a day, and when you open it. It doesn't send anything about you.",
-  allow: "Allow notifications",
+  /** Android's own notification permission, apart from TitanKeys notifications (owner, 2026-12-02: "Phone notifications"). */
+  allow: "Phone notifications",
   allowReason: "News shows up as a silent notification, and never while you're typing.",
 };
 
@@ -24,7 +25,7 @@ export const newsText = {
  */
 export const noticesText = {
   /** The page's name, everywhere it's named in the app (the owner may rename it: change it here). */
-  title: "Notices",
+  title: "TitanKeys notifications",
   subtitle: "What needs a look, and news from us.",
   /** The row near the top of Settings counts what's there: "1 notice", "2 notices" (owner, 2026-12-02, #182). */
   rowNote: (count: number) => count === 0 ? "All clear" : count === 1 ? "1 notice" : `${count} notices`,

@@ -94,7 +94,7 @@ describe("record a bug", () => {
     expect(bug).toContain("const val MAX_MILLIS = 3 * 60_000L");
     expect(bug).toContain("main.postDelayed(autoStop, MAX_MILLIS)");
     const rawLog = await text("android/kotlin/com/titankeys/keyboard/RawLog.kt");
-    expect(rawLog).toContain("if (keepText) before?.toString() else null");
+    expect(rawLog).toContain("if (keepText) before()?.toString() else null");
     expect(rawLog).toContain("if (bug != null && !bug.closed) bug.add(line(false))");
     // Marks come from any app, so only the debug log takes them.
     expect(rawLog).toMatch(/fun mark\(kind: String\?, label: String\?\) \{\s*if \(debug != null/);

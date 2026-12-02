@@ -186,6 +186,12 @@ class Autocorrect(
     /** Another field starts another session, in which undone words get a new chance. */
     fun newField() = rejected.clear()
 
+    /**
+     * The message was sent, or its field emptied: an undo blocks a fix for the message it was in, not for the whole chat box,
+     * where a chat app keeps one field all day (#105, owner 2026-12-01).
+     */
+    fun messageSent() = rejected.clear()
+
     /** [word] in lower case as the corrector lowers it: by Turkish's rules in Turkish ([TypedCorrector.lowered]). */
     private fun lowered(word: String) = corrector?.lowered(word) ?: word.lowercase()
 
@@ -200,7 +206,9 @@ class Autocorrect(
 
     /** The user kept a word they had undone: noted the first time, learned the second. [before] is the text before it. */
     fun keep(word: String, before: String) {
-        if (!learning() || !word.all { it.isLetter() || it == '\'' }) return
+        // A contraction without its apostrophe ("im", "dont") is never saved this way: as the user's own word it would never be
+        // fixed again (#105). Saving it from the word menu still works.
+        if (!learning() || !word.all { it.isLetter() || it == '\'' } || NoisyChannel.isBareContraction(word)) return
         if (keptOnce.contains(word)) {
             keptOnce.remove(word)
             // A capital at the start of a sentence is not part of the word, but one mid-sentence marks a name.
@@ -419,6 +427,31 @@ class TypedCorrector(
             // The word is behind the cursor by now. Small fixes only puts in an apostrophe ("its" to "it's", "were" to "we're"),
             // never other letters ("their" to "they're", "your" to "you're"): that's Bold's (owner, 2026-11-20).
             ?.takeIf { lexicon.earlierWords() != EarlierWords.SMALL || EarlierWords.apostropheOnly(word, it) }
+
+    /**
+     * The missing apostrophe of a contraction nobody means without it ("im" as "I'm", "dont" as "don't") alone, with its capital,
+     * or null to keep [word]: the fix for an Enter that sends, where the app may act at once, so only this sure fix goes in
+     * before it, as "i" gets its capital (#105).
+     */
+    fun contractionFix(word: String, before: String): Fix? {
+        if (!spaceFixes || contractionSkipped(word, before) != null) return null
+        val fix = Fix(word, recased(data.contractions[lowered(word)] ?: return null, word))
+        return fixedCapitals(fix.word)?.let { Fix(word, it) } ?: fix
+    }
+
+    /**
+     * Why [word] after [before] doesn't get a contraction's missing apostrophe ("im" as "I'm"), also for the debug log (#105), or
+     * null when it does.
+     */
+    fun contractionSkipped(word: String, before: String): String? = when {
+        !word.all { it.isLetter() } || lowered(word) !in data.contractions -> "not a contraction"
+        isInsideAddress(before + word) -> "inside an address"
+        lowered(word) in rejected -> "undone in this message"
+        word.drop(1).any { it.isUpperCase() } -> "capitals inside the word"
+        lexicon.personal(word) -> "one of the user's own words"
+        !on(FixKind.APOSTROPHES) -> "Missing apostrophes is off"
+        else -> null
+    }
 
     private fun typoFix(word: String, before: String, typedPrevious: String?): Fix? {
         if (isInsideAddress(before + word)) return null

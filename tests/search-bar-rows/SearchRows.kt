@@ -140,6 +140,8 @@ private fun searchRows() {
         t.editor.reports.clear()
         t.words.completions = null
         t.composer.start(maps, 3, 3)
+        // The new field's own row first: a lookup still out paints its stand-in row a moment later (#103).
+        t.settle()
         t.rows.clear()
         old(Editor.State("testing ", "", 8, 8))
         t.settle()

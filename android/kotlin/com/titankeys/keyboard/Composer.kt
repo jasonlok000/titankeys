@@ -134,6 +134,8 @@ class Composer(
             val snapshot: Snapshot,
             val chosen: Boolean,
             override val alternatives: List<String>,
+            /** Shift, Caps or a sentence start gave the word its first capital, so a piece joined to it keeps it (#132). */
+            val capitalised: Boolean = false,
         ) : Composition {
             val tail get() = word + if (trailingSpace) " " else ""
             val inserted get() = leadingSpace + tail
@@ -231,7 +233,12 @@ class Composer(
     /** A word that Backspace put back, until the next word shows whether the user kept it. */
     private var restoredWord: String? = null
     /** A typed or swiped word that only the words after it can give its apostrophe ("its" for "it's"), from [start] in the field. */
-    private class ApostropheTarget(val word: String, var start: Int)
+    private class ApostropheTarget(val word: String, var start: Int) {
+        /** The model is working on this word now. */
+        var asking = false
+        /** How many of the model's answers came too late, after the next key (#105). */
+        var late = 0
+    }
     /** Typed and swiped words waiting for the words after them, oldest first. */
     private val apostropheTargets = ArrayList<ApostropheTarget>()
     /** An unknown typed word. The next word can still change it, so it is learned after that. */
@@ -311,6 +318,11 @@ class Composer(
     var fixOn: (FixKind) -> Boolean = { true }
     /** Only the keyboard sets this, so replaying a recording never adds to the raw input log. */
     var log: EditLog? = null
+    /**
+     * TitanKeys Debug only: told why a typed word that wants an apostrophe ("im", "ill") kept it missing, or why a word wasn't
+     * followed so nothing could fix it, so the next "sometimes" report names its cause (#105, #143). Lines hold the word.
+     */
+    var fixLog: ((String) -> Unit)? = null
     /** Only the keyboard sets this, and only while the setting is on, so replaying a recording never changes a word. */
     var autocorrect: Autocorrect? = null
     /**
@@ -525,7 +537,11 @@ class Composer(
         if (updated == selection && expectedSelections.isEmpty() && (anchor == null || snapshot() == anchor)) return false
         // An app empties its whole field when it sends a message: a last swiped word, still as swiped, went with it. The
         // cursor must be at the start with nothing selected, as selecting everything also leaves no text around it.
-        if (start == 0 && end == 0 && editor.before()?.isEmpty() == true && editor.after()?.isEmpty() == true) sentWithField()
+        if (start == 0 && end == 0 && editor.before()?.isEmpty() == true && editor.after()?.isEmpty() == true) {
+            sentWithField()
+            // An undo lasted for that message only (#105).
+            (autocorrect ?: shorthandOnly)?.messageSent()
+        }
         selection = updated
         selectionConfirmed = start >= 0 && end >= 0
         // An app empties its field when it sends a message. Any other move may be the user going back to change a word.
@@ -670,12 +686,18 @@ class Composer(
                 log?.recognised(recognition, resumes)
                 onStroke?.invoke(path)
                 if (recognition.words.isNotEmpty()) {
-                    val sentenceCase = field.sentenceCapitalisation && autoCapitalise()
+                    // The automatic Shift can't come on before a space the swipe itself brings ("word." then a swipe), so then the
+                    // setting gives the sentence its capital, as for a typed letter. A piece joined to a word keeps the capital
+                    // that word got: the automatic Shift went with the first piece (#132).
+                    val sentenceCase = field.sentenceCapitalisation && (autoCapitalise() || leadingSpace.isNotEmpty() && sentenceCapitals())
+                    val joinedCapital = resumed?.capitalised == true
                     val guessed = recognition.words.map {
-                        SwipeTyping.capitalise(it, context + leadingSpace, pending.metaState, false, sentenceCase)
+                        SwipeTyping.capitalise(it, context + leadingSpace, pending.metaState, joinedCapital, sentenceCase)
                     }
                     val wanted = intended(context + leadingSpace)
-                        ?.let { SwipeTyping.capitalise(it, context + leadingSpace, pending.metaState, false, sentenceCase) }
+                        ?.let { SwipeTyping.capitalise(it, context + leadingSpace, pending.metaState, joinedCapital, sentenceCase) }
+                    val capitalised = joinedCapital || pending.metaState and SHIFTED != 0 ||
+                        sentenceCase && SwipeTyping.startsSentence(context + leadingSpace)
                     val choices = guideChoices(guessed, wanted)
                     val word = choices.first()
                     val inserted = leadingSpace + word + if (trailingSpace) " " else ""
@@ -690,7 +712,7 @@ class Composer(
                     val accepted = snapshot()
                     automaticSpace = accepted.takeIf { trailingSpace }
                     val swiped = Composition.Swiped(word, leadingSpace, trailingSpace, path, context, recognition, pending.endedAt,
-                        pending.endContact, true, accepted, false, choices)
+                        pending.endContact, true, accepted, false, choices, capitalised)
                     composition = swiped
                     remember(swiped)
                     if (field.learning) {
@@ -807,6 +829,7 @@ class Composer(
         val completed = if (completesCorrection || finishesWord) completeManualWord(anchor) else null
         if (completesCorrection || letterTap) correcting = null
         val fix = ending?.let { findFix(it, anchor) }
+        if (!letterTap && text.first() in TYPED_WORD_ENDS && correction == null) noteEnded(ending, fix, anchor, "\"$text\"")
         if (fix != null) {
             if (!edit(EditCause.Autocorrect, fix.typed.length, fix.word)) return
             anchor = snapshot()
@@ -914,8 +937,10 @@ class Composer(
         if (symbol == ":" && expandShortcode(snapshot())) return
         if (!unspaceAddress(symbol)) return
         val anchor = snapshot()
-        val ending = if (symbol.firstOrNull()?.let { it in TYPED_WORD_ENDS } == true) endingWord(anchor, correcting) else null
+        val ends = symbol.firstOrNull()?.let { it in TYPED_WORD_ENDS } == true
+        val ending = if (ends) endingWord(anchor, correcting) else null
         val fix = ending?.let { findFix(it, anchor) }
+        if (ends && correcting == null) noteEnded(ending, fix, anchor, "\"$symbol\"")
         composition = Composition.None
         manualWord.clear()
         correcting = null
@@ -980,6 +1005,7 @@ class Composer(
             if (shown?.typed == word && (shown.fix == null || mayUseFix(shown.fix, anchor))) shown.fix
             else findFix(word, anchor)
         }
+        if (correction == null) noteEnded(ending, fix, anchor, "Space")
         if (fix != null && !edit(EditCause.Autocorrect, fix.typed.length, fix.word)) return
         val pending = fullStop
         fullStop = null
@@ -1088,9 +1114,12 @@ class Composer(
         val ending = endingWord(anchor, correction)
         val completed = completeManualWord(anchor)
         correcting = null
-        // "i" gets its capital before the Enter, which may send it: a chat app sends "I", not "i".
-        val capital = ending?.let { word -> anchor.before?.let { capitalI(word, it.dropLast(word.length)) } }
-            ?.takeIf { anchor.before?.endsWith(it.typed) == true && allowedFix(it) }
+        // "i" gets its capital before the Enter, which may send it: a chat app sends "I", not "i". So does a contraction nobody
+        // means without its apostrophe: "ok im" sends "ok I'm" (#105).
+        val capital = ending?.let { word -> anchor.before?.let { before ->
+            capitalI(word, before.dropLast(word.length)) ?: sendFix(word, before.dropLast(word.length)) } }
+            ?.takeIf { anchor.before?.endsWith(it.typed) == true && allowedFix(it) && it.word.lowercase() !in hidden }
+        if (correction == null) noteEnded(ending, capital, anchor, "Enter")
         if (capital != null && !edit(EditCause.Autocorrect, capital.typed.length, capital.word)) return
         if (capital == null && automaticSpace == anchor && anchor.before?.endsWith(" ") == true && !edit(EditCause.DropSpace, 1, "")) return
         automaticSpace = null
@@ -1121,6 +1150,8 @@ class Composer(
                 waitForDestination(owner, navigation = true)
             }
             Editor.Enter.Action -> {
+                // A sent message takes its undos with it (#105).
+                (autocorrect ?: shorthandOnly)?.messageSent()
                 learnWord(completed, correction)
                 if (mayLearnFrom(anchor)) keptWords.sent(anchor.before, anchor.selection.end)
                 waitForDestination(owner, navigation = false)
@@ -1721,6 +1752,54 @@ class Composer(
         return TypedCorrector.capitalI(word)?.let { TypedCorrector.Fix(word, it) }
     }
 
+    /** A contraction's missing apostrophe ("im" as "I'm") for an Enter that sends, see [TypedCorrector.contractionFix]. */
+    private fun sendFix(word: String, before: String): TypedCorrector.Fix? =
+        if (intended(before) != null) null else corrector()?.contractionFix(word, before)
+
+    /**
+     * For the debug log (#105): why the typed [word] after [before], which can only be right with an apostrophe ("im") or may
+     * want one ("ill"), ended at [end] with none. Other words log nothing.
+     */
+    private fun skipped(word: String, before: String, end: String) {
+        val log = fixLog ?: return
+        val waits = ApostropheContext.isTarget(word)
+        if (!waits && !com.titankeys.autocorrect.NoisyChannel.isBareContraction(word)) return
+        val corrector = corrector()
+        val reason = when {
+            autocorrect == null -> "Fix typos is off"
+            !field.autocorrect -> "this field turns fixes off"
+            corrector == null -> "the word data hasn't loaded"
+            waits -> if (corrector.awaitsApostrophe(word, before)) "it waits for the words after it" else "it may not wait here"
+            else -> corrector.contractionSkipped(word, before) ?: "it's blocked, refused or hidden from the bar"
+        }
+        log("\"$word\" at $end kept: $reason")
+    }
+
+    /** For the debug log (#105): a Space or mark [end] ended the typed word [ending] at [anchor] with no [fix]. Says why. */
+    private fun noteEnded(ending: String?, fix: TypedCorrector.Fix?, anchor: Snapshot, end: String) {
+        if (fixLog == null || fix != null) return
+        if (ending != null) skipped(ending, anchor.before.orEmpty().dropLast(ending.length), end)
+        else if (corrector() != null) lostTrack(anchor, end)
+    }
+
+    /** For the debug log: why the word that a Space or mark ended at [anchor] wasn't followed as typed, so nothing could fix it. */
+    private fun lostTrack(anchor: Snapshot, end: String) {
+        val log = fixLog ?: return
+        val before = anchor.before
+        val word = before?.let(words::prefix).orEmpty()
+        if (word.isEmpty() || correcting != null) return
+        val raw = manualWord.current()
+        val reason = when {
+            !anchor.available -> "the app gave no text"
+            !anchor.knownSelection -> "the cursor isn't known"
+            anchor.selected -> "text is selected"
+            raw.isEmpty() -> "its letters weren't followed"
+            !before!!.endsWith(raw, ignoreCase = true) -> "the text differs from the letters typed (\"$raw\")"
+            else -> "it isn't a whole typed word"
+        }
+        log("\"$word\" at $end not followed: $reason")
+    }
+
     /** Whether [word] after [before] is the "i" whose capital Backspace took back, see [lowercaseI]. */
     private fun keptLowercase(word: String, before: String) =
         TypedCorrector.capitalI(word) != null && lowercaseI == (before + word).takeLast(Editor.CONTEXT_LENGTH)
@@ -1915,14 +1994,34 @@ class Composer(
             }
             val following = corrector.apostropheFollowing(tail.substring(target.word.length))
             if (following == ApostropheContext.Following.Wait) continue
-            apostropheTargets.remove(target)
-            if (following !is ApostropheContext.Following.Ready) continue
+            if (following !is ApostropheContext.Following.Ready) {
+                apostropheTargets.remove(target)
+                continue
+            }
+            // Its answer is on its way.
+            if (target.asking) return
+            target.asking = true
             val textBefore = before.dropLast(offset)
             val current = epoch
             words.background({ corrector.contextApostrophe(textBefore, target.word, following.after) }) { fixed ->
-                if (current != epoch || hasPendingInput || snapshot() != anchor) return@background
+                target.asking = false
+                if (current != epoch || hasPendingInput || snapshot() != anchor) {
+                    // A key came before the model answered (fast typing): the word keeps waiting and is asked again with the text
+                    // as it is now, not let go (#105). A word the text no longer holds is let go by the next check.
+                    if (target !in apostropheTargets) return@background
+                    if (++target.late > MAX_LATE_ANSWERS) {
+                        apostropheTargets.remove(target)
+                        fixLog?.invoke("\"${target.word}\" kept: the model answered late ${target.late} times")
+                        return@background
+                    }
+                    fixLog?.invoke("\"${target.word}\" answer came after the next key: asked again")
+                    if (!hasPendingInput) checkApostrophes()
+                    return@background
+                }
+                apostropheTargets.remove(target)
                 if (fixed != null && fixed != target.word && words.allowed(fixed) && words.fixAllowed(target.word, fixed)
                     && corrector() != null) addApostrophe(target, fixed, tail, anchor)
+                else fixLog?.invoke("\"${target.word}\" kept: the model wasn't sure enough, had too few words, or the fix is refused")
                 checkApostrophes()
             }
             return
@@ -2224,6 +2323,9 @@ class Composer(
         val prefix = if (addressField) addressPrefix else words.prefix(context)
         val afterAddressPick = pickedAddress != null
         val replacingOldWords = !addressField && !barIdle && !completeUnknownWord && prefix.isNotEmpty()
+        val current = epoch
+        // Whether the lookup below has answered, so the row that stands in for it isn't needed (#103).
+        var answered = false
         // Replace an earlier word's row with the current Space result while the model finds new side choices.
         // An emptied field shows its starters straight away, so the last message's words don't stay on the bar.
         if (addressPrefix.isNotEmpty() || replacingOldWords || barIdle && automaticSpace != anchor && !afterAddressPick) {
@@ -2232,20 +2334,32 @@ class Composer(
             if (pending == null) offerStarts(anchor)
             else {
                 // The row on the bar stays while the lookup runs, its middle now what Space types: a one-word row and then the
-                // full one flickered on every key (code review of 30cba1d6). The side words follow once the lookup answers.
-                val held = if (replacingOldWords) shownRow else emptyList()
-                composition = Composition.Typed(prefix, trailingSpace, anchor, spaceFirst(held, pending.text), pending)
-                show(composition.alternatives, keepFirst = true)
-                barIdle = !replacingOldWords
+                // full one flickered on every key (code review of 30cba1d6). Its side words keep their places until the lookup's
+                // own come. And only a slow lookup gets this row at all: a quick one goes straight from the last row to its own,
+                // as painting both flashed a set in between on almost every key (#103, owner 2026-11-22).
+                val held = if (replacingOldWords) shownRow.drop(1) else emptyList()
+                val standIn = Composition.Typed(prefix, trailingSpace, anchor, spaceFirst(held, pending.text), pending)
+                val idle = !replacingOldWords
+                val paint = {
+                    composition = standIn
+                    show(standIn.alternatives, keepFirst = true)
+                    barIdle = idle
+                }
+                // An address bar's middle word follows each edit at once.
+                if (addressPrefix.isNotEmpty()) paint()
+                else later(STAND_IN_MILLIS) {
+                    if (!answered && current == epoch && !hasPendingInput && snapshot() == anchor &&
+                        (composition is Composition.None || composition is Composition.Starts)) paint()
+                }
             }
         } else if (barForText && before.isEmpty() && after.isEmpty()) offerStarts(anchor)
-        val current = epoch
         completion?.set(true)
         val cancelled = AtomicBoolean(false)
         completion = cancelled
         completionSnapshot = anchor
         words.complete(context, cancelled, field.sentenceCapitalisation && autoCapitalise()) { found ->
             if (cancelled.get() || current != epoch || snapshot() != anchor) return@complete
+            answered = true
             val guided = guideSuggestions(found, prefix, intended(context.dropLast(prefix.length)))
             // While a word of a pair is being typed, its other form waits in the bar's left place (#73): a choice, never a fix. Not
             // in the guide, where that place may hold the guide's word.
@@ -2473,6 +2587,8 @@ class Composer(
         private const val GUIDE_RIGHT_PLACES = 2
         private const val FULL_STOP_MILLIS = 400L
         private const val PREDICTION_DELAY_MILLIS = 60L
+        /** How long a word's lookup may take before the row stands in for it, its middle what Space types (#103, #98). */
+        private const val STAND_IN_MILLIS = 120L
         /** A swipe this soon after the last one may be its other half, so it is also read joined to it. */
         private const val JOIN_CHECK_MILLIS = 150L
         private val STARTERS = listOf("What", "How", "Where")
@@ -2483,6 +2599,10 @@ class Composer(
         private const val EXPANSION_CHOICES = 3
         /** Characters that end a word, so a swiped word right before one needs no space after it. */
         private const val WORD_CLOSERS = ".,!?;:)]}…"
+        /** Shift or Caps Lock in a swipe's meta state: either gives its word a first capital (SwipeTyping.capitalise). */
+        private const val SHIFTED = 193 or 1048576
+        /** How many times a waiting word's answer may come after the next key before the word is let go (#105). */
+        private const val MAX_LATE_ANSWERS = 3
         /** Marks that end a typed word, which autocorrect then checks. */
         private const val TYPED_WORD_ENDS = "$WORD_CLOSERS\"”"
         private val WORD_OPENERS = charArrayOf('"', '\'', '(', '[', '{', '“', '‘')

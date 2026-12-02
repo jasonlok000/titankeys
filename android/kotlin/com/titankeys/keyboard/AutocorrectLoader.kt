@@ -98,8 +98,9 @@ class AutocorrectLoader(private val context: Context, private val typing: SwipeT
                                private val favourites: FavouriteWords) : Lexicon {
         override fun known(word: String) = words.contains(word) || personal(word)
         override fun frequency(word: String) = words.frequencyOf(word)
-        // With a Cantonese input method on, its romanised syllables ("ja", "lor") are the user's own words: never fixed.
-        override fun personal(word: String) = typing.personalWord(word) || typing.cantoneseOn() && CantoneseSyllables.contains(word)
+        // With a Cantonese input method on, its romanised syllables ("ja", "lor") are the user's own words: never fixed. A contraction
+        // without its apostrophe ("im") still gets it (#105).
+        override fun personal(word: String) = typing.personalWord(word) || typing.cantoneseOn() && CantoneseSyllables.keptAsTyped(word)
         override fun earlierWords(): String = typing.earlierWords()
         override fun name(word: String): String? = typing.properName(word) ?: typing.savedSpelling(word)
         override fun preferredSpelling(word: String): String = typing.preferredSpelling(word)

@@ -22,7 +22,7 @@ test("each need opens the exact system screen through the app's own actions", ()
     expect(setup).toContain(screen);
 });
 
-test("each feature's own row says what's off, and the top of Settings leads with what stops typing (#174)", () => {
+test("each feature's own row says what's off, and Notices leads with what stops typing (#174)", () => {
   expect(touchpad).toContain('<Needs list={needs.touchpad(settings)} />');
   expect(touchpad).toContain('<Needs list={needs.scrollBlock(settings).filter(need => need.id === "backService")} />');
   expect(read("app/settings/keys.tsx")).not.toContain("fnAsCtrl");
@@ -31,9 +31,11 @@ test("each feature's own row says what's off, and the top of Settings leads with
   expect(read("app/settings/data/index.tsx")).toContain("<Needs list={needs.contactNames(result.data)} />");
   // Each sits right under its row.
   expect(touchpad.indexOf("needs.scrollBlock")).toBeGreaterThan(touchpad.indexOf("label={scrollLabel}"));
-  // The top: the notice rows, which start with the keyboard and touchpad needs, before every group.
-  expect(settings).toContain("<TopNotices state={settings} />");
-  expect(settings.indexOf("<TopNotices")).toBeLessThan(settings.indexOf('href="/settings/languages"'));
+  // The top: no rows since the owner's design change (2026-12-02, #174); the Notices row counts the notices, which start with
+  // the keyboard and touchpad needs, before every group, and Settings > Notices lists them.
+  expect(settings).toContain("const count = noticeCount(settings);");
+  expect(settings.indexOf("noticesText.rowNote(count)")).toBeLessThan(settings.indexOf('href="/settings/languages"'));
+  expect(read("app/settings/notices.tsx")).toContain("const rows = rowsFor(settings, false);");
   expect(read("lib/notice-rows.tsx")).toContain("[...needs.keyboard(state), ...needs.touchpad(state)]");
 });
 

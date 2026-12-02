@@ -8,6 +8,7 @@ import { Toggle } from "./app-haptics";
 import { KeysDrawing } from "./keys-drawing";
 import { availableSettings, type LanguagePage, type PageSetting } from "./language-page";
 import { Note } from "./note";
+import { badge } from "./new-settings";
 import { type InputMethodEntry, type State, update } from "./titankeys";
 
 export function MethodControls({ im, rows, settings }: {
@@ -19,7 +20,9 @@ export function MethodControls({ im, rows, settings }: {
   const save = useAction(update);
   const options = settings.methodOptions?.[im.id];
   return availableSettings(rows, "input-method", im.id).map(({ id }) => {
+    // French's region is new in 3.0.4 (#154, #146): its row wears the New badge until French's page is left.
     if (id === "variant" && im.variants.length > 1) return <Field key={id} label={pageText.settings.variant}
+      badge={im.id === "fr" ? badge(settings, "frenchRegion") : undefined}
       onPress={() => navigate({ path: "/settings/variant", params: { inputMethod: im.id } })}>{variantLabel(settings, im)}</Field>;
     if (id !== "lazySounds" && id !== "keyPreview") return null;
     return <Toggle key={id} label={pageText.settings[id]} value={options?.[id] ?? (id === "lazySounds")}

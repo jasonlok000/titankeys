@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { IMPORTANCE, TOP_ROWS, allRows, behindLine, names, noticeRows } from "../../lib/notices";
-import { NEW_SETTINGS, groupNote, newOn, withNew } from "../../lib/new-settings";
+import { NEW, NEW_SETTINGS, badge, groupBadge, newOn } from "../../lib/new-settings";
+import { noticesText } from "../../lib/connected-text";
+import { noteLine, parseReleaseNotes, wrapWords } from "../../lib/release-notes-format";
+import { TITANTOOLS_PAGE, titanToolsText } from "../../lib/titantools";
 import { latestBlock, releaseUrl } from "../announcements/release";
 import { problems } from "../announcements/feed";
 import type { Notice } from "../../lib/titankeys";
@@ -29,15 +32,15 @@ test("rows of a kind merge at the top and stay apart on Settings > Notices", () 
     notice("new-settings:3.0.4", "newSettings", "", { count: 3 })];
   const top = noticeRows(list, "https://example.com/release");
   expect(top.map(row => row.line)).toEqual([
-    "Swiping doesn't work in WhatsApp and LINE. Put it on Sliding Mode 1 in the phone's Scroll assistant.",
+    "No swiping in WhatsApp and LINE. Set it to Sliding Mode 1.",
     "TitanKeys 3.0.5 is out.",
     "Updated to 3.0.4: what's new, 3 new settings.",
   ]);
-  expect(top[0].buttons.map(button => button.label)).toEqual(["Open Scroll assistant", "Leave it"]);
+  expect(top[0].buttons.map(button => button.label)).toEqual(["Open Scroll assistant", "Dismiss"]);
   expect(top[0].buttons[1].action).toEqual({ kind: "leave", ids: ["swiping:com.whatsapp", "swiping:jp.naver.line.android"] });
   expect(top[1].buttons[0]).toEqual({ label: "Update", action: { kind: "url", url: "https://example.com/release" } });
   expect(top[2].buttons[0]).toEqual({ label: "What's new", action: { kind: "page", path: "/settings/whats-new" } });
-  // On Settings > Notices each app has its own Leave it, which hides it for that app for good (#142); Updated and its new
+  // On Settings > Notices each app has its own Dismiss, which hides it for that app for good (#142); Updated and its new
   // settings still belong together.
   const apart = noticeRows(list, "", false);
   expect(apart.map(row => row.ids)).toEqual([["swiping:com.whatsapp"], ["swiping:jp.naver.line.android"], ["update:3.0.5"],
@@ -53,7 +56,7 @@ test("a critical update comes first among updates, and new settings alone say ho
   expect(names(["A", "B", "C"])).toBe("A, B and C");
 });
 
-test("the phone settings that stop typing lead, with their own buttons and no Leave it", () => {
+test("the phone settings that stop typing lead, with their own buttons and no Dismiss", () => {
   const need = { id: "enabled", line: "TitanKeys Keyboard is off.", button: "Turn on TitanKeys Keyboard", open: () => {} };
   const rows = allRows([need], [notice("update:3.0.5", "update", "3.0.5")], "");
   expect(rows[0].line).toBe("TitanKeys Keyboard is off.");
@@ -64,9 +67,10 @@ test("the phone settings that stop typing lead, with their own buttons and no Le
   expect(settings).toContain("`Show all (${rows.length})`");
 });
 
-test("the top of Settings: the rows, then Notices (N), then Languages and the groups, each with its line (#173)", () => {
+test("the top of Settings: the rows, then Notices, then Languages and the groups, each with its line (#173)", () => {
   const index = read("app/settings/index.tsx");
-  const order = ["<TopNotices", "noticesText.row(count)", 'href="/settings/languages"', "GROUPS.map", '<Section title="Start over">', "<SupportCard"];
+  const order = ["noticesText.rowNote(count)", 'href="/settings/languages"', "GROUPS.map", "<TitanToolsCard",
+    '<Section title="Start over">', "<SupportCard"];
   for (let i = 1; i < order.length; i++) expect(index.indexOf(order[i - 1])).toBeLessThan(index.indexOf(order[i]));
   for (const page of ["touchpad", "gestures", "keys", "symbols", "snippets", "bar", "look", "data", "help"])
     expect(index).toContain(`page: "/settings/${page}"`);
@@ -83,7 +87,7 @@ test("every setting that was on Settings is still one tap into a group, and old 
     "app/settings/keys.tsx": ["Press twice to lock Shift and Alt", "shiftBackspaceLabel", "altBackspaceLabel", "altSymLabel", "exactTypingTitle"],
     "app/settings/symbols.tsx": ["symbolsStayLabel", "emojiStaysLabel", "largerEmojiLabel", "shortcodesLabel"],
     "app/settings/bar.tsx": ["barLabel", "Hide the bar on an empty home search", "hiddenBarTitle", "barTextSizeTitle"],
-    "app/settings/look.tsx": ["vibrationTitle", "Haptics lab", "accentTitle"],
+    "app/settings/look.tsx": ["hapticsTitle", "Haptics lab", "accentTitle"],
     "app/settings/data/index.tsx": ["pageText.settings.learn", "Names from my contacts", "Saved words", "Blocked words",
       "Back up everything", "Restore", "Remove learned words", "contributeText.settingsLabel", "Typing log"],
     "app/settings/help.tsx": ['"Setup"', '"Guide"', '"Send feedback"', '"About"'],
@@ -106,20 +110,140 @@ test("New badges: the same ids and versions as NewSettings.kt, each on a real pa
   const added = [...kotlin.matchAll(/^\s+"(\w+)" to "([\d.]+)",$/gm)].map(([, id, version]) => [id, version]);
   expect(added.length).toBeGreaterThan(0);
   expect(Object.fromEntries(added)).toEqual(Object.fromEntries(Object.entries(NEW_SETTINGS).map(([id, item]) => [id, item.version])));
+  const folders = new Set(["/settings/data", "/settings/languages"]);
   for (const [id, item] of Object.entries(NEW_SETTINGS)) {
-    const file = item.page === "/settings" ? "app/settings/index.tsx" : `app/settings/${item.page.slice("/settings/".length)}${item.page === "/settings/data" ? "/index" : ""}.tsx`;
+    const file = item.page === "/settings" ? "app/settings/index.tsx" : `app/settings/${item.page.slice("/settings/".length)}${folders.has(item.page) ? "/index" : ""}.tsx`;
     expect(`${id}: ${read(file).length > 0}`).toBe(`${id}: true`);
   }
   expect(newOn(["symbolsStay", "accentColour", "emojiStays"], "/settings/symbols")).toEqual(["symbolsStay", "emojiStays"]);
-  expect(withNew(true, "Close it with Sym or Back.")).toBe("New. Close it with Sym or Back.");
-  expect(withNew(false, "Close it.")).toBe("Close it.");
-  expect(withNew(true)).toBe("New");
-  expect(groupNote(2, "Keep symbols open")).toBe("2 new. Keep symbols open");
-  expect(groupNote(0, "Keep symbols open")).toBe("Keep symbols open");
-  // What's new lists them first, each opening its page.
+  // A real tag, not the word "New." in the grey line (owner, 2026-12-02): a NEW pill after the name, from the Ink patch.
+  expect(NEW).toBe("NEW");
+  expect(badge({ newSettings: ["flickPick"] }, "flickPick")).toBe("NEW");
+  expect(badge({ newSettings: [] }, "flickPick")).toBeUndefined();
+  expect(groupBadge({ newSettings: ["waitForTyping"] }, "/settings/touchpad")).toBe("NEW");
+  expect(groupBadge({ newSettings: ["waitForTyping"] }, "/settings/gestures")).toBeUndefined();
+  // 3.0.4's own settings are on the list (#146: they were missing), each on the page it's on.
+  for (const [id, file] of [["waitForTyping", "app/settings/touchpad.tsx"], ["homeShortcuts", "app/settings/touchpad.tsx"],
+    ["flickPick", "app/settings/gestures.tsx"], ["notices", "app/settings/index.tsx"]]) {
+    expect(NEW_SETTINGS[id]?.version).toBe("3.0.4");
+    if (id !== "notices") expect(read(file)).toContain(`badge={badge(settings, "${id}")}`);
+  }
+  expect(NEW_SETTINGS.frenchRegion?.version).toBe("3.0.4");
+  expect(read("lib/method-card.tsx")).toContain('badge={im.id === "fr" ? badge(settings, "frenchRegion") : undefined}');
+  expect(read("app/settings/languages/language.tsx")).toContain('void settingsOpened(["frenchRegion"])');
+  // No setting page puts the badge in its grey line any more.
+  for (const page of ["touchpad", "gestures", "symbols", "look"]) expect(read(`app/settings/${page}.tsx`)).not.toMatch(/withNew|`\$\{NEW\}/);
+  // The Ink patch draws it: on Toggle, Field and Row, after the name, in the accent colour, read by TalkBack.
+  const patch = read("tools/ink/titankeys.patch");
+  for (const line of ["+  badge?: string;", "+    image, title, titleMaxLines, titleIcon, titleBadge: badge,",
+    "+    fn layout_badge(&mut self, badge: &str, end: f32, line_y: f32, line_height: f32) {",
+    "+        let fill = self.scene.accent(Colour::WHITE);", '+    badge.map_or_else(|| label.to_owned(), |badge| format!("{label}, {badge}"))'])
+    expect(patch).toContain(line);
+  // What's new lists them, each opening its page.
   expect(read("lib/whats-new.tsx")).toContain("onPress={() => navigate(NEW_SETTINGS[id].open as never)}");
   // Badges go as their page is left, not as it opens, so they still show while you look.
   expect(read("lib/notice-rows.tsx")).toContain("useEffect(() => () => void settingsOpened(latest.current), []);");
+});
+
+test("Settings > Notices: Back returns to where a page was opened from, What's new hides once read, no Needs you (#178)", () => {
+  // Ink's navigation: inside one tree a page opens over the page it came from (What's new from Notices goes back to Notices,
+  // not to About), and a page already in the stack is gone back to. Links from outside still get their parents.
+  const patch = read("tools/ink/titankeys.patch");
+  for (const line of ["+        if (parents && action.type === \"push\" && top && !top.page && rootOf(top.path) === rootOf(next.path)) {",
+    "+          return open >= 0 ? current.slice(0, open + 1) : [...current, next];",
+    "+        if (parents && (action.type === \"open\" || current.at(-1)?.path !== parents.at(-1)?.path)) return [...parents, next];"])
+    expect(patch).toContain(line);
+  const notices = read("app/settings/notices.tsx");
+  expect(notices).toContain('{settings.whatsNew && <Row title={text.whatsNew} endIcon={chevronRight} href="/settings/whats-new" />}');
+  expect(read("app/settings/whats-new.tsx")).toContain("useEffect(() => () => { if (unread) void markNotesSeen(); }, [unread]);");
+  expect(JSON.stringify(noticesText)).not.toContain("Needs you");
+});
+
+test("a basic notice system: no warning rows on top of Settings, Dismiss, short lines (#174 design change)", () => {
+  const index = read("app/settings/index.tsx");
+  expect(index).not.toContain("TopNotices");
+  expect(index).not.toContain("NoticeRowView");
+  // The Notices row is accented with the count while there are notices.
+  expect(index).toContain('badge={count > 0 ? String(count) : groupBadge(settings, "/settings")}');
+  expect(read("lib/notice-rows.tsx")).not.toContain("export function TopNotices");
+  expect(noticesText.earlier).toBe("Earlier");
+  const everyKind = [notice("swiping:a", "swipingOff", "WhatsApp"), notice("update:9.9.9", "update", "9.9.9", { critical: true }),
+    notice("enter:b", "enterBlocked", "Reddit"), notice("english", "englishOnly"), notice("updated:9.9.9", "updated", "9.9.9"),
+    notice("new-settings:9.9.9", "newSettings", "", { count: 12 }), notice("request:c", "request", "Become a tester")];
+  for (const row of noticeRows(everyKind, "", false)) {
+    // One short line each, so nothing is cut off; every one but the phone's own needs can be dismissed.
+    expect(`${row.line} ${row.line.length <= 60}`).toBe(`${row.line} true`);
+    expect(row.buttons.at(-1)?.label).toBe("Dismiss");
+  }
+  expect(JSON.stringify(noticeRows(everyKind))).not.toContain("Leave it");
+});
+
+test("Settings > Notices reads like notifications: cards, then Earlier, then the News settings (#174 addition)", () => {
+  const page = read("app/settings/notices.tsx");
+  const order = ["rows.map(row => <NoticeCard", "current.map(entry => <NewsCard", "<Section title={text.earlier}>",
+    "<NewsSettings state={connected.data} />"];
+  for (let i = 1; i < order.length; i++) expect(page.indexOf(order[i - 1])).toBeLessThan(page.indexOf(order[i]));
+  expect(page).not.toMatch(/Needs you|From TitanKeys|text\.needs|NoticeRowView|LeftAlone/);
+  // Each card: an icon, a short title, a short line and its buttons, the action filled and Dismiss outlined.
+  const list = [notice("swiping:a", "swipingOff", "WhatsApp"), notice("update:9.9.9", "update", "9.9.9"),
+    notice("updated:9.9.9", "updated", "9.9.9"), notice("new-settings:9.9.9", "newSettings", "", { count: 3 }),
+    notice("enter:b", "enterBlocked", "Reddit"), notice("english", "englishOnly")];
+  const cards = noticeRows(list, "https://example.com", false);
+  expect(cards.map(card => [card.icon, card.title, card.text])).toEqual([
+    ["warning", "No swiping in WhatsApp", "Set it to Sliding Mode 1 in Scroll assistant."],
+    ["update", "TitanKeys 9.9.9 is out", "Get the latest fixes."],
+    ["warning", "Enter can't send in Reddit", "Enter makes a new line there instead."],
+    ["news", "Swiping is English only", "Your other languages get it later."],
+    ["good", "Updated to 9.9.9", "See what's new, and 3 new settings."],
+  ]);
+  for (const card of cards) {
+    expect(card.title.length).toBeLessThanOrEqual(40);
+    expect(card.text.length).toBeLessThanOrEqual(50);
+  }
+  const need = { id: "enabled", line: "TitanKeys Keyboard is off in Android, so none of this works yet.", button: "Turn on", open: () => {} };
+  expect(allRows([need], [], "")[0]).toMatchObject({ icon: "warning", title: "TitanKeys is off" });
+  const card = read("lib/notice-card.tsx");
+  expect(card).toContain("fill: filled ? accent : surface, onPress: button.onPress");
+  expect(card).toContain('const GLYPHS: Record<NoticeIcon, string> = { warning: "!", update: "↑", news: "i", good: "★" };');
+  // News entries are cards too, and their switch and permission sit apart.
+  const feed = read("lib/news-feed.tsx");
+  expect(feed).toContain('<NoticeCard icon="news" title={entry.title} text={entry.text} buttons={buttons} earlier={entry.dismissed} />');
+  expect(feed).toContain("<Section title={text.settings}>");
+});
+
+test("the Notices row on the top of Settings counts what's there (#182)", () => {
+  expect(noticesText.rowNote(0)).toBe("All clear");
+  expect(noticesText.rowNote(1)).toBe("1 notice");
+  expect(noticesText.rowNote(2)).toBe("2 notices");
+  expect(read("app/settings/index.tsx")).toContain("subtitle={noticesText.rowNote(count)}");
+});
+
+test("Settings' TitanTools card opens TitanTools, or its download page (#182)", () => {
+  expect(titanToolsText.section).toBe("TitanTools");
+  expect(TITANTOOLS_PAGE).toBe("https://everyones-niche.com/titankeys/#tools");
+  expect(JSON.stringify(titanToolsText)).not.toMatch(/Titan Tools|best/);
+  const card = read("lib/titantools-card.tsx");
+  expect(card).toContain("if (!(await openTitanTools().catch(() => false))) await openURL(TITANTOOLS_PAGE);");
+  expect(card).toContain("const button = installed ? text.open : text.get;");
+  const adapters = read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt");
+  expect(adapters).toContain('"openTitanTools" -> {');
+  expect(adapters).toContain('.put("titanTools", activity.packageManager.getLaunchIntentForPackage(TitanToolsLink.PACKAGE) != null)');
+  // Android only lets TitanKeys see TitanTools because the manifest asks for it.
+  expect(read("android/src/main/AndroidManifest.xml")).toContain('<package android:name="com.everyonesniche.titantools" />');
+});
+
+test("What's new: the summary as a highlight card on top, then the sections, every note a plain bullet (#180)", () => {
+  const whatsNew = read("lib/whats-new.tsx");
+  expect(whatsNew).toContain("{newest?.summary ? <Highlight version={newest.version} summary={newest.summary} /> : null}");
+  expect(whatsNew.indexOf("<Highlight version")).toBeLessThan(whatsNew.indexOf("notes.sections.map"));
+  expect(whatsNew).not.toContain("<Topic");
+  expect(whatsNew).toContain("<Note key={note.title}>{`• ${noteLine(note)}`}</Note>");
+  const notes = parseReleaseNotes("# 1.0.2\n> Quicker, calmer.\n## New\n- Search: Finds things.\n- Plain");
+  expect(notes.summary).toBe("Quicker, calmer.");
+  expect(notes.sections[0].notes.map(noteLine)).toEqual(["Search: Finds things.", "Plain"]);
+  expect(wrapWords("Restructured settings, notices for what needs you, and lots of fixes.", 30))
+    .toEqual(["Restructured settings, notices", "for what needs you, and lots", "of fixes."]);
+  expect(wrapWords("", 10)).toEqual([]);
 });
 
 test("the update notice: the feed's latest block, the report form's line and the app-open check (#137)", () => {

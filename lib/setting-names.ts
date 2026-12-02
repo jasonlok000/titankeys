@@ -23,15 +23,21 @@ export const tapKeysTitle = "Type by tapping the keys";
 /** Exact typing (#173): it says what it's for, terminals and remote desktops. Settings > Keys. */
 export const exactTypingTitle = "Exact typing for terminals (experimental)";
 
-/** Haptics, in words new users know (#173). The page's subtitle still says "haptics". Settings > Look and feel. */
-export const vibrationTitle = "Vibration";
+/**
+ * Settings > Look and feel > Haptics, and the keyboard's quick setting. Never "vibration" in what people read (owner, 2026-12-02,
+ * #182: "don't call it vibration, call it haptics, everywhere").
+ */
+export const hapticsTitle = "Haptics";
 
 /** Settings > Symbols and emoji. */
 export const shortcodesLabel = "Type :name: for an emoji";
 
-/** Under Scroll assistant, only while it's off: the home screen keeps the phone's shortcuts (#148). On to start. */
+/**
+ * A sub-setting of Scroll assistant, only while it's off: the home screen keeps the phone's shortcuts (#148). On to start. Its
+ * note says it's the fix for shortcuts that don't work, and that Scroll assistant stays on there (owner, 2026-12-02). F: draft.
+ */
 export const homeShortcutsLabel = "Keep the home screen's shortcuts";
-export const homeShortcutsNote = "Letter shortcuts, Space to home and typing to search work there.";
+export const homeShortcutsNote = "Turn this on if the home screen's letter shortcuts or Space to home aren't working. Scroll assistant stays on for the home screen.";
 
 /** A new text box waits for you, as after Back (#134). Off to start. */
 export const waitLabel = "Wait for me to start typing";

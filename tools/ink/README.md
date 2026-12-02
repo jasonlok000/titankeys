@@ -15,7 +15,11 @@ It adds:
   short value, with a clear gap, instead of running into it. A long value still wraps under the label.
 - A screen's `note` at the theme's subtitle size, so fine print is never smaller than a subtitle.
 - A short fade under the header, so content scrolls away softly instead of being cut.
-- `setRouteParents`, so a link into a Settings page lands with its parent pages under it, and ← goes up.
+- `setRouteParents`, so a link into a Settings page lands with its parent pages under it, and ← goes up. A page opened from
+  another page in the same tree opens over it, so Back goes back to where it was opened from (a page reached from more than
+  one place, #178), and a page already in the stack is gone back to instead of opened twice.
+- `badge` on `Toggle`, `Field` and `Row`: a small pill in the accent colour after the name, such as "NEW" on a new setting
+  (#146). The name wraps early enough to leave room for it, and TalkBack reads it after the name.
 - `appBaseContext`, which the app defines beside `createAppNativeAdapters`: the activity's base context, so TitanKeys can keep
   Ink's activity at fixed sizes whatever the phone's display size or font size.
 - `autoCapitalise={false}` on `TextInput`: the field asks the keyboard for no capitals. Ink always asked for a capital at each

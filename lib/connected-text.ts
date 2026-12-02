@@ -7,31 +7,31 @@
  */
 export const newsText = {
   title: "News",
-  /** Settings > Notices' section for the feed (#174). */
-  from: "From TitanKeys",
+  /** Settings > Notices' section for the feed's own settings, below every notice (#174, owner 2026-12-02). */
+  settings: "News settings",
   subtitle: "New versions and anything else worth knowing.",
   toggle: "Show news",
   toggleNote: "TitanKeys checks for news once a day, and when you open it. It doesn't send anything about you.",
   allow: "Allow notifications",
   allowReason: "News shows up as a silent notification, and never while you're typing.",
-  empty: "Nothing new right now.",
-  hide: "Don't show again",
-  hidden: "Hidden",
 };
 
 /**
- * Settings > Notices (#174): everything that needs you, the News feed, and what you left alone, so a notice is always findable even
- * after "Leave it" was tapped in a rush. F: draft.
+ * Settings > Notices (#174): every current notice and news entry as a notification card, then Earlier (what you dismissed), then
+ * the News settings, so a notice is always findable even after Dismiss was tapped in a rush. Since 2026-12-02 (owner) it's the
+ * only place warnings show in Settings, and it reads like notifications. F: draft.
  */
 export const noticesText = {
   title: "Notices",
-  subtitle: "What needs you, news from us, and what you left alone.",
-  /** The row near the top of Settings, with the count: "Notices (2)". */
-  row: (count: number) => count > 0 ? `Notices (${count})` : "Notices",
-  rowNote: "Warnings, updates and news",
-  needs: "Needs you",
-  nothing: "Nothing needs you right now.",
-  left: "Left alone",
+  subtitle: "What needs a look, and news from us.",
+  /** The row near the top of Settings counts what's there: "1 notice", "2 notices" (owner, 2026-12-02, #182). */
+  rowNote: (count: number) => count === 0 ? "All clear" : count === 1 ? "1 notice" : `${count} notices`,
+  /** With no current notice or news (the owner didn't like a "Needs you" heading, 2026-12-02, #178). */
+  nothing: "All clear. Nothing to sort out.",
+  /** Dismissed notices and news, faded (it was "Left alone"; Dismiss was "Leave it", owner 2026-12-02, #174). */
+  earlier: "Earlier",
+  /** An earlier notice's button: it's current again. */
+  bringBack: "Bring back",
   whatsNew: "What's new",
 };
 

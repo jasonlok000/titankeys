@@ -85,7 +85,7 @@ test("flick up to pick a word is its own setting, off by default, and picks only
   const adapters = read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt");
   expect(adapters).toContain('.put("flickPick", TypingSettings.flickPick(activity))');
   expect(adapters).toContain('"flickPick" -> TypingSettings.flickPick(activity, value as Boolean)');
-  expect(read("app/settings/gestures.tsx")).toContain("<Toggle label={flickPickLabel} subtitle={flickPickNote(settings.swipeTyping)} value={settings.flickPick}");
+  expect(read("app/settings/gestures.tsx")).toContain("<Toggle label={flickPickLabel} badge={badge(settings, \"flickPick\")} subtitle={flickPickNote(settings.swipeTyping)} value={settings.flickPick}");
   // A pick is never part of a word.
   expect(read("android/kotlin/com/titankeys/keyboard/SwipePieces.kt")).toMatch(/if \(outcome\.picks >= 0\) \{\s*last = null\s*return outcome\s*\}/);
 });

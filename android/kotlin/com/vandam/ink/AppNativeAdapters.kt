@@ -64,6 +64,7 @@ import com.titankeys.keyboard.UpdateNotice
 import com.titankeys.keyboard.NewSettings
 import com.titankeys.keyboard.NoticeBoard
 import com.titankeys.keyboard.Notices
+import com.titankeys.keyboard.TitanToolsLink
 import com.titankeys.connected.Announcements
 import com.titankeys.support.SupportBilling
 import com.titankeys.support.SupportBoard
@@ -604,6 +605,13 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
                     NewSettings.open(activity, ids)
                     "null"
                 }
+                // Settings' TitanTools card (#182): opens TitanTools when it's installed, and says whether it did, so the app
+                // opens its download page when it isn't.
+                "openTitanTools" -> {
+                    val launch = activity.packageManager.getLaunchIntentForPackage(TitanToolsLink.PACKAGE)
+                    launch?.let { activity.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    (launch != null).toString()
+                }
                 // The app came to the front: the feed is asked for at most every 10 minutes, for the update notice (#137).
                 "checkFeed" -> {
                     Thread {
@@ -811,6 +819,8 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
             // The front page decides from these whether this is a Titan 2 Elite (lib/front.ts).
             .put("touchpadFunction", systemProperty("ro.agui.touchpad_function"))
             .put("device", Build.DEVICE ?: "")
+            // Settings' TitanTools card says Open or Get (#182).
+            .put("titanTools", activity.packageManager.getLaunchIntentForPackage(TitanToolsLink.PACKAGE) != null)
             .put("fakeOtherPhone", AppBuild.kind(activity) == "debug" && appPreferences().getBoolean(FAKE_OTHER_PHONE, false))
             .put("phoneWarningSeen", appPreferences().getBoolean(PHONE_WARNING_SEEN, false))
             .put("overlayOnList", PhoneSetup.onList(activity, SetupPart.Overlay))

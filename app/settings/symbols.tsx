@@ -3,7 +3,7 @@ import { Toggle } from "../../lib/app-haptics";
 import { state, update } from "../../lib/titankeys";
 import { emojiStaysLabel, largerEmojiLabel, panelStaysNote, shortcodesLabel, symbolsStayLabel } from "../../lib/setting-names";
 import { useOpened } from "../../lib/notice-rows";
-import { withNew } from "../../lib/new-settings";
+import { badge } from "../../lib/new-settings";
 
 export const symbolsTitle = "Symbols and emoji";
 export const symbolsNote = "Keep symbols or emoji open, larger emoji, :name:";
@@ -18,13 +18,12 @@ export default function Symbols() {
   useOpened(result.status === "ready" ? result.data : null, "/settings/symbols");
   if (result.status !== "ready") return <Screen title={symbolsTitle} />;
   const settings = result.data;
-  const fresh = (id: string) => settings.newSettings.includes(id);
   return <Screen title={symbolsTitle}>
-    <Toggle label={symbolsStayLabel} subtitle={withNew(fresh("symbolsStay"), panelStaysNote)} value={settings.symbolsStay}
+    <Toggle label={symbolsStayLabel} badge={badge(settings, "symbolsStay")} subtitle={panelStaysNote} value={settings.symbolsStay}
       onChange={symbolsStay => save.run({ symbolsStay })} />
-    <Toggle label={emojiStaysLabel} subtitle={withNew(fresh("emojiStays"), panelStaysNote)} value={settings.emojiStays}
+    <Toggle label={emojiStaysLabel} badge={badge(settings, "emojiStays")} subtitle={panelStaysNote} value={settings.emojiStays}
       onChange={emojiStays => save.run({ emojiStays })} />
-    <Toggle label={largerEmojiLabel} subtitle={withNew(fresh("largerEmoji"))} value={settings.largerEmoji}
+    <Toggle label={largerEmojiLabel} badge={badge(settings, "largerEmoji")} value={settings.largerEmoji}
       onChange={largerEmoji => save.run({ largerEmoji })} />
     <Toggle label={shortcodesLabel} value={settings.shortcodes} onChange={shortcodes => save.run({ shortcodes })} />
   </Screen>;

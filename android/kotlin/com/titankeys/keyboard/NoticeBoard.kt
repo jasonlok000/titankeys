@@ -88,6 +88,19 @@ internal object NoticeBoard {
         }.keys.toList()
     }
 
+    /**
+     * The new settings among [fresh] that show in this setup, so a badge, and the notice's count, never points at a setting you
+     * can't see: Keep the home screen's shortcuts shows only with TitanKeys' Scroll assistant off ([scrollAssistantOff], #148),
+     * and French's region only with French on ([inputMethods], #154).
+     */
+    fun shown(fresh: List<String>, scrollAssistantOff: Boolean, inputMethods: Collection<String>): List<String> = fresh.filter { id ->
+        when (id) {
+            "homeShortcuts" -> scrollAssistantOff
+            "frenchRegion" -> "fr" in inputMethods
+            else -> true
+        }
+    }
+
     /** Seen days as kept in preferences, "20423,20424", and back. Anything unreadable counts as never seen. */
     fun readDays(text: String?): List<Long> = text.orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }
     fun writeDays(days: List<Long>): String = days.joinToString(",")

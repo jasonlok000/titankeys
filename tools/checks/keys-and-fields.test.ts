@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { homeShortcutsLabel, scrollLabel, waitLabel } from "../../lib/setting-names";
+import { homeShortcutsLabel, homeShortcutsNote, scrollLabel, waitLabel } from "../../lib/setting-names";
 
 // 3.0.4's keys and fields: number-only fields (#165), boxes that wait (#134, #147), the home screen's shortcuts (#148), exact
 // typing in English (#108), the Android Auto crash (#141) and a swipe trail left on the bar (#168). The decisions themselves have
@@ -138,6 +138,11 @@ test("#134 and #148: the settings, their defaults and where they show", () => {
   expect(home).toBeGreaterThan(scroll);
   expect(touchpad.slice(scroll, home).match(/<Toggle/g)?.length).toBe(1);
   expect(homeShortcutsLabel).toBe("Keep the home screen's shortcuts");
+  // A sub-setting of Scroll assistant, worded as the fix to turn on, saying Scroll assistant stays on for the home screen
+  // (owner, 2026-12-02); nothing between it and Scroll assistant.
+  expect(homeShortcutsNote).toMatch(/^Turn this on if .*aren't working\./);
+  expect(homeShortcutsNote).toContain("Scroll assistant stays on for the home screen");
+  expect(touchpad.slice(scroll, home)).not.toContain("<Needs");
   expect(waitLabel).toBe("Wait for me to start typing");
   expect(read("app/settings/guide-boring.tsx")).toContain(homeShortcutsLabel);
   expect(scrollLabel).toBe("Scroll assistant");

@@ -5,7 +5,7 @@ import { homeShortcutsLabel, homeShortcutsNote, scrollLabel, swipeTrailLabel, ta
 import pageText from "../../tools/im/page-text.json";
 import { Needs, needs, useRecheck } from "../../lib/system-needs";
 import { useOpened } from "../../lib/notice-rows";
-import { withNew } from "../../lib/new-settings";
+import { badge } from "../../lib/new-settings";
 import { tapKeysLabel } from "./tap-keys";
 
 export const touchpadTitle = "Swiping and touchpad";
@@ -23,24 +23,24 @@ export default function Touchpad() {
   useOpened(result.status === "ready" ? result.data : null, "/settings/touchpad");
   if (result.status !== "ready") return <Screen title={touchpadTitle} />;
   const settings = result.data;
-  const fresh = (id: string) => settings.newSettings.includes(id);
   return <Screen title={touchpadTitle}>
     {/* What stops the touchpad reaching TitanKeys at all (lib/system-needs.tsx). */}
     <Needs list={needs.touchpad(settings)} />
     {/* Swipes type words in English only. */}
     <Toggle label={pageText.settings.swipe} value={settings.swipeTyping} onChange={swipeTyping => save.run({ swipeTyping })} />
-    {settings.swipeTyping && <Toggle label={swipeTrailLabel} subtitle={withNew(fresh("swipeTrail"))} value={settings.swipeTrail}
+    {settings.swipeTyping && <Toggle label={swipeTrailLabel} badge={badge(settings, "swipeTrail")} value={settings.swipeTrail}
       onChange={swipeTrail => save.run({ swipeTrail })} />}
     <Field label={tapKeysTitle} href="/settings/tap-keys">{tapKeysLabel(settings)}</Field>
     <Toggle label={scrollLabel} value={!settings.touchpadOnlyInFields}
       onChange={scroll => save.run({ touchpadOnlyInFields: !scroll })} />
+    {/* A sub-setting of Scroll assistant, right under it and only while it's off, which is what stops the home screen's
+        shortcuts; worded as the fix for that (owner, 2026-12-02, #148). On to start. */}
+    {settings.touchpadOnlyInFields && <Toggle label={homeShortcutsLabel} badge={badge(settings, "homeShortcuts")}
+      subtitle={homeShortcutsNote} value={settings.homeShortcuts} onChange={homeShortcuts => save.run({ homeShortcuts })} />}
     {/* Only Accessibility here: the overlay shows above, and the keyboard itself under Setup. */}
     <Needs list={needs.scrollBlock(settings).filter(need => need.id === "backService")} />
-    {/* Only with Scroll assistant off, which is what stops the home screen's shortcuts; on to start (#148). */}
-    {settings.touchpadOnlyInFields && <Toggle label={homeShortcutsLabel} subtitle={homeShortcutsNote} value={settings.homeShortcuts}
-      onChange={homeShortcuts => save.run({ homeShortcuts })} />}
     {/* Off to start (#134, #147): a chat's message box is selected as it opens, and the keys should still scroll it. */}
-    <Toggle label={waitLabel} subtitle={waitNote} value={settings.waitForTyping}
+    <Toggle label={waitLabel} badge={badge(settings, "waitForTyping")} subtitle={waitNote} value={settings.waitForTyping}
       onChange={waitForTyping => save.run({ waitForTyping })} />
     {/* Key calibration is only in TitanKeys Debug, as the Haptics lab is, so it shows with the Haptics lab. */}
     {settings.hapticsLab && <Field label="Key calibration" onPress={() => void showKeyCalibration()} />}

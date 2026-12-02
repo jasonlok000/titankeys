@@ -12,7 +12,8 @@ enum class QuickSetting(val key: String, val label: String, val title: String) {
     SuggestionBar("W", "Bar", "Show the bar"),
     AutoCapitalise("C", "Caps", "Capital letter to start a sentence"),
     AutoPunctuation("D", "Dot", "Double Space types a full stop"),
-    Vibration("V", "Vib", "Vibration"),
+    /** Haptics, never "vibration" in what people read (owner, 2026-12-02, #182). V is the key it has always had. */
+    Vibration("V", "Hap", "Haptics"),
     HoldSymbols("H", "Hold", "Hold a letter for its symbol"),
     CursorControl("M", "Move", "Space taps move and select"),
     DoublePressLocks("L", "Lock", "Press twice to lock Shift and Alt"),

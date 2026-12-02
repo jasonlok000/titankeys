@@ -59,6 +59,20 @@ export function parseReleaseNotes(text: string): ReleaseNotes {
   return { version, summary, skip, draft, sections: sections.filter(section => section.notes.length > 0), unknown };
 }
 
+/** A note as What's new shows it (#180: every note a plain bullet, none expandable): its title and detail on one line. */
+export const noteLine = (note: ReleaseNote) => note.detail ? `${note.title}: ${note.detail}` : note.title;
+
+/** [text] in lines of at most [chars] characters, broken at spaces, for a canvas, whose text doesn't wrap. */
+export function wrapWords(text: string, chars: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + 1 + word.length <= chars) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
+
 /** The longest summary: it fits the News text with the longest line added (600), and reads as one bar line. */
 export const SUMMARY_MAX = 160;
 

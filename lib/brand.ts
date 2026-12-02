@@ -8,6 +8,8 @@ import { state } from "./titankeys";
  */
 /** The one accent: titles, section labels, values and what's on. */
 const ORANGE = "#EF804E";
+/** The swipe line in TitanTools' logo (Settings' TitanTools card, #182): the logo's own orange, whatever the accent. */
+export const LOGO_ORANGE = ORANGE;
 /** Every background. */
 export const BLACK = "#000000";
 /** Primary text. */

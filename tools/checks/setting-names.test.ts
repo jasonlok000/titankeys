@@ -70,9 +70,14 @@ test("the renames (#173) are the one name of each, in Settings, on its page and 
   expect(names.exactTypingTitle).toBe("Exact typing for terminals (experimental)");
   expect(read("app/settings/exact-apps.tsx")).toContain("title={exactTypingTitle}");
   expect(guide).toContain(`Settings > Keys > ${names.exactTypingTitle}`);
-  expect(names.vibrationTitle).toBe("Vibration");
-  expect(read("app/settings/haptics.tsx")).toContain("title={vibrationTitle}");
-  expect(guide).toContain("Settings > Look and feel > Vibration");
+  // Haptics, never "vibration", in anything people read (owner, 2026-12-02, #182).
+  expect(names.hapticsTitle).toBe("Haptics");
+  expect(read("app/settings/haptics.tsx")).toContain("title={hapticsTitle}");
+  expect(guide).toContain("Settings > Look and feel > Haptics");
+  const shown = [...pages, "app/settings/guide-boring.tsx", "lib/setting-names.ts", "lib/haptics.ts", "lib/whats-new.tsx"]
+    .map(read).join("\n").replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "");
+  expect(shown).not.toMatch(/vibrat/i);
+  expect(read("android/kotlin/com/titankeys/keyboard/QuickSetting.kt")).toContain('Vibration("V", "Hap", "Haptics")');
   expect(pageText.typing.fixes).toBe("Fix typos as I type");
   expect(guide).toContain("Turn off Fix typos as I type");
   // Gone: the Typing page as a place, Editing, and a second Swipe to type words on a language's page.

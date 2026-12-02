@@ -1,38 +1,12 @@
-import { Field, Row, Screen, Section, Stack, navigate, openURL, useAction, useSnapshot } from "ink";
-import { Toggle } from "../../lib/app-haptics";
-import { arrowOutward, chevronRight } from "ink/icons";
-import { allowNotifications, connectedState, dismissEntry, type NewsEntry, setAnnouncements } from "../../lib/connected";
+import { useEffect } from "react";
+import { Screen, replace } from "ink";
 import { newsText as text } from "../../lib/connected-text";
-import { Note } from "../../lib/note";
 
+/**
+ * The old News page: it folded into Settings > Notices, as "From TitanKeys" (#174). A link here, from a notification shown before
+ * 3.0.4 or a feed entry, lands there.
+ */
 export default function News() {
-  const result = useSnapshot(connectedState);
-  const save = useAction(setAnnouncements);
-  if (result.status !== "ready") return <Screen title={text.title} subtitle={text.subtitle} />;
-  const state = result.data;
-  return <Screen title={text.title} subtitle={text.subtitle}>
-    <Section title={text.title}>
-      <Toggle label={text.toggle} subtitle={text.toggleNote} value={state.announcements} onChange={on => save.run(on)} />
-      {state.announcements && !state.notificationsAllowed && <Stack gap={8}>
-        <Field label={text.allow} onPress={() => void allowNotifications()}>{""}</Field>
-        <Note>{text.allowReason}</Note>
-      </Stack>}
-    </Section>
-    {state.entries.length === 0
-      ? <Note>{text.empty}</Note>
-      : state.entries.map(entry => <Entry key={entry.id} entry={entry} />)}
-  </Screen>;
-}
-
-function Entry({ entry }: { entry: NewsEntry }) {
-  const action = entry.action;
-  return <Section title={entry.title}>
-    <Note>{entry.text}</Note>
-    {action && (action.url
-      ? <Row title={action.label} endIcon={arrowOutward} onPress={() => void openURL(action.url)} />
-      : <Row title={action.label} endIcon={chevronRight} onPress={() => navigate(action.page as never)} />)}
-    {entry.dismissed
-      ? <Field label={text.hidden}>{""}</Field>
-      : <Field label={text.hide} onPress={() => void dismissEntry(entry.id)}>{""}</Field>}
-  </Section>;
+  useEffect(() => replace("/settings/notices"), []);
+  return <Screen title={text.title} />;
 }

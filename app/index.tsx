@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Canvas, CanvasIcon, CanvasText, Screen, Stack, Text, back, navigate, replace, useSnapshot } from "ink";
 import { arrowOutward } from "ink/icons";
-import { cancelPlayground, markNotesSeen, markPhoneWarningSeen, onAppWindow, openGuide, openPlayground, state } from "../lib/titankeys";
+import { cancelPlayground, checkFeed, markNotesSeen, markPhoneWarningSeen, onAppWindow, openGuide, openPlayground, state } from "../lib/titankeys";
+import { frontLines } from "../lib/notice-rows";
 import { INK, useAccent } from "../lib/brand";
 import { connectedState, declineContributions, setContribute } from "../lib/connected";
 import { openSupport } from "../lib/support";
@@ -87,6 +88,10 @@ function PhoneWarning() {
  * then goes back, to the /end page under it, which opens the end again (owner, 2026-11-13).
  */
 export function FrontPage({ fromEnd = false }: { fromEnd?: boolean }) {
+  // The notices' rows at the top of the playground (#174): the same as the top of Settings, as they are when it opens.
+  const result = useSnapshot(state);
+  const notices = useRef<string[]>([]);
+  notices.current = result.status === "ready" && !fromEnd ? frontLines(result.data) : [];
   useEffect(() => {
     let here = true;
     // Set as a playground button moves to its page, so that the app's window coming to the front then opens nothing.
@@ -98,8 +103,10 @@ export function FrontPage({ fromEnd = false }: { fromEnd?: boolean }) {
       stop();
       stop = openPlayground(action => {
         if (!here) return;
-        if (action === "settings" || action === "guide" || action === "support") leaving = true;
+        if (action === "settings" || action === "guide" || action === "support" || action === "notices") leaving = true;
         if (action === "settings") replace("/settings");
+        // A touch on the notices' rows: Settings > Notices, with the top of Settings under it (lib/settings-tree.ts).
+        else if (action === "notices") navigate("/settings/notices");
         else if (action === "support") void openSupport("page");
         // The guide is a page in Settings, so Ink opens it over the top of Settings (lib/settings-tree.ts): ← goes up there.
         else if (action === "guide") navigate("/settings/guide");
@@ -110,7 +117,7 @@ export function FrontPage({ fromEnd = false }: { fromEnd?: boolean }) {
         // Something else closed it, perhaps while this window was already in front. A link into the app closes it too, so
         // this waits a moment for such a link to move to its own page first.
         else setTimeout(() => { if (here && !leaving) open(); }, REOPEN_DELAY_MILLIS);
-      }, fromEnd);
+      }, fromEnd, notices.current);
     };
     open();
     const stopWindow = onAppWindow(() => { if (here && !leaving) open(); });
@@ -127,6 +134,8 @@ export function FrontPage({ fromEnd = false }: { fromEnd?: boolean }) {
 export default function Home() {
   const result = useSnapshot(state);
   const connected = useSnapshot(connectedState);
+  // Opening the app checks for a newer version (#137), at most every 10 minutes.
+  useEffect(checkFeed, []);
   if (result.status !== "ready") return <Screen />;
   const { version, whatsNew, guideDue } = result.data;
   if (!guideDue && result.data.setupRepairDue) return <Screen />;
@@ -134,7 +143,7 @@ export default function Home() {
   if (choice === "warning") return <PhoneWarning />;
   if (choice === "setup") return <SetupStart first={guideDue} />;
   if (choice === "guide") return <GuideStart />;
-  if (whatsNew && hasReleaseNotes(version)) return <WhatsNew version={version} from={result.data.notesFrom} onClose={() => void markNotesSeen()} />;
+  if (whatsNew && hasReleaseNotes(version)) return <WhatsNew version={version} from={result.data.notesFrom} fresh={result.data.newSettings} onClose={() => void markNotesSeen()} />;
   // The guide offers data contributions once, at its end. The answer can change any time in Settings. The playground
   // waits for this answer, so that it does not open only to close again.
   if (connected.status === "loading") return <Screen />;

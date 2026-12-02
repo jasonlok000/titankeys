@@ -8,10 +8,11 @@ import { chineseLabel } from "../chinese";
 import { MethodCard, MethodControls, MethodGroups } from "../../../lib/method-card";
 import { availableSettings, languagePage, languagesOf, languagesOn, stageOf } from "../../../lib/language-page";
 import { guidePracticeLabel, textFor } from "../../../lib/language-copy";
+import { FixesAndPunctuation } from "../../../lib/fixes-punctuation";
 
 /**
- * One language: its input methods, each with a switch, and its own options (English's spelling, Chinese's characters). The
- * route's `language` parameter is the language's id. the user keeps at least one input method on.
+ * One language: its input methods, each with a switch, its own options (English's spelling, Chinese's characters), and its fixes
+ * and punctuation (#173). The route's `language` parameter is the language's id. the user keeps at least one input method on.
  */
 export default function LanguagePage() {
   const { language: routeLanguage } = useRouteParams();
@@ -65,6 +66,8 @@ export default function LanguagePage() {
     {!single && <Note accessible>{pageText.list.count.replace("{n}", String(on.length)).replace("{max}", String(methods.length))}</Note>}
     {languagesFull && <Note accessible>{pageText.page.languagesFull}</Note>}
     {methodsFull && methods.length > MAX_PER_LANGUAGE && <Note accessible>{pageText.page.methodsFull}</Note>}
+    {/* Its fixes and punctuation, which the Typing page held (#173): one place per language. */}
+    <FixesAndPunctuation settings={settings} language={language} />
     <Field label={guidePracticeLabel(language.id)}
       onPress={() => navigate({ path: "/settings/languages/guide", params: { language: language.id } })} />
   </Screen>;

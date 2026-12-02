@@ -78,7 +78,7 @@ internal enum class SetupPart(val title: String, val body: String, val action: S
     // Not now moves on, and the guide never asks again.
     // Its help shows if Android says no. F (docs/words-m1.md).
     Contacts("Teach it your contacts' names.", "Names swipe and get fixed right. They never leave your phone.", "Use my contacts",
-        "Android said no. You can turn it on later in Settings > Setup.", skip = "Not now", guideOnly = true),
+        "Android said no. You can turn it on later in Settings > Help and feedback > Setup.", skip = "Not now", guideOnly = true),
     ;
 
     companion object {
@@ -90,7 +90,7 @@ internal enum class SetupPart(val title: String, val body: String, val action: S
         /** Not now on the Keys part asks first, with what won't work (owner, #72: "skippable with a warning"). F (docs/words-m1.md). */
         const val KEYS_WARN_TITLE = "Skip Sym and fn?"
         const val KEYS_WARN_BODY = "Then Sym won't open its panel, and that's where symbols, emoji and the clipboard live. And fn won't " +
-            "work as Ctrl, so fn + V won't paste. You can set them later in Settings > Setup."
+            "work as Ctrl, so fn + V won't paste. You can set them later in Settings > Help and feedback > Setup."
         const val KEYS_WARN_SKIP = "Skip anyway"
         const val KEYS_WARN_BACK = "Set them up"
     }

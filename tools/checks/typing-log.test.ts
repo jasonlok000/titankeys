@@ -26,9 +26,11 @@ describe("typing log: TitanKeys Debug only", () => {
   });
 
   test("the app has no way in: not the settings row, the page, the switch or the export", async () => {
-    const settings = await text("app/settings/index.tsx");
-    expect(settings).toContain('{settings.rawLogAvailable && <Field label="Typing log" href="/settings/rawlog">');
+    // Settings > Your words and privacy since #173.
+    const settings = await text("app/settings/data/index.tsx");
+    expect(settings).toContain('{result.data.rawLogAvailable && <Field label="Typing log" href="/settings/rawlog">');
     expect(settings.match(/href="\/settings\/rawlog"/g)?.length).toBe(1);
+    expect(await text("app/settings/index.tsx")).not.toContain("/settings/rawlog");
     expect(await text("app/settings/rawlog.tsx")).toContain("if (!result.data.rawLogAvailable) return");
     const adapter = await text("android/kotlin/com/vandam/ink/AppNativeAdapters.kt");
     expect(adapter).toMatch(/"exportRawLog" -> \{\s*check\(RawLog\.available\(activity\)\)/);

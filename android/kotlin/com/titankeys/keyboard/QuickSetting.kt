@@ -6,13 +6,13 @@ package com.titankeys.keyboard
  * A [title] is the setting's name in Settings, which shows in the strip at the bottom of the panel.
  */
 enum class QuickSetting(val key: String, val label: String, val title: String) {
-    Autocorrect("F", "Fix", "Fix typos as you type"),
+    Autocorrect("F", "Fix", "Fix typos as I type"),
     SwipeTyping("S", "Swipe", "Swipe to type words"),
     /** The whole bar: words, the Shift, Alt and Ctrl chips and the clip offer. W is the key it has always had. */
     SuggestionBar("W", "Bar", "Show the bar"),
     AutoCapitalise("C", "Caps", "Capital letter to start a sentence"),
     AutoPunctuation("D", "Dot", "Double Space types a full stop"),
-    Vibration("V", "Vib", "Haptics"),
+    Vibration("V", "Vib", "Vibration"),
     HoldSymbols("H", "Hold", "Hold a letter for its symbol"),
     CursorControl("M", "Move", "Space taps move and select"),
     DoublePressLocks("L", "Lock", "Press twice to lock Shift and Alt"),

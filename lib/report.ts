@@ -26,6 +26,8 @@ export type ReportState = {
   version: string;
   phone: string;
   android: string;
+  /** The newest version when this one is behind (#137), or "". */
+  latest: string;
 };
 
 const connected = (operation: string, payload: object = {}) => callNative("connected", operation, payload);

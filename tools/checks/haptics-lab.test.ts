@@ -28,7 +28,8 @@ test("every lab operation refuses outside a debug package", () => {
 });
 
 test("Settings shows the lab only when the build has it", () => {
-  const settings = read("app/settings/index.tsx");
+  // Settings > Look and feel since #173.
+  const settings = read("app/settings/look.tsx");
   expect(settings).toContain('{settings.hapticsLab && <Field label="Haptics lab" href="/settings/haptics-lab" />}');
   expect(settings.match(/haptics-lab/g)?.length).toBe(1);
   const page = read("app/settings/haptics-lab.tsx");

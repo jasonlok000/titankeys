@@ -173,7 +173,7 @@ class ShareDisclosureActivity : Activity() {
         val NEVER = listOf(
             "What you type, names, anything from password or private fields, your clipboard, your apps, contacts or location.",
         )
-        const val HOW = "It's encrypted on your phone. Turn it off any time in Settings > Sharing, and delete what you've sent."
+        const val HOW = "It's encrypted on your phone. Turn it off any time in Settings > Your words and privacy > Sharing, and delete what you've sent."
         const val AGREE = "Turn on sharing"
         const val DECLINE = "Not now"
         const val POLICY = "Read the full policy"

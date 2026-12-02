@@ -72,6 +72,14 @@ export type State = {
   fnKeyProblem: string;
   /** The apps the keyboard saw outside Sliding Mode 1 in two fields, where swiping doesn't work, by name (SlidingModeList). */
   outsideSlidingMode: string[];
+  /** The notices that are current and not left alone, most important first (#174, Notices.kt). See lib/notices.ts. */
+  notices: Notice[];
+  /** The current notices left with "Leave it", for Settings > Notices > Left alone. */
+  noticesLeft: Notice[];
+  /** The settings with a New badge now, by id (#146, NewSettings.kt). See lib/new-settings.ts. */
+  newSettings: string[];
+  /** The newest TitanKeys for this build when this one is behind, from the signed feed (#137), or null. */
+  latest: { version: string; critical: boolean; url: string } | null;
   learning: boolean;
   /** The letters and space a light touch types, such as `"AI "`. */
   tapKeys: string;
@@ -194,6 +202,12 @@ export type State = {
   /** Each other input method's own words, saved or learned (LearnedWords): only those that have any. */
   languageWords: { inputMethod: string; name: string; nameEnglish: string; words: string[] }[];
 };
+
+/** The kinds of notice, as Notices.kt names them (NoticeBoard.Kind). */
+export type NoticeKind = "swipingOff" | "update" | "enterBlocked" | "englishOnly" | "updated" | "newSettings" | "request";
+
+/** One current notice (#174): [subject] is an app's name or a version, [count] how many new settings. */
+export type Notice = { id: string; kind: NoticeKind; subject: string; critical: boolean; count: number };
 
 /**
  * One input method as Settings lists it: its own name, its English name, the overlay's label, its engine, if any, and its
@@ -465,6 +479,37 @@ export async function deleteRawLog() {
   }
 }
 
+/** "Leave it" on a notice's row (#174): it moves to Settings > Notices > Left alone, and the bubble never names it again. */
+export async function leaveNotices(ids: string[]) {
+  try {
+    await titankeys("leaveNotices", { ids });
+  } finally {
+    await state.refresh();
+  }
+}
+
+/** Left alone's "Bring back": the notice is back at the top, and in the bubble. */
+export async function bringBackNotices(ids: string[]) {
+  try {
+    await titankeys("bringBackNotices", { ids });
+  } finally {
+    await state.refresh();
+  }
+}
+
+/** A page holding New settings was left, so their badges go (#146). */
+export async function settingsOpened(ids: string[]) {
+  if (ids.length === 0) return;
+  try {
+    await titankeys("settingsOpened", { ids });
+  } finally {
+    await state.refresh();
+  }
+}
+
+/** The app came to the front: checks the signed feed for a newer version, at most every 10 minutes (#137). */
+export const checkFeed = () => void titankeys("checkFeed");
+
 /** Hides the release notes until the next update. */
 export async function markNotesSeen() {
   try {
@@ -496,19 +541,20 @@ export const wipeEverything = () => titankeys("wipeEverything");
  * Opens the playground, and tells where its buttons asked to go: "setup" when it closed from its setup slide, and "closed"
  * when something else closed it, such as a link that opened the app's own screen over it.
  */
-export type PlaygroundExit = "guide" | "settings" | "support" | "setup" | "closed" | "back";
+export type PlaygroundExit = "guide" | "settings" | "support" | "notices" | "setup" | "closed" | "back";
 
 /**
  * Opens the playground, and tells `closed` how it closed. One the guide's end opened (`fromEnd`) closes with "back" on Back, to go
  * back to the end, where the front page's leaves the app.
  */
-export function openPlayground(closed: (action: PlaygroundExit) => void, fromEnd = false) {
+export function openPlayground(closed: (action: PlaygroundExit) => void, fromEnd = false, notices: string[] = []) {
   // The answer comes as a message, because a native request held open while you play would time out.
   const stop = onNativeMessage("titankeys-playground", message => {
     stop();
     closed((message as { action: PlaygroundExit }).action);
   });
-  void titankeys(fromEnd ? "playgroundFromEnd" : "playground");
+  // The notices' lines show at the top of the playground (#174); a touch on them closes it with "notices".
+  void titankeys(fromEnd ? "playgroundFromEnd" : "playground", { notices });
   return stop;
 }
 

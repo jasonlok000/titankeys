@@ -4,6 +4,7 @@ import { Toggle, playHaptic } from "../../lib/app-haptics";
 import { FEEDBACK_ADDRESS, copyText } from "../../lib/titankeys";
 import { Note } from "../../lib/note";
 import { type ReportKind, emailReport, reportKinds, reportState, sendReport } from "../../lib/report";
+import { behindLine } from "../../lib/notices";
 
 /**
  * The report form (#97), for Report a bug, Suggest an idea, Record a bug and the crash offer: what kind, what happened,
@@ -21,7 +22,7 @@ export default function Report() {
     fromRecording={params.kind === "recording"} />;
 }
 
-function ReportForm({ start, recording: hasRecording, crash: hasCrash, froze, version, phone, android, fromRecording }: {
+function ReportForm({ start, recording: hasRecording, crash: hasCrash, froze, version, phone, android, latest, fromRecording }: {
   start: ReportKind | null;
   recording: boolean;
   crash: boolean;
@@ -29,6 +30,7 @@ function ReportForm({ start, recording: hasRecording, crash: hasCrash, froze, ve
   version: string;
   phone: string;
   android: string;
+  latest: string;
   fromRecording: boolean;
 }) {
   const [kind, setKind] = useState<ReportKind | null>(start);
@@ -74,6 +76,7 @@ function ReportForm({ start, recording: hasRecording, crash: hasCrash, froze, ve
 
   return <Screen title={idea ? "Suggest an idea" : "Report a bug"}
     subtitle="It comes straight to us, sealed so only we can read it. Nothing goes until you press Send.">
+    {latest !== "" && <Note>{behindLine(version, latest)}</Note>}
     <Section title="What's it about?">
       <SettingsChoices value={kind ?? ""} options={[...reportKinds]} onChange={value => {
         playHaptic("app_picked");

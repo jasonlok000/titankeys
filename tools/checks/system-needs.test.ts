@@ -3,11 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Each feature that a phone setting can stop says so under its own row, with a button to the system screen, and the pages read
-// the phone again when the app comes back (owner, 2026-11-17; docs/system-settings.md). No banner (owner: "unnecessary").
+// the phone again when the app comes back (owner, 2026-11-17; docs/system-settings.md). Since 2026-12-01 (#174) the ones that stop
+// typing also lead the notice rows at the top of Settings and the front page, with the same buttons (lib/notice-rows.tsx).
 const root = join(import.meta.dir, "../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const needs = read("lib/system-needs.tsx");
 const settings = read("app/settings/index.tsx");
+/** Settings' group pages since #173, where each feature's own row is. */
+const touchpad = read("app/settings/touchpad.tsx");
 
 test("each need opens the exact system screen through the app's own actions", () => {
   for (const [id, open] of [["enabled", "enableKeyboard"], ["selected", "chooseKeyboard"], ["overlay", "allowOverlay"],
@@ -19,18 +22,19 @@ test("each need opens the exact system screen through the app's own actions", ()
     expect(setup).toContain(screen);
 });
 
-test("each feature's own row says what's off, and there is no banner", () => {
-  expect(settings).toContain('<Needs list={needs.touchpad(settings)} />');
-  expect(settings).toContain('<Needs list={needs.scrollBlock(settings).filter(need => need.id === "backService")} />');
-  expect(settings).not.toContain("fnAsCtrl");
-  expect(settings).toContain('<Needs list={needs.altSym(settings)} />');
-  expect(settings).toContain('<Needs list={needs.keyboard(settings)} />');
+test("each feature's own row says what's off, and the top of Settings leads with what stops typing (#174)", () => {
+  expect(touchpad).toContain('<Needs list={needs.touchpad(settings)} />');
+  expect(touchpad).toContain('<Needs list={needs.scrollBlock(settings).filter(need => need.id === "backService")} />');
+  expect(read("app/settings/keys.tsx")).not.toContain("fnAsCtrl");
+  expect(read("app/settings/keys.tsx")).toContain('<Needs list={needs.altSym(settings)} />');
+  expect(read("app/settings/help.tsx")).toContain('<Needs list={needs.keyboard(settings)} />');
   expect(read("app/settings/data/index.tsx")).toContain("<Needs list={needs.contactNames(result.data)} />");
   // Each sits right under its row.
-  expect(settings.indexOf("needs.scrollBlock")).toBeGreaterThan(settings.indexOf("label={scrollLabel}"));
-  // No list of everything off at the top.
-  const top = settings.slice(settings.indexOf("<Screen title=\"Settings\" rightAction={closeAction}>"), settings.indexOf('<Section title="Shortcuts">'));
-  expect(top).not.toContain("Needs");
+  expect(touchpad.indexOf("needs.scrollBlock")).toBeGreaterThan(touchpad.indexOf("label={scrollLabel}"));
+  // The top: the notice rows, which start with the keyboard and touchpad needs, before every group.
+  expect(settings).toContain("<TopNotices state={settings} />");
+  expect(settings.indexOf("<TopNotices")).toBeLessThan(settings.indexOf('href="/settings/languages"'));
+  expect(read("lib/notice-rows.tsx")).toContain("[...needs.keyboard(state), ...needs.touchpad(state)]");
 });
 
 test("the block warns only while it's on, and the Accessibility service is what it needs (TouchpadHold.wanted)", () => {

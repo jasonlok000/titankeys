@@ -17,7 +17,7 @@
     "experimentalNote": "Experimental: it types, but nobody who speaks it has checked it yet. Tell us what's off.",
     "testedNote": "Typing is checked by a native speaker. Fixes and next words are still to come."
   },
-  "typing": { "title": "Typing", "editing": "Editing", "fixes": "Fix typos as you type" },
+  "typing": { "title": "Typing", "editing": "Editing", "fixes": "Fix typos as I type" },
   "settings": {
     "characters": "Characters",
     "suggestions": "Suggestions",

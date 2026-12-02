@@ -44,7 +44,26 @@ test("the top of Settings has no parent, and pages outside Settings are not in t
 });
 
 test("deep links land under the right parents", () => {
-  expect(parentOf("/settings/news")).toBe("/settings");
+  // News folded into Notices (#174), and each page sits in its group since #173: old links still land.
+  expect(parentOf("/settings/news")).toBe("/settings/notices");
+  expect(parentOf("/settings/notices")).toBe("/settings");
+  for (const group of ["touchpad", "gestures", "keys", "symbols", "bar", "look", "data", "help"])
+    expect(parentOf(`/settings/${group}`)).toBe("/settings");
+  expect(parentOf("/settings/tap-keys")).toBe("/settings/touchpad");
+  expect(parentOf("/settings/exact-apps")).toBe("/settings/keys");
+  expect(parentOf("/settings/hidden-bar")).toBe("/settings/bar");
+  expect(parentOf("/settings/bar-text-size")).toBe("/settings/bar");
+  expect(parentOf("/settings/haptics")).toBe("/settings/look");
+  expect(parentOf("/settings/accent")).toBe("/settings/look");
+  expect(parentOf("/settings/contribute")).toBe("/settings/data");
+  expect(parentOf("/settings/rawlog")).toBe("/settings/data");
+  expect(parentOf("/settings/setup")).toBe("/settings/help");
+  expect(parentOf("/settings/feedback")).toBe("/settings/help");
+  expect(parentOf("/settings/bug")).toBe("/settings/feedback");
+  expect(parentOf("/settings/about")).toBe("/settings/help");
+  expect(parentOf("/settings/whats-new")).toBe("/settings/about");
+  // The old Typing page lands on the first language's page, under Languages.
+  expect(parentOf("/settings/typing")).toBe("/settings/languages");
   expect(parentOf("/settings/share-policy")).toBe("/settings/contribute");
   expect(parentOf("/settings/guide-boring")).toBe("/settings/guide");
   expect(parentOf("/settings/data/reset")).toBe("/settings/data");
@@ -54,7 +73,8 @@ test("deep links land under the right parents", () => {
   expect(parentOf("/settings/languages/guide")).toBe("/settings/languages/language");
   expect(parentOf("/settings/spelling")).toBe("/settings/languages");
   expect(parentOf("/settings/chinese")).toBe("/settings/languages");
-  for (const page of ["fixes", "hold", "sentence-spaces", "shorthand"]) expect(parentOf(`/settings/${page}`)).toBe("/settings/typing");
+  for (const page of ["fixes", "hold", "sentence-spaces"]) expect(parentOf(`/settings/${page}`)).toBe("/settings/typing");
+  expect(parentOf("/settings/shorthand")).toBe("/settings/fixes");
 });
 
 test("only the top of Settings has ×; every other page gets Ink's ← alone", () => {

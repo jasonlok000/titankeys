@@ -59,18 +59,12 @@ test("Bar text size grows only the keyboard's bar, at once while it's up (#86)",
   expect(read("lib/titankeys.ts")).toContain('export type BarTextSize = "small" | "medium" | "large";');
 });
 
-/** A section of Settings' top page, by its title. */
-function section(index: string, title: string): string {
-  const start = index.indexOf(`<Section title="${title}">`);
-  expect(start).toBeGreaterThan(-1);
-  return index.slice(start, index.indexOf("</Section>", start));
-}
-
 test("Bar text size lives in Settings > The bar, and no Size is left in Look and feel", () => {
+  // Each is its own page since #173.
   const index = read("app/settings/index.tsx");
-  expect(section(index, "The bar"))
+  expect(read("app/settings/bar.tsx"))
     .toContain('<Field label={barTextSizeTitle} href="/settings/bar-text-size">{barTextSizeLabel(settings)}</Field>');
-  expect(section(index, "Look and feel")).not.toMatch(/[Ss]ize/);
+  expect(read("app/settings/look.tsx").replace(/^import .*$/gm, "")).not.toMatch(/[Ss]ize/);
   expect(index).not.toContain("/settings/size");
   const page = read("app/settings/bar-text-size.tsx");
   expect(page).toContain('export const barTextSizeTitle = "Bar text size";');
@@ -79,7 +73,7 @@ test("Bar text size lives in Settings > The bar, and no Size is left in Look and
   expect(page).toContain("subtitle={barTextSizeNote}");
   expect(page).not.toMatch(/phone|Picked/);
   const guide = read("app/settings/guide-boring.tsx");
-  expect(guide).toContain("Settings > Bar text size has Smaller, Normal and Bigger.");
+  expect(guide).toContain("Settings > The bar > Bar text size has Smaller, Normal and Bigger.");
   expect(guide).toContain("Everyone starts at Normal.");
   const notes = read("docs/release-notes-2.1.md");
   expect(notes).toContain("Settings > Bar text size");

@@ -28,7 +28,8 @@ test("Alt + Backspace deletes forward without Alt, or goes to the app with its A
   const names = readFileSync(join(root, "lib/setting-names.ts"), "utf8");
   expect(names).toContain('altBackspaceLabel = "Alt + Backspace deletes forward"');
   expect(names).toContain('altBackspaceNote = "Like Delete on a PC. Off, Android deletes the whole line instead."');
-  const settings = readFileSync(join(root, "app/settings/index.tsx"), "utf8");
+  // Settings > Keys since #173.
+  const settings = readFileSync(join(root, "app/settings/keys.tsx"), "utf8");
   expect(settings).toContain("<Toggle label={altBackspaceLabel}");
   // fn is always Ctrl: there's no Use fn as Ctrl switch (#116).
   expect(settings).not.toContain('label="Use fn as Ctrl"');
@@ -63,9 +64,8 @@ test("each has its switch, on to start, read by the keyboard and reset with the 
   }
 });
 
-test("both are switches in Settings > Shortcuts, and the boring guide says each can be turned off", () => {
-  const settings = readFileSync(join(root, "app/settings/index.tsx"), "utf8");
-  const shortcuts = settings.slice(settings.indexOf('<Section title="Shortcuts">'), settings.indexOf("</Section>", settings.indexOf('<Section title="Shortcuts">')));
+test("both are switches in Settings > Keys, and the boring guide says each can be turned off", () => {
+  const shortcuts = readFileSync(join(root, "app/settings/keys.tsx"), "utf8");
   expect(shortcuts).toContain("<Toggle label={shiftBackspaceLabel} subtitle={shiftBackspaceNote} value={settings.shiftBackspaceWord}");
   expect(shortcuts).toContain("<Toggle label={altSymLabel} subtitle={altSymNote} value={settings.altSymNextKeyboard}");
   const names = readFileSync(join(root, "lib/setting-names.ts"), "utf8");

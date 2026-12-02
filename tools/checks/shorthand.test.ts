@@ -5,7 +5,8 @@ const root = new URL("../../", import.meta.url);
 const read = (path: string) => Bun.file(new URL(path, root)).text();
 
 test("Settings opens the shorthand page, and it can add its own", async () => {
-  expect(await read("app/settings/typing.tsx")).toContain('href="/settings/shorthand"');
+  // From What gets fixed, on English's page (#173: one place, not a second row on the language's page).
+  expect(await read("app/settings/fixes.tsx")).toContain('href="/settings/shorthand"');
   const page = await read("app/settings/shorthand/index.tsx");
   expect(page).toContain('href="/settings/shorthand/edit"');
   expect(page).toContain("shorthandToggles");

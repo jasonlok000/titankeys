@@ -7,7 +7,7 @@ const root = join(import.meta.dir, "../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 test("Settings shows Key calibration only when the build has the Haptics lab", () => {
-  const settings = read("app/settings/index.tsx");
+  const settings = read("app/settings/touchpad.tsx");
   expect(settings).toContain('{settings.hapticsLab && <Field label="Key calibration" onPress={() => void showKeyCalibration()} />}');
 });
 

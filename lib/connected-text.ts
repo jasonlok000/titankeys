@@ -7,14 +7,32 @@
  */
 export const newsText = {
   title: "News",
+  /** Settings > Notices' section for the feed (#174). */
+  from: "From TitanKeys",
   subtitle: "New versions and anything else worth knowing.",
   toggle: "Show news",
-  toggleNote: "TitanKeys checks for news once a day. It doesn't send anything about you.",
+  toggleNote: "TitanKeys checks for news once a day, and when you open it. It doesn't send anything about you.",
   allow: "Allow notifications",
   allowReason: "News shows up as a silent notification, and never while you're typing.",
   empty: "Nothing new right now.",
   hide: "Don't show again",
   hidden: "Hidden",
+};
+
+/**
+ * Settings > Notices (#174): everything that needs you, the News feed, and what you left alone, so a notice is always findable even
+ * after "Leave it" was tapped in a rush. F: draft.
+ */
+export const noticesText = {
+  title: "Notices",
+  subtitle: "What needs you, news from us, and what you left alone.",
+  /** The row near the top of Settings, with the count: "Notices (2)". */
+  row: (count: number) => count > 0 ? `Notices (${count})` : "Notices",
+  rowNote: "Warnings, updates and news",
+  needs: "Needs you",
+  nothing: "Nothing needs you right now.",
+  left: "Left alone",
+  whatsNew: "What's new",
 };
 
 /**
@@ -35,7 +53,7 @@ export const sharePolicyText = {
   never: [
     "What you type, names, anything from password or private fields, your clipboard, your apps, contacts or location.",
   ],
-  how: "It's encrypted on your phone. Turn it off any time in Settings > Sharing, and delete what you've sent.",
+  how: "It's encrypted on your phone. Turn it off any time in Settings > Your words and privacy > Sharing, and delete what you've sent.",
   agree: "Turn on sharing",
   decline: "Not now",
   policy: "Read the full policy",

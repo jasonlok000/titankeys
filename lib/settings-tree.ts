@@ -16,24 +16,55 @@ const TOP = "/settings";
  */
 export const END = "/end";
 
-/** Pages that sit under another page and not under Settings itself. Every other page in Settings has TOP as its parent. */
+/**
+ * Pages that sit under another page and not under Settings itself. Every other page in Settings has TOP as its parent. Since #173
+ * (option A) the top of Settings is a short list of groups, and every page keeps its path, so old links still land: only these
+ * parents changed.
+ */
 const parents: Record<string, string> = {
+  // Swiping and touchpad.
+  "/settings/tap-keys": "/settings/touchpad",
+  // Keys.
+  "/settings/exact-apps": "/settings/keys",
+  "/settings/exact-apps-add": "/settings/exact-apps",
+  "/settings/enter-key": "/settings/keys",
+  "/settings/enter-apps": "/settings/enter-key",
+  "/settings/enter-apps-add": "/settings/enter-apps",
+  // The bar.
+  "/settings/hidden-bar": "/settings/bar",
+  "/settings/hidden-bar-add": "/settings/hidden-bar",
+  "/settings/bar-text-size": "/settings/bar",
+  // Look and feel.
+  "/settings/haptics": "/settings/look",
+  "/settings/haptics-lab": "/settings/look",
+  "/settings/accent": "/settings/look",
+  // Your words and privacy.
+  "/settings/contribute": "/settings/data",
   "/settings/contribute-about": "/settings/contribute",
   "/settings/contribute-delete": "/settings/contribute",
   "/settings/share-policy": "/settings/contribute",
+  "/settings/rawlog": "/settings/data",
   "/settings/rawlog-delete": "/settings/rawlog",
-  "/settings/enter-apps": "/settings/enter-key",
-  "/settings/enter-apps-add": "/settings/enter-apps",
-  "/settings/exact-apps-add": "/settings/exact-apps",
-  "/settings/hidden-bar-add": "/settings/hidden-bar",
+  // Help and feedback, with Record a bug and the report form in Send feedback.
+  "/settings/setup": "/settings/help",
+  "/settings/guide": "/settings/help",
   "/settings/guide-boring": "/settings/guide",
+  "/settings/feedback": "/settings/help",
+  "/settings/bug": "/settings/feedback",
+  "/settings/report": "/settings/feedback",
+  "/settings/about": "/settings/help",
   "/settings/whats-new": "/settings/about",
   "/settings/licences": "/settings/about",
+  // News folded into Notices (#174).
+  "/settings/news": "/settings/notices",
+  // A language's fixes and punctuation are on its page now. These open with the language as a parameter, which a parent can't
+  // carry, so a link from outside goes up to /settings/typing, which lands on the first language's page.
   "/settings/fixes": "/settings/typing",
   "/settings/earlier-words": "/settings/fixes",
   "/settings/hold": "/settings/typing",
   "/settings/sentence-spaces": "/settings/typing",
-  "/settings/shorthand": "/settings/typing",
+  "/settings/shorthand": "/settings/fixes",
+  "/settings/typing": "/settings/languages",
   "/settings/languages/guide": "/settings/languages/language",
   // English's spelling and Chinese's characters open from their language's page (app/settings/languages/language.tsx).
   "/settings/spelling": "/settings/languages",

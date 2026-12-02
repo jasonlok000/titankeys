@@ -19,7 +19,8 @@ test("the page lists every kind of fix in FixKind.kt, in its order", async () =>
 });
 
 test("Settings opens the page, and its switches are ones the bridge handles", async () => {
-  expect(await read("app/settings/typing.tsx")).toContain('href="/settings/fixes"');
+  // On English's own page since #173 (lib/fixes-punctuation.tsx).
+  expect(await read("lib/fixes-punctuation.tsx")).toContain('href="/settings/fixes"');
   const page = await read("app/settings/fixes.tsx");
   expect(page).toContain('href="/settings/shorthand"');
   const bridge = await read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt");

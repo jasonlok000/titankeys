@@ -108,5 +108,5 @@ test("Setup names Sliding Mode 1, and says what to find when Android shows its w
   const adapter = read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt");
   expect(adapter).toContain('.put("overlayOnList", PhoneSetup.onList(activity, SetupPart.Overlay))');
   expect(adapter).toContain('.put("backOnList", PhoneSetup.onList(activity, SetupPart.Back))');
-  expect(read("app/settings/guide-boring.tsx")).toContain("Tap the row naming the app to open Scroll assistant");
+  expect(read("app/settings/guide-boring.tsx")).toContain("Tap Open Scroll assistant, then find the app and pick Sliding Mode 1.");
 });

@@ -39,8 +39,9 @@ test("Settings' Languages comes first, and English spelling is on English's page
   const settings = await read("app/settings/index.tsx");
   const languages = settings.indexOf('href="/settings/languages"');
   const firstSection = settings.indexOf("<Section title=");
-  // The owner, 2026-11-16: "Languages shd be first in settings".
-  expect(languages).toBeLessThan(settings.indexOf('href="/settings/typing"'));
+  // The owner, 2026-11-16: "Languages shd be first in settings": first of the groups, after the notices (#173, #174).
+  expect(languages).toBeGreaterThan(0);
+  expect(languages).toBeLessThan(settings.indexOf("GROUPS.map"));
   expect(languages).toBeLessThan(firstSection);
   const page = await read("app/settings/languages/language.tsx");
   expect(page).toMatch(/hasSpelling && [^]*href="\/settings\/spelling"/);

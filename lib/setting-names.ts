@@ -14,10 +14,25 @@ export const barLabel = "Show the bar";
  */
 export const scrollLabel = "Scroll assistant";
 
+/**
+ * Typing by touching the keys lightly, without pressing them (#173: people asked for "typing by tapping", and couldn't find "Type
+ * with a light touch"). Settings > Swiping and touchpad, and its own page's title.
+ */
+export const tapKeysTitle = "Type by tapping the keys";
+
+/** Exact typing (#173): it says what it's for, terminals and remote desktops. Settings > Keys. */
+export const exactTypingTitle = "Exact typing for terminals (experimental)";
+
+/** Haptics, in words new users know (#173). The page's subtitle still says "haptics". Settings > Look and feel. */
+export const vibrationTitle = "Vibration";
+
+/** Settings > Symbols and emoji. */
+export const shortcodesLabel = "Type :name: for an emoji";
+
 /** Space taps: a double tap moves the cursor, a triple tap selects words. The quick setting turns both (#120). */
 export const cursorLabel = "Space taps move and select";
 
-/** Settings' Gestures section: each gesture has its own switch (#120). */
+/** Settings > Gestures: each gesture has its own switch (#120). The swipe trail is in Settings > Swiping and touchpad. */
 export const doubleSpaceLabel = "Double Space moves the cursor";
 export const tripleSpaceLabel = "Triple Space selects";
 export const deleteFlickLabel = "Flick from Backspace deletes a word";

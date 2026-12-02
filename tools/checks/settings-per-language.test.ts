@@ -6,12 +6,14 @@ import { languageValues } from "../../lib/language-page";
 import type { InputMethodEntry, LanguageValues } from "../../lib/titankeys";
 import { typingLanguages, typingRows, typingUpdate } from "../../lib/typing-settings";
 
-// Typing uses the same preferences as the keyboard and shows each enabled language's supported controls.
+// Each language's page has its fixes and punctuation (#173; the Typing page held them before), with the same preferences as the
+// keyboard and only the controls the language supports.
 const root = join(import.meta.dir, "../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const main = read("app/settings/index.tsx");
 const page = read("app/settings/languages/language.tsx");
 const typingPage = read("app/settings/typing.tsx");
+const fixesPage = read("lib/fixes-punctuation.tsx");
 const adapters = read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt");
 const typing = read("android/kotlin/com/titankeys/engine/TypingSettings.java");
 
@@ -21,9 +23,10 @@ const availableInputMethods = [
 ] as InputMethodEntry[];
 const methods = (...inputMethods: string[]) => ({ inputMethods, availableInputMethods });
 
-test("Typing is always a destination; the picker lists enabled languages once each when several are on", () => {
-  expect(main).toContain('<Field label="Typing" href="/settings/typing" />');
-  expect(typingPage).toContain("enabled.length > 1");
+test("an old link to Typing lands on the first enabled language's page; each language's page has its own fixes", () => {
+  expect(main).not.toContain('href="/settings/typing"');
+  expect(typingPage).toContain('replace({ path: "/settings/languages/language", params: { language: language.id } })');
+  expect(page).toContain("<FixesAndPunctuation settings={settings} language={language} />");
   const english = typingLanguages(methods("en"));
   expect(english.enabled.map(row => row.id)).toEqual(["en"]);
   expect(english.editing?.id).toBe("en");
@@ -43,8 +46,10 @@ test("Typing shows supported controls while Languages retains spelling, characte
   expect(page).toContain('href="/settings/chinese"');
   expect(page).toContain('path: "/settings/languages/guide"');
   expect(page).not.toContain("typingUpdate");
-  expect(typingPage).toContain("<Section title={pageText.list.all}>");
-  expect(typingPage).toContain("value={settings.learning}");
+  expect(fixesPage).toContain("typingUpdate(settings, language.id, values)");
+  // Learn my words has one place: Your words and privacy (#173).
+  expect(read("app/settings/data/index.tsx")).toContain("value={result.data.learning}");
+  expect(fixesPage).not.toContain("settings.learning");
 });
 
 test("Settings uses the same enabled methods as the keyboard, including after a restore", () => {
@@ -61,7 +66,7 @@ test("English-only writes still update the legacy defaults, while multilingual w
   const own = { ...fallback, ...values };
   expect(languageValues({ ...fallback, languageSettings: { en: own } }, "en")).toEqual(own);
   expect(languageValues({ ...fallback, languageSettings: {} }, "fr").sentenceSpaces).toBe("one");
-  for (const route of ["typing", "hold", "sentence-spaces"])
+  for (const route of ["hold", "sentence-spaces"])
     expect(read(`app/settings/${route}.tsx`)).toContain("typingUpdate(");
 });
 

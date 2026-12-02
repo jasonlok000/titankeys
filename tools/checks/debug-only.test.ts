@@ -140,9 +140,9 @@ test("the Haptics lab and Key calibration close at once, and refuse every call, 
   }
   // Settings shows neither row without the lab's state, which other builds send as null.
   expect(adapters).toContain('.put("hapticsLab", if (HapticsLab.available(activity)) hapticsLab.value.state() else JSONObject.NULL)');
-  const settings = read("app/settings/index.tsx");
-  expect(settings).toContain('{settings.hapticsLab && <Field label="Key calibration"');
-  expect(settings).toContain('{settings.hapticsLab && <Field label="Haptics lab"');
+  // Settings > Swiping and touchpad, and Look and feel, since #173.
+  expect(read("app/settings/touchpad.tsx")).toContain('{settings.hapticsLab && <Field label="Key calibration"');
+  expect(read("app/settings/look.tsx")).toContain('{settings.hapticsLab && <Field label="Haptics lab"');
   // Patterns tried in the lab play only in Debug: a release plays the rulebook's.
   expect(read("android/kotlin/com/titankeys/keyboard/Haptics.kt")).toContain(`private fun debug(context: Context) = context.${DEBUG}`);
 });
@@ -154,7 +154,7 @@ test("the full typing log, its export and its screen are only in TitanKeys Debug
   expect(read("android/kotlin/com/titankeys/keyboard/RawLog.kt")).toContain("fun on(context: Context) = available(context) && TypingSettings.rawLog(context)");
   expect(read("android/kotlin/com/vandam/ink/RawLogExportActivity.kt")).toContain("if (!RawLog.available(this)) {");
   expect(read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt")).toContain('check(RawLog.available(activity)) { "The typing log is only in TitanKeys Debug" }');
-  expect(read("app/settings/index.tsx")).toContain('{settings.rawLogAvailable && <Field label="Typing log"');
+  expect(read("app/settings/data/index.tsx")).toContain('{result.data.rawLogAvailable && <Field label="Typing log"');
 });
 
 test("Record a bug ships, but nothing outside TitanKeys can reach it", () => {

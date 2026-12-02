@@ -79,6 +79,21 @@ test("the top of Settings: the rows, then Notices, then Languages and the groups
   expect([...index.matchAll(/, page: "\/settings\//g)].length).toBe(9);
   // Gone from the top: every switch.
   expect(index).not.toContain("<Toggle");
+  // Each row's line is one line at most (owner, 2026-12-02, round 2: lines were cut off), and a line too long for it ends
+  // after its last whole word with "…", never inside a word (the Ink patch's whole_words).
+  expect(index).not.toContain("wrapSubtitle");
+  const patch = read("tools/ink/titankeys.patch");
+  expect(patch).toContain("+    fn whole_words(&self, text: &str, width: f32) -> String {");
+  expect(patch).toContain("+                let line = if *wrap { text.clone() } else { self.whole_words(text, available.width).into() };");
+  expect(patch).toContain("+                let line = if *wrap { text.clone() } else { self.whole_words(text, rect.width).into() };");
+});
+
+test("a row's title is the size of a switch's or a field's label, with a line under it or not (owner, 2026-12-02)", () => {
+  // Ink drew Row titles at 26 units, the size of a line under them, and Toggle and Field labels at its default, 30.
+  const patch = read("tools/ink/titankeys.patch");
+  expect(patch).toContain("+            Node { identity: NodeIdentity(0), kind: NodeKind::RowTitle { text: title.into(), size: crate::DEFAULT_TEXT_SIZE, max_lines,");
+  expect(patch).toContain("+        } else { Node::text(title.into(), None, TextAlign::Start, max_lines, false) }];");
+  expect(patch).not.toMatch(/^\+.*RowTitle \{ text: title\.into\(\), size: 26\.0/m);
 });
 
 test("every setting that was on Settings is still one tap into a group, and old links still land (#173)", () => {

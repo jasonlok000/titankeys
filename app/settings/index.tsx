@@ -63,16 +63,16 @@ export default function Settings() {
     {/* No warning rows up here (owner, 2026-12-02, #174): they live in Settings > Notices. Its row is accented with their
         count while there are any, and its line counts them (#182). */}
     <Row title={noticesText.title} badge={count > 0 ? String(count) : groupBadge(settings, "/settings")}
-      subtitle={noticesText.rowNote(count)} wrapSubtitle endIcon={chevronRight} href="/settings/notices" />
+      subtitle={noticesText.rowNote(count)} endIcon={chevronRight} href="/settings/notices" />
     {/* First in Settings (owner, 2026-11-16: "Languages shd be first in settings"). Each language's page has its input methods,
         its fixes and its punctuation (#173). */}
     <Row title="Languages" badge={groupBadge(settings, "/settings/languages")}
-      subtitle={`${languagesLabel(settings)}. Input methods, fixes and punctuation`} wrapSubtitle
+      subtitle={`${languagesLabel(settings)}. Input methods, fixes and punctuation`}
       endIcon={chevronRight} href="/settings/languages" />
     {GROUPS.map(group => {
       const snippets = group.page === "/settings/snippets";
       return <Row key={group.page} title={group.title} badge={snippets ? undefined : groupBadge(settings, group.page as SettingPage)}
-        subtitle={snippets ? snippetsLabel(settings) : group.note} wrapSubtitle endIcon={chevronRight} href={group.page} />;
+        subtitle={snippets ? snippetsLabel(settings) : group.note} endIcon={chevronRight} href={group.page} />;
     })}
     {/* So many settings, it's easy to mess them up (owner, 2026-11-13: "Two resets. Reset most things and reset literally
         everything"). Plain rows: each asks first, on its own page. */}

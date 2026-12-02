@@ -37,8 +37,8 @@
       "id": "fr-CH",
       "name": "Suisse",
       "rules": {
-        "spaceBefore": "",
-        "spaceAfter": ""
+        "spaceBefore": "?!:;»",
+        "spaceAfter": "«"
       }
     }
   ],

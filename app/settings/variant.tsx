@@ -10,7 +10,7 @@ import { ChoicePage } from "../../lib/choice";
 const WORDS = "The words {X} suggests and fixes to, and its next words.";
 /** What the regions change where it isn't the words: French's spaces round marks (#154), titled Région in French. */
 const SUBTITLES: Record<string, string> = {
-  fr: "How {X} spaces its marks where you write: France puts a space before ? ! : ; and inside « », Canada only before : and inside « », Switzerland none.",
+  fr: "How {X} spaces its marks where you write: France puts a space before ? ! : ; and inside « », Canada only before : and inside « », Switzerland as France.",
 };
 
 /** The variant [im] types now, by its name, for the field on its language's page. */

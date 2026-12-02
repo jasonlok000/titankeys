@@ -3,7 +3,7 @@ package com.titankeys.keyboard
 /**
  * The spaces some languages put around marks (#154): French (France) puts a no-break space before ? ! : ; and », and after «,
  * where English puts none. Each input method, or each of its variants, says which marks take one ([InputMethod.Rules.spaceBefore]
- * and [InputMethod.Rules.spaceAfter]): French in France all of them, in Canada only : and the guillemets, in Switzerland none.
+ * and [InputMethod.Rules.spaceAfter]): French in France all of them, in Canada only : and the guillemets, in Switzerland as in France (Swiss French style guides).
  *
  * A no-break space keeps the mark on the same line as its word. A space the user typed before such a mark is never taken out,
  * as English's marks do: it becomes the no-break space instead. Addresses, times (10:30) and marks after marks (?!, ...) are

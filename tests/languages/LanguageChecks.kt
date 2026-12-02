@@ -1811,7 +1811,7 @@ private fun frenchRegionsSpaceTheirMarks(folder: File) {
     val fr = InputMethod.parse(File(folder, "fr/im.json").readText())
     same("France: before ? ! : ; and », after «", fr.rules("fr-FR").spaceBefore to fr.rules("fr-FR").spaceAfter, "?!:;»" to "«")
     same("Canada: before : and », after «", fr.rules("fr-CA").spaceBefore to fr.rules("fr-CA").spaceAfter, ":»" to "«")
-    same("Switzerland: none", fr.rules("fr-CH").spaceBefore to fr.rules("fr-CH").spaceAfter, "" to "")
+    same("Switzerland: as France (Swiss French style guides)", fr.rules("fr-CH").spaceBefore to fr.rules("fr-CH").spaceAfter, "?!:;»" to "«")
     same("nothing picked yet: France's", fr.rules(null).spaceBefore, "?!:;»")
     same("a region keeps the rest of French's rules", fr.rules("fr-CH").copy(spaceBefore = "?!:;»", spaceAfter = "«"), fr.rules)
     for (variant in fr.variants) same("${variant.id} shares French's word list", variant.words, null)

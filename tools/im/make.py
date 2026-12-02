@@ -58,11 +58,11 @@ LEIPZIG_OWN = ("The Leipzig Corpora Collection's {file} (https://wortschatz.uni-
 LATIN = {
     "es": ("Español", "Spanish", "ES", "es", "main_es", AOSP, {"openingMarks": "¿¡", "apostrophes": False}),
     # French's regions differ in the no-break spaces round marks (#154): France before ? ! : ; and inside « », Canada (OQLF)
-    # before : and inside « », Switzerland none. One word list for all three.
+    # before : and inside « », Switzerland as France (Swiss French style guides, e.g. the canton of Vaud's). One word list for all three.
     "fr": ("Français", "French", "FR", "fr", "main_fr", AOSP, {"spaceBefore": "?!:;»", "spaceAfter": "«", "regions": [
            ("fr-FR", "France", {"spaceBefore": "?!:;»", "spaceAfter": "«"}),
            ("fr-CA", "Canada", {"spaceBefore": ":»", "spaceAfter": "«"}),
-           ("fr-CH", "Suisse", {"spaceBefore": "", "spaceAfter": ""})]}),
+           ("fr-CH", "Suisse", {"spaceBefore": "?!:;»", "spaceAfter": "«"})]}),
     "de": ("Deutsch", "German", "DE", "de", "main_de__legacy", AOSP, {"apostrophes": False}),
     "pt": ("Português", "Portuguese", "PT", "pt", "main_pt_BR", AOSP, {"apostrophes": False,
            "variants": [("pt-BR", "Brasil", "main_pt_BR", AOSP), ("pt-PT", "Portugal", "main_pt_PT", AOSP)]}),

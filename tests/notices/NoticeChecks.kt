@@ -92,9 +92,16 @@ private fun bubbleTiming() {
     var shown: String? = null
     val seen = mutableListOf<String>()
     var due: NoticeBoard.Bubble? = NoticeBoard.Bubble("Updated to 3.0.4. Open TitanKeys.", "updated:3.0.4")
-    val bubble = NoticeBubble({ due }, { seen += it }, { shown = it }, clock::post, clock::cancel)
+    var barUp = true
+    val bubble = NoticeBubble({ due }, { barUp }, { seen += it }, { shown = it }, clock::post, clock::cancel)
+    fun open() {
+        bubble.boxOpened(ownApp = false)
+        clock.advance(NoticeBubble.SETTLE_MILLIS)
+    }
 
     bubble.boxOpened(ownApp = false)
+    same(shown, null, "Not before the keyboard's window is up")
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
     same(shown, "Updated to 3.0.4. Open TitanKeys.", "It shows as a box opens")
     clock.advance(2_000)
     bubble.typed()
@@ -103,7 +110,7 @@ private fun bubbleTiming() {
     clock.advance(20_000)
     same(seen, emptyList<String>(), "And nothing counts it later")
 
-    bubble.boxOpened(ownApp = false)
+    open()
     same(shown, "Updated to 3.0.4. Open TitanKeys.", "Not seen, it comes back as the next box opens")
     clock.advance(3_000)
     same(seen, listOf("updated:3.0.4"), "Up 3 s, it counts as seen")
@@ -113,17 +120,30 @@ private fun bubbleTiming() {
     same(seen.size, 1, "Seen once")
 
     bubble.boxOpened(ownApp = true)
+    clock.advance(1_000)
     same(shown, null, "Never in TitanKeys' own fields, where Open TitanKeys makes no sense")
 
-    bubble.boxOpened(ownApp = false)
+    open()
     clock.advance(1_000)
     bubble.boxClosed()
     same(shown, null, "A box closing hides it")
     clock.advance(5_000)
     same(seen.size, 1, "Closed before 3 s, not seen")
 
-    due = null
     bubble.boxOpened(ownApp = false)
+    bubble.typed()
+    clock.advance(1_000)
+    same(shown, null, "A key before it shows means it never comes")
+
+    barUp = false
+    open()
+    same(shown, null, "With the bar off or hidden, no bubble, so nothing is counted as seen")
+    clock.advance(5_000)
+    same(seen.size, 1, "Still seen once")
+    barUp = true
+
+    due = null
+    open()
     same(shown, null, "Nothing due, nothing shows")
     bubble.typed()
     same(shown, null, "A key with nothing up does nothing")

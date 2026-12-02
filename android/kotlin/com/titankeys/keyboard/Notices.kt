@@ -28,7 +28,10 @@ internal object Notices {
         if (TypingSettings.swipeTyping(context)) {
             for ((app, name) in PhoneChecks.outsideSlidingApps(context))
                 notices += NoticeBoard.Notice("swiping:$app", NoticeBoard.Kind.SwipingOff, name)
-            if (preferences(context).getBoolean(ENGLISH_ONLY, false) && otherLanguageOn(context))
+            // Said once (owner, 2026-12-01): once the bubble has shown it, its row goes too.
+            val preferences = preferences(context)
+            if (preferences.getBoolean(ENGLISH_ONLY, false) && preferences.getString(SEEN + ENGLISH_ONLY_ID, null) == null &&
+                otherLanguageOn(context))
                 notices += NoticeBoard.Notice(ENGLISH_ONLY_ID, NoticeBoard.Kind.EnglishOnly)
         }
         Announcements.latest(context)?.let { latest ->

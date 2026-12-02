@@ -12,8 +12,13 @@ package com.titankeys.keyboard
  * Everything Android is passed in, so tests/notices runs this on the JVM with a pretend clock.
  */
 internal class NoticeBubble(
-    /** The bubble due now, or null. Called as a box opens. */
+    /** The bubble due now, or null. Called a moment after a box opens. */
     private val pick: () -> NoticeBoard.Bubble?,
+    /**
+     * The bar is up where the bubble would float, so it can really be seen: never counted as seen with the bar off or hidden in
+     * this app. Asked a moment after the box opens, once the keyboard's window shows.
+     */
+    private val visible: () -> Boolean,
     /** The bubble naming this notice counted as seen. */
     private val seen: (String) -> Unit,
     /** Shows these words, or hides the bubble with null. */
@@ -25,29 +30,34 @@ internal class NoticeBubble(
 
     private val countSeen = Runnable { shown?.let { seen(it.named) } }
     private val end = Runnable { hide() }
-
-    val showing get() = shown != null
-
-    /** A box opened. [ownApp] is TitanKeys' own, such as the playground, where "Open TitanKeys." would make no sense. */
-    fun boxOpened(ownApp: Boolean) {
-        hide()
-        if (ownApp) return
-        val bubble = pick() ?: return
+    private val open = Runnable {
+        if (!visible()) return@Runnable
+        val bubble = pick() ?: return@Runnable
         shown = bubble
         show(bubble.text)
         post(countSeen, SEEN_MILLIS)
         post(end, UP_MILLIS)
     }
 
-    /** A key was pressed: the bubble goes at once, and counts only if it was already up long enough. */
-    fun typed() {
-        if (shown != null) hide()
+    val showing get() = shown != null
+
+    /**
+     * A box opened: the bubble shows a moment later ([SETTLE_MILLIS]), once the keyboard's window is up. [ownApp] is TitanKeys'
+     * own, such as the playground, where "Open TitanKeys." would make no sense.
+     */
+    fun boxOpened(ownApp: Boolean) {
+        hide()
+        if (!ownApp) post(open, SETTLE_MILLIS)
     }
+
+    /** A key was pressed: the bubble goes at once, or never comes, and counts only if it was already up long enough. */
+    fun typed() = hide()
 
     /** The box closed, or the keyboard went away. */
     fun boxClosed() = hide()
 
     private fun hide() {
+        cancel(open)
         cancel(countSeen)
         cancel(end)
         if (shown == null) return
@@ -56,6 +66,7 @@ internal class NoticeBubble(
     }
 
     companion object {
+        const val SETTLE_MILLIS = 300L
         const val SEEN_MILLIS = 3_000L
         const val UP_MILLIS = 10_000L
     }

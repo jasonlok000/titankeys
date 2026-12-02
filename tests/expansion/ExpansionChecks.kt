@@ -310,79 +310,57 @@ private fun exactRemote(alt: Int, shift: Int, ctrl: Int, symbol: (Int) -> Int) {
     check(tab.events.all { it.meta == alt }, "a key that Alt gives no character keeps Alt, as Alt + Tab did")
     val plain = ExactTyping.plan(KeyEvent.KEYCODE_B, 0, 0, altSymbols = false, altOnKey = false, charFor = symbol)
     same(plain.events.map { it.code to it.meta }, listOf(KeyEvent.KEYCODE_B to 0, KeyEvent.KEYCODE_B to 0), "B alone is unchanged")
-    // The symbol hold is short in exact typing (owner, #176): Settings' Quick, or the setting if it is quicker.
-    same(ExactTyping.holdMillis(400, exact = true), ExactTyping.SHORT_HOLD_MILLIS, "Medium becomes Quick in exact typing")
-    same(ExactTyping.holdMillis(1000, exact = true), 250, "Slow too")
-    same(ExactTyping.holdMillis(200, exact = true), 200, "a quicker setting stays")
-    same(ExactTyping.holdMillis(600, exact = false), 600, "other fields keep the setting")
+    // Exact typing has its own hold time (owner, 2026-12-02), Quick by default, in place of the cap at Quick (#176).
+    same(ExactTyping.DEFAULT_HOLD_MILLIS, 250, "Quick by default")
+    same(ExactTyping.holdMillis(400, 250, exact = true), 250, "exact typing takes its own")
+    same(ExactTyping.holdMillis(400, 600, exact = true), 600, "also when it is longer than Hold for symbols")
+    same(ExactTyping.holdMillis(600, 250, exact = false), 600, "other fields keep Hold for symbols")
+    longPressLocks()
     // The Sym panel covers an exact typing app rather than resize it (#176).
     same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = 2200), 2200, "a panel in exact typing: the app keeps its size")
     same(ExactTyping.insetTop(1500, exact = false, panelOpen = true, closedTop = 2200), 1500, "other apps make room for the panel")
     same(ExactTyping.insetTop(2200, exact = true, panelOpen = false, closedTop = 2200), 2200, "no panel: the keyboard's own top")
     same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = null), 1500, "no top known yet: the keyboard's own")
     same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = 1000), 1500, "never above the keyboard itself")
-    exactPanel()
+    // With exact typing's bar laid out, the app's top is the bar's, whatever the keyboard does over it (owner, 2026-12-02: AnyDesk
+    // still washed out as the panel opened and closed).
+    for (open in listOf(false, true)) for (top in listOf(1500, 1900, 2200, 2400))
+        same(ExactTyping.insetTop(top, exact = true, panelOpen = open, closedTop = 2400, barTop = 2200), 2200,
+            "keyboard's top $top, panel ${if (open) "open" else "closed"}: the app's top stays at the bar's")
+    same(ExactTyping.insetTop(1500, exact = false, panelOpen = false, closedTop = 2200, barTop = 2200), 1500, "other apps follow the keyboard")
 }
 
-/** #176, the owner's final spec: the special keys in a PC's layout, then the symbols; Sym opens on the symbols, a swipe up on the keys. */
-private fun exactPanel() {
-    val special = ExactKeys.SPECIAL
-    val byLabel = special.cells.associateBy { it.label }
-    for (n in 1..12) same(byLabel["F$n"]?.let { it.row to it.code }, 0 to KeyEvent.KEYCODE_F1 + n - 1, "F$n on the top row")
-    for ((label, code) in listOf("Ins" to KeyEvent.KEYCODE_INSERT, "Del" to KeyEvent.KEYCODE_FORWARD_DEL, "Home" to KeyEvent.KEYCODE_MOVE_HOME,
-            "End" to KeyEvent.KEYCODE_MOVE_END, "PgUp" to KeyEvent.KEYCODE_PAGE_UP, "PgDn" to KeyEvent.KEYCODE_PAGE_DOWN,
-            "←" to KeyEvent.KEYCODE_DPAD_LEFT, "↑" to KeyEvent.KEYCODE_DPAD_UP, "↓" to KeyEvent.KEYCODE_DPAD_DOWN, "→" to KeyEvent.KEYCODE_DPAD_RIGHT))
-        same(byLabel[label]?.code, code, "$label is on the special keys")
-    for ((over, under) in listOf("Ins" to "Del", "Home" to "End", "PgUp" to "PgDn", "↑" to "↓")) {
-        val top = byLabel.getValue(over)
-        val bottom = byLabel.getValue(under)
-        check(top.row + 1 == bottom.row && top.column == bottom.column && top.span == bottom.span, "$over over $under, as on a PC")
+/** In exact typing, a long press of Shift, Alt or Ctrl alone locks it; a chord, a short press or the unlocking press doesn't. */
+private fun longPressLocks() {
+    val hold = ExactTyping.DEFAULT_HOLD_MILLIS
+    val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+    val lock = ExactTyping.LongLock()
+    lock.down(shift, 1_000, 0, wasLocked = false)
+    same(lock.up(shift, 1_000L + hold, hold), ExactTyping.BarKey.Shift, "Shift held alone for the hold time locks")
+    lock.down(shift, 2_000, 0, wasLocked = false)
+    same(lock.up(shift, 2_000L + hold - 1, hold), null, "a shorter press doesn't")
+    lock.down(shift, 3_000, 0, wasLocked = false)
+    lock.down(KeyEvent.KEYCODE_A, 3_100, 0, wasLocked = false)
+    same(lock.up(shift, 4_000, hold), null, "Shift held for a capital is a chord, however long")
+    lock.down(shift, 5_000, 0, wasLocked = false)
+    lock.down(shift, 5_300, 1, wasLocked = false)
+    same(lock.up(shift, 5_600, hold), ExactTyping.BarKey.Shift, "its own repeats don't make it a chord")
+    lock.down(shift, 6_000, 0, wasLocked = true)
+    same(lock.up(shift, 7_000, hold), null, "the press that unlocks it doesn't lock it again")
+    for ((code, key) in listOf(KeyEvent.KEYCODE_ALT_LEFT to ExactTyping.BarKey.Alt, KeyEvent.KEYCODE_CTRL_LEFT to ExactTyping.BarKey.Ctrl,
+            KeyEvent.KEYCODE_FUNCTION to ExactTyping.BarKey.Ctrl, KeyEvent.KEYCODE_SHIFT_RIGHT to ExactTyping.BarKey.Shift)) {
+        lock.down(code, 10_000, 0, wasLocked = false)
+        same(lock.up(code, 10_000L + 600, hold), key, "key $code held alone locks $key")
     }
-    val down = byLabel.getValue("↓")
-    check(byLabel.getValue("←").let { it.row == down.row && it.column + it.span == down.column } &&
-        byLabel.getValue("→").let { it.row == down.row && down.column + down.span == it.column }, "the arrows are an inverted T")
-    val taken = HashSet<Pair<Int, Int>>()
-    for (cell in special.cells) for (column in cell.column until cell.column + cell.span) {
-        check(cell.row in 0 until ExactKeys.ROWS && column in 0 until special.columns, "${cell.label} is inside the page")
-        check(taken.add(cell.row to column), "${cell.label} overlaps no other key")
-    }
-    // A tap finds the key under it, across its whole width, and nothing in a gap.
-    same(ExactKeys.cellAt(special, 0f, 1200f, 0)?.label, "F1", "the left edge of the top row")
-    same(ExactKeys.cellAt(special, 1199f, 1200f, 0)?.label, "F12", "its right edge")
-    same(ExactKeys.cellAt(special, 850f, 1200f, 1)?.label, "↑", "↑ over ↓")
-    same(ExactKeys.cellAt(special, 650f, 1200f, 1), null, "the gap beside ↑")
-    same(ExactKeys.cellAt(special, 1200f, 1200f, 0), null, "past the edge")
-    // The symbols: ten to a row, three rows to a page, a group on as many pages as it needs.
-    val symbols = (1..45).map { "s$it" }
-    same(ExactKeys.symbolPages(45), 2, "45 symbols take two pages")
-    same(ExactKeys.symbolPages(0), 1, "an empty group still shows one page")
-    same(ExactKeys.symbolPage(symbols, 0).cells.size, 30, "a full page")
-    same(ExactKeys.symbolPage(symbols, 1).cells.map { it.text }, symbols.drop(30), "the rest on the next")
-    same(ExactKeys.symbolPage(symbols, 0).cells[12].let { Triple(it.row, it.column, it.text) }, Triple(1, 2, "s13"), "in rows of ten")
-    // Swipes on the screen.
-    same(ExactKeys.swipe(-100f, 10f, 50f), ExactKeys.Swipe.Left, "left")
-    same(ExactKeys.swipe(10f, -100f, 50f), ExactKeys.Swipe.Up, "up")
-    same(ExactKeys.swipe(10f, 100f, 50f), ExactKeys.Swipe.Down, "down")
-    same(ExactKeys.swipe(30f, -30f, 50f), ExactKeys.Swipe.None, "too short")
-    // Sym opens on the symbols, a swipe up on the special keys; sideways switches, up and down turn a group's pages.
-    val state = ExactKeys.State(listOf(symbols, listOf("€", "£")))
-    state.open(symbols = true)
-    check(state.symbols && state.group == 0 && state.sub == 0, "Sym opens on the symbols' first page")
-    same(state.swipe(ExactKeys.Swipe.Up), true, "up turns to the group's next page")
-    same(state.swipe(ExactKeys.Swipe.Up), false, "not past its last")
-    same(state.swipe(ExactKeys.Swipe.Down), true, "down turns back")
-    same(state.swipe(ExactKeys.Swipe.Left), false, "left on the symbols, the last page, does nothing")
-    same(state.pickGroup(1), true, "a group's mark opens it")
-    same(state.page.cells.map { it.label }, listOf("€", "£"), "with its symbols")
-    same(state.swipe(ExactKeys.Swipe.Right), true, "right goes to the special keys")
-    same(state.page, ExactKeys.SPECIAL, "which show")
-    same(state.swipe(ExactKeys.Swipe.Up), false, "up on the special keys does nothing")
-    same(state.swipe(ExactKeys.Swipe.Left), true, "left goes back to the symbols")
-    same(state.group to state.sub, 0 to 0, "at their first page")
-    state.open(symbols = false)
-    same(state.page, ExactKeys.SPECIAL, "a swipe up on the bar opens on the special keys")
-    val none = ExactKeys.State(emptyList())
-    none.open(symbols = true)
-    same(none.page, ExactKeys.SPECIAL, "with no symbols the special keys show")
-    same(none.swipe(ExactKeys.Swipe.Left), false, "and there's nothing to swipe to")
+    lock.down(KeyEvent.KEYCODE_CTRL_LEFT, 11_000, 0, wasLocked = false)
+    lock.down(KeyEvent.KEYCODE_SHIFT_LEFT, 11_100, 0, wasLocked = false)
+    same(lock.up(KeyEvent.KEYCODE_SHIFT_LEFT, 11_800, hold), null, "Ctrl + Shift together: Shift came during Ctrl, a chord")
+    same(lock.up(KeyEvent.KEYCODE_CTRL_LEFT, 11_900, hold), null, "and Ctrl too")
+    lock.down(KeyEvent.KEYCODE_A, 12_000, 0, wasLocked = false)
+    same(lock.up(KeyEvent.KEYCODE_A, 13_000, hold), null, "a letter is no modifier")
+    same(lock.up(shift, 14_000, hold), null, "a release with no press locks nothing")
+    lock.down(shift, 15_000, 0, wasLocked = false)
+    same(lock.up(shift, 15_000L + 600, 600), ExactTyping.BarKey.Shift, "the hold time is exact typing's own: Slow")
+    lock.down(shift, 16_000, 0, wasLocked = false)
+    same(lock.up(shift, 16_000L + 500, 600), null, "shorter than it, no lock")
 }

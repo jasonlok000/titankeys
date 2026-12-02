@@ -13,8 +13,9 @@ export type Duration = {
   min: number;
   max: number;
   step: number;
-  /** A few common choices, with Off first. */
+  /** A few common choices, with Off first unless [canTurnOff] is false. */
   presets: readonly { label: string; millis: number }[];
+  canTurnOff?: boolean;
   read: (state: State) => number | null;
   write: (millis: number | null) => Partial<Settings>;
 };
@@ -25,13 +26,13 @@ export const ms = (millis: number, language?: string) => `${millis} ${translator
  * Off and a few presets to pick from, then Shorter and Longer to fine-tune in steps, in place of a long list of every
  * value. The time in use shows as the first row's value.
  */
-export function DurationPage({ language, title, subtitle, min, max, step, presets, read, write }: Duration) {
+export function DurationPage({ language, title, subtitle, min, max, step, presets, canTurnOff = true, read, write }: Duration) {
   const t = translator(language);
   const result = useSnapshot(state);
   const save = useAction(update);
   if (result.status !== "ready") return <Screen title={t(title)} subtitle={t(subtitle)} />;
   const millis = read(result.data);
-  const options = [{ value: "off", label: t("Off") }, ...presets.map(preset => ({ value: String(preset.millis), label: `${t(preset.label)}, ${ms(preset.millis, language)}` }))];
+  const options = [...(canTurnOff ? [{ value: "off", label: t("Off") }] : []), ...presets.map(preset => ({ value: String(preset.millis), label: `${t(preset.label)}, ${ms(preset.millis, language)}` }))];
   // A time between the presets ticks none of them; the first row still shows it.
   // Each step is a tick, as each one is a small move.
   const set = (next: number) => {

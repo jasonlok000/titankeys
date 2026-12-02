@@ -866,7 +866,8 @@ private fun theKeyboardMakesTheseCalls() {
         "panelHover.lift(event.eventTime)",
         "panelHover.touch(last.x, last.y)",
         "panel?.hover = panelHover.key",
-        "if (panelHover.expire(now)) panel?.hover = \"\"",
+        // Exact typing's symbols take the resting finger too (#176): touchPanel is the Sym panel, or theirs while they show.
+        "if (panelHover.expire(now)) touchPanel?.hover = \"\"",
         // The menu's rung from the lists, and what each press asks of them, as [WordLists] copies it.
         "blocked = typing.blockedWord(word),",
         "favourite = FavouriteWords.get(this).contains(word),",

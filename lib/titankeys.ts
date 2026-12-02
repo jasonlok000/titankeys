@@ -166,6 +166,8 @@ export type State = {
   hiddenBarApps: App[];
   /** In exact typing apps (experimental), the physical Alt sends Alt, not symbols. */
   exactRealAlt: boolean;
+  /** Exact typing's own hold time, in ms: a letter's hold for its symbol, and Shift, Alt or Ctrl held alone to lock it. */
+  exactHoldMillis: number;
   /** Apps where a field started recently, newest first, which the user can add to a list. */
   recentApps: App[];
   /** The character that starts a snippet's shortcut. */
@@ -289,7 +291,7 @@ export type HapticsLab = {
   selectionEnds: { id: string; label: string }[];
 };
 
-export type Settings = Pick<State, "learning" | "contactNames" | "tapKeys" | "holdSymbols" | "holdSymbolMillis" | "altBackspaceForward" | "shiftBackspaceWord" | "altSymNextKeyboard" | "doublePressLocks" | "autoCapitalise" | "autoPunctuation" | "sentenceSpaces" | "commaSpace" | "autocorrect" | "fixToggles" | "fixOnlyWhenSure" | "earlierWords" | "suggestionBar" | "launcherHidesBar" | "cursorControl" | "swipeTyping" | "doubleSpaceCursor" | "tripleSpaceSelect" | "deleteFlick" | "swipeTrail" | "symbolsStay" | "emojiStays" | "largerEmoji" | "touchpadOnlyInFields" | "homeShortcuts" | "waitForTyping" | "accentColour" | "barTextSize" | "enterKey" | "snippetStart" | "shortcodes" | "exactRealAlt" | "expandShorthand" | "haptics" | "hapticToggles" | "spelling" | "rawLog" | "inputMethods" | "chineseVariant" | "inputMethodVariants" | "flickPick"> & {
+export type Settings = Pick<State, "learning" | "contactNames" | "tapKeys" | "holdSymbols" | "holdSymbolMillis" | "altBackspaceForward" | "shiftBackspaceWord" | "altSymNextKeyboard" | "doublePressLocks" | "autoCapitalise" | "autoPunctuation" | "sentenceSpaces" | "commaSpace" | "autocorrect" | "fixToggles" | "fixOnlyWhenSure" | "earlierWords" | "suggestionBar" | "launcherHidesBar" | "cursorControl" | "swipeTyping" | "doubleSpaceCursor" | "tripleSpaceSelect" | "deleteFlick" | "swipeTrail" | "symbolsStay" | "emojiStays" | "largerEmoji" | "touchpadOnlyInFields" | "homeShortcuts" | "waitForTyping" | "accentColour" | "barTextSize" | "enterKey" | "snippetStart" | "shortcodes" | "exactRealAlt" | "exactHoldMillis" | "expandShorthand" | "haptics" | "hapticToggles" | "spelling" | "rawLog" | "inputMethods" | "chineseVariant" | "inputMethodVariants" | "flickPick"> & {
   /** Switches listed shorthand on or off, by its shorthand. A write sends only the ones that changed. */
   shorthandToggles: Record<string, boolean>;
   /** A language's page: its own values, by language id. A write sends only the ones that changed. */

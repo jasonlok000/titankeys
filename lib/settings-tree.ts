@@ -27,6 +27,7 @@ const parents: Record<string, string> = {
   // Keys.
   "/settings/exact-apps": "/settings/keys",
   "/settings/exact-apps-add": "/settings/exact-apps",
+  "/settings/exact-hold": "/settings/exact-apps",
   "/settings/enter-key": "/settings/keys",
   "/settings/enter-apps": "/settings/enter-key",
   "/settings/enter-apps-add": "/settings/enter-apps",

@@ -133,7 +133,7 @@ It works right out of the box, and a friendly guide sets it up. If you like twea
 ### Exact typing, for terminals and remote computers
 
 - Still experimental. In terminals, remote desktops and game streaming, every key goes straight to the app exactly as you press it, with Shift, Alt and Ctrl (fn too). No fixes, no suggestions.
-- The bar shows Shift, Alt, Ctrl, Esc, Tab and More. More has the arrows, Home, End, PgUp, PgDn and F1 to F12.
+- The bar shows Shift, Alt, Ctrl, Esc and Tab. Sym opens the symbols, Sym again the special keys: the arrows, Home, End, PgUp, PgDn and F1 to F12.
 - Termux, ConnectBot, Termius, AnyDesk, TeamViewer, Windows App, Chrome Remote Desktop, RustDesk, RealVNC Viewer, bVNC, aRDP, Moonlight and Parsec are on the list already. Add or remove any app in Settings.
 
 ### This phone's quirks, handled

@@ -209,6 +209,17 @@ class Modifiers {
         last[key.ordinal] = if (level == Level.Once && next == Level.Once) time - DOUBLE_PRESS_MILLIS else time
     }
 
+    /**
+     * Locks Shift or Alt, as a long press of it alone does in exact typing ([ExactTyping.LongLock]). The other goes off, as a
+     * press does; the next press of [key] turns it off ([press]).
+     */
+    fun lock(key: Key) {
+        autoShifted = false
+        shift = if (key == Key.Shift) Level.Locked else Level.Off
+        alt = if (key == Key.Alt) Level.Locked else Level.Off
+        last[key.ordinal] = 0L
+    }
+
     /** From the symbols or emoji to the quick settings page, or back to the page that it came from. The clipboard goes back too. */
     fun toggleSettings() {
         if (panel == Panel.Closed) return

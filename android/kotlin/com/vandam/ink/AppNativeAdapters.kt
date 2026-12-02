@@ -985,6 +985,7 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
     private fun putExactApps(state: JSONObject) {
         state.put("exactApps", listedApps(ExactTyping.apps(activity)))
         state.put("exactRealAlt", ExactTyping.realAlt(activity))
+        state.put("exactHoldMillis", ExactTyping.exactHold(activity))
         state.put("hiddenBarApps", listedApps(TypingSettings.hiddenBarApps(activity)))
         state.put("recentApps", JSONArray(TypingSettings.recentApps(activity)
             .map { JSONObject().put("app", it).put("name", appName(it)) }))
@@ -1149,6 +1150,7 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
             "snippetStart" -> TypingSettings.snippetStart(activity, value as String)
             "shortcodes" -> TypingSettings.shortcodes(activity, value as Boolean)
             "exactRealAlt" -> ExactTyping.realAlt(activity, value as Boolean)
+            "exactHoldMillis" -> ExactTyping.exactHold(activity, (value as Number).toInt())
             "expandShorthand" -> TypingSettings.expandShorthand(activity, value as Boolean)
             // Only the switches that came, as for haptics.
             "shorthandToggles" -> (value as JSONObject).let { toggles ->

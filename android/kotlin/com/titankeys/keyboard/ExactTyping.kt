@@ -52,19 +52,82 @@ object ExactTyping {
     /** Whether [packageName] is a remote desktop or game streaming app: see [REMOTE_APPS]. */
     fun remote(packageName: String?) = packageName != null && packageName in REMOTE_APPS
 
-    /** The symbol hold in exact typing apps: at most Settings' Quick (owner, #176: hold time short in exact typing). */
-    const val SHORT_HOLD_MILLIS = 250
+    /**
+     * Exact typing's own hold time (owner, 2026-12-02): how long a letter is held for its symbol there, and how long Shift, Alt or
+     * Ctrl is held alone to lock it ([LongLock]). Quick by default, as typing there is fast; Settings' presets and range, as for
+     * Hold for symbols (HoldEngine.clamp).
+     */
+    const val DEFAULT_HOLD_MILLIS = 250
+    const val MIN_HOLD_MILLIS = 200
+    const val MAX_HOLD_MILLIS = 1000
 
-    /** How long a letter is held for its symbol: the setting, but never longer than [SHORT_HOLD_MILLIS] in exact typing. */
-    fun holdMillis(setting: Int, exact: Boolean) = if (exact) minOf(setting, SHORT_HOLD_MILLIS) else setting
+    /** How long a letter is held for its symbol: Settings' Hold for symbols, or in exact typing its own ([exactHold]). */
+    fun holdMillis(setting: Int, exactSetting: Int, exact: Boolean) = if (exact) exactSetting else setting
+
+    private const val HOLD = "exact_hold_ms"
+
+    fun exactHold(context: Context): Int =
+        preferences(context).getInt(HOLD, DEFAULT_HOLD_MILLIS).coerceIn(MIN_HOLD_MILLIS, MAX_HOLD_MILLIS)
+
+    fun exactHold(context: Context, millis: Int) {
+        preferences(context).edit().putInt(HOLD, millis.coerceIn(MIN_HOLD_MILLIS, MAX_HOLD_MILLIS)).apply()
+    }
+
+    /** Which of the bar's modifiers a phone key is: Shift, Alt, or Ctrl, fn too as it counts as Ctrl. Null for any other key. */
+    fun barKeyOf(code: Int): BarKey? = when (code) {
+        KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> BarKey.Shift
+        KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> BarKey.Alt
+        KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT, KeyEvent.KEYCODE_FUNCTION -> BarKey.Ctrl
+        else -> null
+    }
 
     /**
-     * Where the app's content ends above the keyboard: [top], the keyboard's own top, except while a panel is open in exact
-     * typing, where it stays at [closedTop], the top with the panel closed. The panel then covers the app instead of resizing
-     * it: AnyDesk resized its remote screen for the Sym panel and turned it white or grey (#176).
+     * In exact typing, a long press of the phone's Shift, Alt or Ctrl (fn as Ctrl) on its own locks it, until it's pressed again
+     * (owner, 2026-12-02). Long is exact typing's hold time ([exactHold]). A press with any other key pressed during it is a
+     * chord, as Shift held for a capital, and locks nothing; nor does the press that turns a lock off. It decides when the
+     * modifier lets go, so a chord after a long wait still counts as a chord.
      */
-    fun insetTop(top: Int, exact: Boolean, panelOpen: Boolean, closedTop: Int?): Int =
-        if (exact && panelOpen && closedTop != null) maxOf(top, closedTop) else top
+    class LongLock {
+        private class Press(val time: Long, var alone: Boolean)
+        private val presses = HashMap<Int, Press>()
+
+        /**
+         * A key went down at [time]. [wasLocked] says whether its modifier was locked already, so this press unlocks it. A repeat
+         * of a modifier that is down changes nothing.
+         */
+        fun down(code: Int, time: Long, repeat: Int, wasLocked: Boolean) {
+            if (repeat > 0 && code in presses) return
+            presses.remove(code)
+            // Any other key makes every modifier down now a chord, and a modifier pressed while another is down is one too.
+            val alone = presses.isEmpty()
+            for (press in presses.values) press.alone = false
+            if (barKeyOf(code) != null) presses[code] = Press(time, alone = alone && !wasLocked)
+        }
+
+        /** A key let go at [time]. Returns the modifier to lock, or null. */
+        fun up(code: Int, time: Long, holdMillis: Int): BarKey? {
+            val press = presses.remove(code) ?: return null
+            return barKeyOf(code)?.takeIf { press.alone && time - press.time >= holdMillis }
+        }
+
+        /** The field went: the keys down now count for nothing. */
+        fun clear() = presses.clear()
+    }
+
+    /**
+     * Where the app's content ends above the keyboard: [top], the keyboard's own top, except in exact typing, where the app
+     * never sees the keyboard change: AnyDesk resized its remote screen as the keyboard grew or shrank and turned it white or
+     * grey, its view left with no picture to show (#176). There the app's top is [barTop], the top of exact typing's bar, which
+     * sits on the screen's bottom edge under any panel and so never moves while the field lasts; the caller keeps the last one it
+     * measured for moments the bar isn't laid out. With no bar yet (a hidden bar), a panel open keeps [closedTop], the keyboard's
+     * top with no panel, so the panel covers the app rather than resize it.
+     */
+    fun insetTop(top: Int, exact: Boolean, panelOpen: Boolean, closedTop: Int?, barTop: Int? = null): Int = when {
+        !exact -> top
+        barTop != null -> barTop
+        panelOpen && closedTop != null -> maxOf(top, closedTop)
+        else -> top
+    }
 
     private const val APPS = "exact_apps"
 

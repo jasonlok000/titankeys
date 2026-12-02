@@ -717,7 +717,7 @@
   },
   "fr": {
     "Spelling": "Région",
-    "How {X} spaces its marks where you write: France puts a space before ? ! : ; and inside « », Canada only before : and inside « », Switzerland none.": "Les espaces de {X} autour de la ponctuation, selon votre région : la France met une espace avant ? ! : ; et dans les « », le Canada seulement avant : et dans les « », la Suisse aucune.",
+    "How {X} spaces its marks where you write: France puts a space before ? ! : ; and inside « », Canada only before : and inside « », Switzerland as France.": "Les espaces de {X} autour de la ponctuation, selon votre région : la France met une espace avant ? ! : ; et dans les « », le Canada seulement avant : et dans les « », la Suisse comme la France.",
     "Input method": "Méthode de saisie",
     "Options": "Options",
     "Fix slips as I type": "Corriger les fautes de frappe",

@@ -4432,12 +4432,22 @@ class TitanKeysIme : InputMethodService() {
         val printed = printedLetter(letter.keyCode)
         val choices = languages.current.accentsOf(printed, heldShift)
         if (choices.isEmpty()) return
-        val row = HeldRow(choices, HeldRow.symbol(letter.getUnicodeChar(KeyEvent.META_ALT_ON)), printed.uppercase())
+        val plain = languages.current.letter(printed, heldShift) ?: printed.toString().let { if (heldShift) it.uppercase(languages.current.javaLocale) else it }
+        val row = HeldRow(choices, HeldRow.symbol(letter.getUnicodeChar(KeyEvent.META_ALT_ON)), printed.uppercase(), plain)
         haptics.play(Haptic.HeldSymbol)
         val first = row.first
-        if (pendingInput.isNotEmpty()) enqueue { composer.replaceLetter(first, keep = true) } else composer.replaceLetter(first, keep = true)
+        // A swap that didn't happen marks nothing: the row never claims a choice the field hasn't got (#140).
+        val swap = { composer.replaceLetter(first, keep = true) { swapped -> if (!swapped) heldRowUnswapped(row) } }
+        if (pendingInput.isNotEmpty()) enqueue { swap() } else swap()
         showPicker(LanguagePicker.Accents(row))
         heldRowKey = letter.keyCode
+    }
+
+    /** The hold's swap to [row]'s first choice didn't happen: the row, if it's still open, shows nothing marked (#140). */
+    private fun heldRowUnswapped(row: HeldRow) {
+        row.unmark()
+        val open = openPicker() as? LanguagePicker.Accents ?: return
+        if (open.row === row) showPicker(LanguagePicker.Accents(row))
     }
 
     /** The held letter whose row is open, until its release; -1 when none is held. */
@@ -4532,13 +4542,22 @@ class TitanKeysIme : InputMethodService() {
         return false
     }
 
-    /** An item of a held letter's row, by a touch or a key under it while held: it takes the place of the one in the field. */
+    /**
+     * An item of a held letter's row, by a touch or a key under it while held: it takes the place of the one in the field, and
+     * the row closes (owner, 2026-12-01, #140). The one already in the field stays, typed now if it went missing.
+     */
     private fun pickHeld(open: LanguagePicker.Accents, choice: Int) {
         haptics.play(Haptic.MenuPress)
-        if (choice == open.row.current) return
-        val item = open.row.pick(choice) ?: return
-        if (pendingInput.isNotEmpty()) enqueue { composer.replaceLetter(item, keep = true) } else composer.replaceLetter(item, keep = true)
-        open.row.picked = true
+        val row = open.row
+        val already = row.inField(choice)
+        // What the field should end with now: the marked item, or the plain letter when the hold's swap didn't happen.
+        val was = row.items.getOrNull(row.current) ?: row.plain
+        val item = row.pick(choice) ?: return
+        val put = {
+            if (already) composer.ensureLetter(item, row.plain)
+            else composer.replaceLetter(item, keep = true) { swapped -> if (!swapped) composer.ensureLetter(item, was) }
+        }
+        if (pendingInput.isNotEmpty()) enqueue { put() } else put()
         // A pick closes the row: at once after the lift, or at the lift while the letter is still held.
         if (open.row.held) showPicker(LanguagePicker.Accents(open.row)) else closePicker()
     }
@@ -4554,7 +4573,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     private fun pick(open: LanguagePicker, choice: Int) {
-        // A held letter's row stays open for another change of mind, until the next key (#107).
+        // A held letter's row closes on any pick (#140).
         if (open is LanguagePicker.Accents) {
             pickHeld(open, choice)
             return

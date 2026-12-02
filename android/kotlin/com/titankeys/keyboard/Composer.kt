@@ -855,21 +855,38 @@ class Composer(
     /**
      * The key that typed the last letter stayed down, so [symbol] takes the letter's place, as if the symbol had been
      * typed instead. If the letter is no longer the last thing in the text, it stays as it is. With [keep], [symbol] can be
-     * replaced in its turn, as a held letter's row swaps its choices (#107).
+     * replaced in its turn, as a held letter's row swaps its choices (#107). [done] hears whether the swap happened, once it
+     * has run (#140: the row never marks a choice that isn't in the field).
      */
-    fun replaceLetter(symbol: String, keep: Boolean = false) {
-        if (defer { replaceLetter(symbol, keep) }) return
-        val letter = typedKey ?: return
+    fun replaceLetter(symbol: String, keep: Boolean = false, done: (Boolean) -> Unit = {}) {
+        if (defer { replaceLetter(symbol, keep, done) }) return
+        val letter = typedKey ?: return done(false)
         typedKey = null
         val anchor = snapshot()
-        if (anchor != letter.after || !anchor.available || anchor.before?.endsWith(letter.text) != true) return
+        if (anchor != letter.after || !anchor.available || anchor.before?.endsWith(letter.text) != true) return done(false)
         manualWord.edit("\b", null, false)
-        if (!edit(EditCause.Backspace, letter.text.length, "")) return
+        if (!edit(EditCause.Backspace, letter.text.length, "")) return done(false)
         automaticSpace = letter.automaticSpace
         fullStop = letter.fullStop
         undo = letter.undo
         type(symbol)
         if (!keep) typedKey = null
+        done(true)
+    }
+
+    /**
+     * A held letter's row picked [symbol], which should be in the field already (#140): if the text before the cursor doesn't
+     * end with it, it's typed now, in place of [plain] (the letter the key typed) when that's what the text ends with.
+     */
+    fun ensureLetter(symbol: String, plain: String?) {
+        if (defer { ensureLetter(symbol, plain) }) return
+        val before = editor.before() ?: return
+        if (before.endsWith(symbol)) return
+        if (!plain.isNullOrEmpty() && before.endsWith(plain)) {
+            manualWord.edit("\b", null, false)
+            if (!edit(EditCause.Backspace, plain.length, "")) return
+        }
+        type(symbol)
     }
 
     /**

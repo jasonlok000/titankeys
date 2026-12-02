@@ -16,14 +16,31 @@ final class LanguageHabits {
     static final int LIMIT = 1000;
     private static final int USES_TO_ACTIVATE = 2;
     private static final int DAYS_PER_FADE = 30;
+    /**
+     * A learned word used this many times, on at least {@link #DAYS_TO_GRADUATE} different days, graduates to a saved word, as if
+     * added in Settings: it never fades and is never pushed out (#184, owner, 2026-12-02). The spread over days keeps a typo
+     * repeated in one conversation from graduating.
+     */
+    static final int USES_TO_GRADUATE = 5;
+    static final int DAYS_TO_GRADUATE = 3;
+    /** Uses and days are only counted this far, as the other counts are. */
+    private static final int MOST_COUNTED = 16;
     static final class Entry {
         final String word;
         String spelling;
         int confirmations, typedUses, regrets, day, recoveryConfirmations, recoveryTypedUses;
         boolean held;
         boolean typed;
-        /** Added in Settings, so it never fades. */
+        /** Added in Settings, or graduated by use ({@link #graduated}), so it never fades and is never pushed out. */
         boolean added;
+        /** Saved by use, not by hand (#184): it was learned, then used enough on enough days. */
+        boolean graduated;
+        /** Every use while learning, typed or confirmed, which never fades, and the different days they came on (#184). */
+        int uses, usedDays;
+        /** The last day a use came on, so each day counts once; -1 before the first. */
+        int usedOn = -1;
+        /** The use that just graduated it, which {@link #untyped} still takes back. Not saved. */
+        boolean justGraduated;
         Entry(String word, int day) { this.word = word; this.spelling = word; this.day = day; }
         int decay(int today) { return added ? 0 : Math.max(0, today - day) / DAYS_PER_FADE; }
         int support(int today) { return Math.max(0, Math.max(confirmations, typedUses) - decay(today)); }
@@ -50,6 +67,8 @@ final class LanguageHabits {
         entry.confirmations = Math.max(0, entry.confirmations - entry.decay(today));
         entry.typed = true;
         entry.added = true;
+        entry.graduated = false;
+        entry.justGraduated = false;
         entry.held = false;
         entry.regrets = entry.recoveryConfirmations = entry.recoveryTypedUses = 0;
         entry.day = today;
@@ -69,7 +88,26 @@ final class LanguageHabits {
         entry.confirmations = Math.min(16, Math.max(0, entry.confirmations - decay) + 1);
         entry.typedUses = Math.max(0, entry.typedUses - decay);
         if (!entry.held) entry.regrets = Math.max(0, entry.regrets - 1);
-        entry.day = today; revision++;
+        entry.day = today;
+        used(entry, today);
+        revision++;
+    }
+
+    /** One more use of a word being learned, on [today]: enough of them on enough days and it graduates (#184). */
+    private static void used(Entry entry, int today) {
+        entry.justGraduated = false;
+        if (entry.added) return;
+        entry.uses = Math.min(MOST_COUNTED, entry.uses + 1);
+        if (entry.usedOn != today) {
+            entry.usedDays = Math.min(MOST_COUNTED, entry.usedDays + 1);
+            entry.usedOn = today;
+        }
+        if (entry.uses < USES_TO_GRADUATE || entry.usedDays < DAYS_TO_GRADUATE) return;
+        entry.added = true;
+        entry.graduated = true;
+        entry.justGraduated = true;
+        entry.typed = true;
+        entry.typedUses = Math.max(USES_TO_ACTIVATE, entry.typedUses);
     }
 
     void typed(String intended, int today, boolean rememberCase) {
@@ -85,13 +123,21 @@ final class LanguageHabits {
         int decay = entry.decay(today);
         entry.confirmations = Math.max(0, entry.confirmations - decay);
         entry.typedUses = Math.min(16, Math.max(0, entry.typedUses - decay) + 1);
-        entry.typed = true; entry.day = today; revision++;
+        entry.typed = true; entry.day = today;
+        used(entry, today);
+        revision++;
     }
 
     /** Takes back the last {@link #typed} use when the user deletes the word straight away. */
     void untyped(String intended, int today) {
         Entry entry = words.get(SwipeWords.normalise(intended));
-        if (entry == null || entry.added) return;
+        if (entry == null) return;
+        // The use that graduated it, deleted straight away, takes the graduation back with it.
+        if (entry.justGraduated) {
+            entry.added = entry.graduated = entry.justGraduated = false;
+            entry.uses--;
+        } else if (entry.added) return;
+        else if (!entry.held && entry.uses > 0) entry.uses--;
         if (entry.held) entry.recoveryTypedUses = Math.max(0, entry.recoveryTypedUses - 1);
         else {
             entry.typedUses = Math.max(0, entry.typedUses - 1);
@@ -118,7 +164,7 @@ final class LanguageHabits {
     private Entry create(String word, int today) {
         words.values().removeIf(entry -> entry.faded(today));
         if (words.size() == LIMIT) {
-            Entry oldest = words.values().stream().filter(value -> !value.held)
+            Entry oldest = words.values().stream().filter(value -> !value.held && !value.added)
                     .min(Comparator.comparingInt((Entry value) -> value.active(today) ? 1 : 0)
                             .thenComparingInt(value -> value.support(today)).thenComparingInt(value -> value.day)).orElse(null);
             if (oldest == null) return null;
@@ -163,7 +209,7 @@ final class LanguageHabits {
     }
     List<Entry> entries() { return new ArrayList<>(words.values()); }
     List<Entry> active(int day) { ArrayList<Entry> result = new ArrayList<>(); for (Entry entry : words.values()) if (entry.active(day) && SuggestionPolicy.allowed(entry.word)) result.add(entry); return result; }
-    /** The words you saved with Save, in Settings or the word menu: not the ones learned from your typing. */
+    /** The words you saved with Save, in Settings or the word menu, and the learned ones that graduated by use (#184). */
     java.util.Set<String> addedWords() { java.util.Set<String> result = new java.util.HashSet<>(); for (Entry entry : words.values()) if (entry.added) result.add(entry.word); return result; }
     /**
      * Every word your typing put in the list, which you never saved, even one still gathering evidence: Forget takes any of them
@@ -223,7 +269,8 @@ final class LanguageHabits {
                 .put("word", entry.word).put("spelling", entry.spelling)
                 .put("confirmations", entry.confirmations).put("typedUses", entry.typedUses)
                 .put("regrets", entry.regrets).put("day", entry.day).put("held", entry.held).put("typed", entry.typed)
-                .put("added", entry.added)
+                .put("added", entry.added).put("graduated", entry.graduated)
+                .put("uses", entry.uses).put("usedDays", entry.usedDays).put("usedOn", entry.usedOn)
                 .put("recoveryConfirmations", entry.recoveryConfirmations).put("recoveryTypedUses", entry.recoveryTypedUses));
         return new org.json.JSONObject().put("version", 1).put("words", entries);
     }
@@ -234,7 +281,7 @@ final class LanguageHabits {
         if (entries.length() > LIMIT) throw new IOException("Too many saved words");
         java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
         DataOutput output = new java.io.DataOutputStream(bytes);
-        output.writeInt(6); output.writeInt(entries.length());
+        output.writeInt(VERSION); output.writeInt(entries.length());
         for (int i = 0; i < entries.length(); i++) {
             org.json.JSONObject entry = entries.getJSONObject(i);
             output.writeUTF(entry.getString("word")); output.writeInt(entry.getInt("confirmations"));
@@ -244,14 +291,23 @@ final class LanguageHabits {
             output.writeInt(entry.getInt("recoveryTypedUses"));
             output.writeUTF(entry.getString(entry.has("spelling") ? "spelling" : "word"));
             output.writeBoolean(entry.optBoolean("added", false));
+            // A list saved before #184 has no uses or days: the word keeps its counts, as one day's (see read).
+            int typedUses = entry.getInt("typedUses"), confirmations = entry.getInt("confirmations");
+            output.writeBoolean(entry.optBoolean("graduated", false));
+            output.writeInt(entry.optInt("uses", Math.max(typedUses, confirmations)));
+            output.writeInt(entry.optInt("usedDays", typedUses + confirmations > 0 ? 1 : 0));
+            output.writeInt(entry.optInt("usedOn", -1));
         }
         LanguageHabits result = new LanguageHabits();
         result.read(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())));
         return result;
     }
 
+    /** Version 7 added the uses and days that graduate a word (#184). */
+    private static final int VERSION = 7;
+
     void write(DataOutput output) throws IOException {
-        output.writeInt(6); output.writeInt(words.size());
+        output.writeInt(VERSION); output.writeInt(words.size());
         for (Entry entry : words.values()) {
             output.writeUTF(entry.word); output.writeInt(entry.confirmations); output.writeInt(entry.regrets);
             output.writeInt(entry.day); output.writeBoolean(entry.held);
@@ -260,11 +316,13 @@ final class LanguageHabits {
             output.writeInt(entry.recoveryConfirmations); output.writeInt(entry.recoveryTypedUses);
             output.writeUTF(entry.spelling);
             output.writeBoolean(entry.added);
+            output.writeBoolean(entry.graduated);
+            output.writeInt(entry.uses); output.writeInt(entry.usedDays); output.writeInt(entry.usedOn);
         }
     }
     void read(DataInput input) throws IOException {
         int version = input.readInt();
-        if (version < 1 || version > 6) throw new IOException("Personal dictionary version");
+        if (version < 1 || version > VERSION) throw new IOException("Personal dictionary version");
         int size = input.readInt(); if (size < 0 || size > LIMIT) throw new IOException("Personal dictionary size");
         LinkedHashMap<String, Entry> loaded = new LinkedHashMap<>();
         for (int i = 0; i < size; i++) {
@@ -275,13 +333,21 @@ final class LanguageHabits {
             int recovery = version >= 4 ? input.readInt() : 0, recoveryTyped = version >= 4 ? input.readInt() : 0;
             String spelling = version >= 5 ? input.readUTF() : word;
             boolean added = version >= 6 && input.readBoolean();
+            // Before version 7 a word kept its counts, as uses on one day: it graduates after use on 2 more days (#184).
+            boolean graduated = version >= 7 && input.readBoolean();
+            int uses = version >= 7 ? input.readInt() : Math.max(count, typedUses);
+            int usedDays = version >= 7 ? input.readInt() : count + typedUses > 0 ? 1 : 0;
+            int usedOn = version >= 7 ? input.readInt() : -1;
             if (word.isEmpty() || !word.equals(SwipeWords.normalise(word)) || !word.equals(SwipeWords.normalise(spelling))
                     || count < 0 || count == 0 && !typed || added && !typed || count > 16
                     || typedUses < 0 || typedUses > 16 || !typed && typedUses != 0
                     || recovery < 0 || recovery > 2 || recoveryTyped < 0 || recoveryTyped > 2 || !held && (recovery != 0 || recoveryTyped != 0)
-                    || regrets < 0 || regrets > 2 || day < 0 || day > 1000000 || held != (regrets == 2) || loaded.containsKey(word)) throw new IOException("Personal dictionary entry");
+                    || regrets < 0 || regrets > 2 || day < 0 || day > 1000000 || held != (regrets == 2) || loaded.containsKey(word)
+                    || graduated && !added || uses < 0 || uses > MOST_COUNTED || usedDays < 0 || usedDays > MOST_COUNTED
+                    || usedOn < -1 || usedOn > 1000000) throw new IOException("Personal dictionary entry");
             Entry entry = new Entry(word, day); entry.confirmations = count; entry.regrets = regrets; entry.held = held;
-            entry.typed = typed; entry.added = added;
+            entry.typed = typed; entry.added = added; entry.graduated = graduated;
+            entry.uses = uses; entry.usedDays = usedDays; entry.usedOn = usedOn;
             entry.spelling = spelling;
             entry.typedUses = typedUses; entry.recoveryConfirmations = recovery; entry.recoveryTypedUses = recoveryTyped;
             loaded.put(word, entry);

@@ -1,8 +1,8 @@
 import { Canvas, CanvasText, Row, Screen, Section, Stack, navigate, openURL } from "ink";
 import { arrowOutward, chevronRight, close } from "ink/icons";
 import { NEW_SETTINGS } from "./new-settings";
-import { notesSince, releaseNotesURL } from "./release-notes";
-import { noteLine, wrapWords } from "./release-notes-format";
+import { notesSince, releaseNotesURL, versionWithDate } from "./release-notes";
+import { dateText, datedVersion, noteLine, wrapWords } from "./release-notes-format";
 import { CREAM, useAccent } from "./brand";
 import { Note } from "./note";
 import { RoundedFill, RoundedOutline } from "./rounded";
@@ -21,15 +21,16 @@ const CHAR_WIDTH = .56 * SUMMARY_SIZE;
  * The release's one-line summary (the "> " line in release-notes.txt) as a card on top of What's new (#180), so the main
  * differences are the first thing you read. F: draft label.
  */
-function Highlight({ version, summary }: { version: string; summary: string }) {
+function Highlight({ version, date, summary }: { version: string; date: string; summary: string }) {
   const accent = useAccent();
   const lines = wrapWords(summary, Math.floor((CARD_WIDTH - 2 * CARD_PAD) / CHAR_WIDTH));
   const top = CARD_PAD + LABEL_SIZE + 14;
   const height = top + lines.length * LINE_HEIGHT + CARD_PAD - 6;
-  const label = `${version} in short`;
+  // The version with its release date (owner, 2026-12-02): "3.0.4 IN SHORT · 4 DEC 2026".
+  const label = date ? `${version} in short · ${dateText(date)}` : `${version} in short`;
   return <Stack accessibilityLabel={`${label}. ${summary}`}>
     <Canvas width={CARD_WIDTH} height={height}>
-      <RoundedFill x={1} y={1} width={CARD_WIDTH - 2} height={height - 2} radius={28} fill={SURFACE} />
+      <RoundedFill x={1} y={1} width={CARD_WIDTH - 2} height={height - 2} radius={28} fill={SURFACE} smooth />
       <RoundedOutline x={1} y={1} width={CARD_WIDTH - 2} height={height - 2} radius={28} stroke={accent} strokeWidth={1.5} />
       <CanvasText x={CARD_PAD} y={CARD_PAD - 4} width={CARD_WIDTH - 2 * CARD_PAD} height={LABEL_SIZE + 8} size={LABEL_SIZE}
         colour={accent} align="start">{label.toUpperCase()}</CanvasText>
@@ -51,14 +52,16 @@ export function WhatsNew({ version, from, onClose, fresh = [] }: { version: stri
   fresh?: readonly string[] }) {
   const versions = notesSince(from);
   const several = versions.length > 1;
-  const subtitle = several ? `New since ${from}. You're on TitanKeys ${version}.`
-    : onClose ? `You're on TitanKeys ${version}.` : `Version ${version}`;
+  // Every version shown comes with its release date (owner, 2026-12-02, round 2).
+  const subtitle = several ? `New since ${versionWithDate(from ?? "")}. You're on TitanKeys ${versionWithDate(version)}.`
+    : onClose ? `You're on TitanKeys ${versionWithDate(version)}.` : `Version ${versionWithDate(version)}`;
   const settings = fresh.filter(id => NEW_SETTINGS[id]);
   const newest = versions[0];
   return <Screen title="What's new" subtitle={subtitle} rightAction={onClose && { icon: close, onPress: onClose }}>
-    {newest?.summary ? <Highlight version={newest.version} summary={newest.summary} /> : null}
+    {newest?.summary ? <Highlight version={newest.version} date={newest.date} summary={newest.summary} /> : null}
     {versions.flatMap(notes => notes.sections.map(section => {
-      const title = several && !section.title.includes(notes.version) ? `${notes.version}: ${section.title}` : section.title;
+      const title = several && !section.title.includes(notes.version) ? `${datedVersion(notes.version, notes.date)}: ${section.title}`
+        : section.title;
       return <Section key={`${notes.version} ${section.title}`} title={title}>
         {section.notes.map(note => <Note key={note.title}>{`• ${noteLine(note)}`}</Note>)}
       </Section>;

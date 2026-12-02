@@ -1,6 +1,10 @@
 import { Screen, Section, useSnapshot } from "ink";
 import { state } from "../../lib/titankeys";
 import { Topic } from "../../lib/topic";
+import { noticesText } from "../../lib/connected-text";
+
+/** Settings > Notices by its name, which lives in one place (lib/connected-text.ts). */
+const NOTICES = `Settings > ${noticesText.title}`;
 
 /**
  * The boring guide: every feature and setting, explained in words. The fun guide teaches the main gestures on the keys and ends by
@@ -93,9 +97,9 @@ export default function BoringGuide() {
       <Topic title="Feel the keys">{"A little buzz for each key your swipe crosses, so you can swipe without looking. Pick what buzzes, or turn it all off, in Settings > Look and feel > Haptics."}</Topic>
       <Topic title="Accent colour">{"A few small marks are orange, like the key under your finger. Want another colour, or none? Pick one in Settings > Look and feel > Accent colour."}</Topic>
     </Section>
-    <Section title="Notices, news and sharing">
-      <Topic title="Notices">{"When something needs you, like swiping being off in an app or a new version, a short note shows just above the bar as a text box opens, ending in Open TitanKeys. It goes as soon as you type, you can't tap it, and it shows once a day at most. Open TitanKeys and it's in Settings > Notices, with a button to fix it, or Dismiss. The ones you dismissed stay there too."}</Topic>
-      <Topic title="News">{"TitanKeys can tell you about a new version and anything else worth knowing. It checks the TitanKeys website once a day, and when you open TitanKeys, and sends nothing about you. News shows as a silent notification, never while you type, with Snooze and Don't show again. Settings > Notices has the same news, under From TitanKeys, and a switch to turn it off."}</Topic>
+    <Section title={`${noticesText.title}, news and sharing`}>
+      <Topic title={noticesText.title}>{`When something needs you, like swiping being off in an app or a new version, a short note shows just above the bar as a text box opens, ending in Open TitanKeys. It goes as soon as you type, you can't tap it, and it shows once a day at most. Open TitanKeys and it's in ${NOTICES}, like a phone's notifications: tap it to fix it, or Dismiss it and it's gone. If it happens again, it shows again.`}</Topic>
+      <Topic title="News">{`TitanKeys can tell you about a new version and anything else worth knowing. It checks the TitanKeys website once a day, and when you open TitanKeys, and sends nothing about you. News shows as a silent notification, never while you type, with Snooze and Don't show again. ${NOTICES} has the same news, and a switch to turn it off under Notify me.`}</Topic>
       <Topic title="Sharing">{"If you agree, TitanKeys sends us examples of your swipes and daily totals of how its features worked, such as fixes undone or swipes retyped, and we use them to make TitanKeys better on every Titan 2 Elite. Never what you type. It's off until you agree, and you see what's shared first. It's all encrypted on your phone. Swipes go on Wi-Fi; the totals once a day. You can stop and delete it all any time in Settings > Your words and privacy > Sharing, where What's shared lists every total. The interactive guide asks once, near its end."}</Topic>
       <Topic title="Record a bug">{"Got a bug that's hard to explain? Settings > Help and feedback > Send feedback > Record a bug. Press Record, do the thing, come back and press Stop. You see what's in it, then send it to us if you like. Nothing goes until you press Send. Record a bug and the screen also makes a video of your screen."}</Topic>
       <Topic title="Send feedback">{"Settings > Help and feedback > Send feedback. Tell us what broke, or what you'd love."}</Topic>
@@ -105,7 +109,7 @@ export default function BoringGuide() {
       <Topic title="Messed up your settings">{"Changed so much you can't find your way back? At the bottom of Settings: Reset most things puts every switch and choice back how it started, and your words, snippets, shorthand and app lists stay. Reset literally everything wipes all of that too, like a fresh install. What you already shared stays on our side until you delete it in Settings > Your words and privacy > Sharing."}</Topic>
       <Topic title="Sym doesn't open the panel">{"In phone Settings > Shortcut keys, pick Sym key > Programmable key > Sym key. Setup, in Settings > Help and feedback, checks it and takes you there."}</Topic>
       <Topic title="fn doesn't work as Ctrl">{"In phone Settings > Shortcut keys, pick fn key > Programmable key > Ctrl key. Not Sym key or Tab key. Setup, in Settings > Help and feedback, checks it and takes you there."}</Topic>
-      <Topic title="Swiping doesn't work in an app">{"Settings > Notices says so, naming the app, and Settings > Help and feedback > Setup lists them all. Tap Open Scroll assistant, then find the app and pick Sliding Mode 1. Keep an app off Sliding Mode 1 on purpose? Tap Dismiss. An app goes on the list after confirmed readings in two separate fields you used. It comes off as soon as TitanKeys sees Sliding Mode 1."}</Topic>
+      <Topic title="Swiping doesn't work in an app">{`${NOTICES} says so, naming the app, and Settings > Help and feedback > Setup lists them all. Tap Open Scroll assistant, then find the app and pick Sliding Mode 1. Keep an app off Sliding Mode 1 on purpose? Tap Dismiss. An app goes on the list after confirmed readings in two separate fields you used. It comes off as soon as TitanKeys sees Sliding Mode 1.`}</Topic>
       <Topic title="Back takes two presses">{"Turn TitanKeys Keyboard on in Accessibility. Settings > Help and feedback > Setup has the step."}</Topic>
     </Section>
   </Screen>;

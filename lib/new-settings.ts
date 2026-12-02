@@ -8,6 +8,7 @@
  * shows in some setups says so in NewSettings.shown, so its badge only counts where you can see it.
  */
 import type { Destination } from "ink";
+import { noticesText } from "./connected-text";
 import { accentTitle, deleteFlickLabel, doubleSpaceLabel, emojiStaysLabel, flickPickLabel, homeShortcutsLabel, largerEmojiLabel,
   swipeTrailLabel, symbolsStayLabel, tripleSpaceLabel, waitLabel } from "./setting-names";
 
@@ -27,7 +28,7 @@ export const NEW_SETTINGS: Record<string, { version: string; page: SettingPage; 
   doubleSpaceCursor: { version: "3.0.3", page: "/settings/gestures", label: doubleSpaceLabel, open: "/settings/gestures" },
   tripleSpaceSelect: { version: "3.0.3", page: "/settings/gestures", label: tripleSpaceLabel, open: "/settings/gestures" },
   deleteFlick: { version: "3.0.3", page: "/settings/gestures", label: deleteFlickLabel, open: "/settings/gestures" },
-  notices: { version: "3.0.4", page: "/settings", label: "Notices", open: "/settings/notices" },
+  notices: { version: "3.0.4", page: "/settings", label: noticesText.title, open: "/settings/notices" },
   waitForTyping: { version: "3.0.4", page: "/settings/touchpad", label: waitLabel, open: "/settings/touchpad" },
   homeShortcuts: { version: "3.0.4", page: "/settings/touchpad", label: homeShortcutsLabel, open: "/settings/touchpad" },
   flickPick: { version: "3.0.4", page: "/settings/gestures", label: flickPickLabel, open: "/settings/gestures" },

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { IMPORTANCE, TOP_ROWS, allRows, behindLine, names, noticeRows } from "../../lib/notices";
 import { NEW, NEW_SETTINGS, badge, groupBadge, newOn } from "../../lib/new-settings";
-import { noticesText } from "../../lib/connected-text";
+import { newsText, noticesText } from "../../lib/connected-text";
 import { noteLine, parseReleaseNotes, wrapWords } from "../../lib/release-notes-format";
 import { TITANTOOLS_PAGE, titanToolsText } from "../../lib/titantools";
 import { latestBlock, releaseUrl } from "../announcements/release";
@@ -69,8 +69,9 @@ test("the phone settings that stop typing lead, with their own buttons and no Di
 
 test("the top of Settings: the rows, then Notices, then Languages and the groups, each with its line (#173)", () => {
   const index = read("app/settings/index.tsx");
-  const order = ["noticesText.rowNote(count)", 'href="/settings/languages"', "GROUPS.map", "<TitanToolsCard",
-    '<Section title="Start over">', "<SupportCard"];
+  // TitanTools sits at the bottom with Support, just above it (owner, 2026-12-02, round 2).
+  const order = ["noticesText.rowNote(count)", 'href="/settings/languages"', "GROUPS.map", '<Section title="Start over">',
+    "<TitanToolsCard", "<SupportCard"];
   for (let i = 1; i < order.length; i++) expect(index.indexOf(order[i - 1])).toBeLessThan(index.indexOf(order[i]));
   for (const page of ["touchpad", "gestures", "keys", "symbols", "snippets", "bar", "look", "data", "help"])
     expect(index).toContain(`page: "/settings/${page}"`);
@@ -166,7 +167,9 @@ test("a basic notice system: no warning rows on top of Settings, Dismiss, short 
   // The Notices row is accented with the count while there are notices.
   expect(index).toContain('badge={count > 0 ? String(count) : groupBadge(settings, "/settings")}');
   expect(read("lib/notice-rows.tsx")).not.toContain("export function TopNotices");
-  expect(noticesText.earlier).toBe("Earlier");
+  // No list of dismissed notices and no way back (owner, 2026-12-02, round 2): Dismiss and it's gone.
+  expect(JSON.stringify(noticesText)).not.toMatch(/Earlier|Bring back|Dismissed/);
+  expect(read("lib/titankeys.ts")).not.toContain("bringBackNotices");
   const everyKind = [notice("swiping:a", "swipingOff", "WhatsApp"), notice("update:9.9.9", "update", "9.9.9", { critical: true }),
     notice("enter:b", "enterBlocked", "Reddit"), notice("english", "englishOnly"), notice("updated:9.9.9", "updated", "9.9.9"),
     notice("new-settings:9.9.9", "newSettings", "", { count: 12 }), notice("request:c", "request", "Become a tester")];
@@ -178,13 +181,14 @@ test("a basic notice system: no warning rows on top of Settings, Dismiss, short 
   expect(JSON.stringify(noticeRows(everyKind))).not.toContain("Leave it");
 });
 
-test("Settings > Notices reads like notifications: cards, then Earlier, then the News settings (#174 addition)", () => {
+test("Settings > Notices works like phone notifications: cards, then Notify me (#174 addition, round 2)", () => {
   const page = read("app/settings/notices.tsx");
-  const order = ["rows.map(row => <NoticeCard", "current.map(entry => <NewsCard", "<Section title={text.earlier}>",
-    "<NewsSettings state={connected.data} />"];
+  const order = ["rows.map(row => <NoticeCard", "current.map(entry => <NewsCard", "<NewsSettings state={connected.data} />"];
   for (let i = 1; i < order.length; i++) expect(page.indexOf(order[i - 1])).toBeLessThan(page.indexOf(order[i]));
-  expect(page).not.toMatch(/Needs you|From TitanKeys|text\.needs|NoticeRowView|LeftAlone/);
-  // Each card: an icon, a short title, a short line and its buttons, the action filled and Dismiss outlined.
+  expect(page).not.toMatch(/Needs you|From TitanKeys|text\.needs|NoticeRowView|LeftAlone|earlier|bringBack|Earlier/);
+  // Each card: an icon, a short title and a short line. A tap on the card does its first button; Dismiss is the small control.
+  expect(page).toContain("const main = row.buttons.find(button => button.label !== DISMISS);");
+  expect(page).toContain("onDismiss: dismiss && (() => runNotice(dismiss.action)),");
   const list = [notice("swiping:a", "swipingOff", "WhatsApp"), notice("update:9.9.9", "update", "9.9.9"),
     notice("updated:9.9.9", "updated", "9.9.9"), notice("new-settings:9.9.9", "newSettings", "", { count: 3 }),
     notice("enter:b", "enterBlocked", "Reddit"), notice("english", "englishOnly")];
@@ -203,12 +207,21 @@ test("Settings > Notices reads like notifications: cards, then Earlier, then the
   const need = { id: "enabled", line: "TitanKeys Keyboard is off in Android, so none of this works yet.", button: "Turn on", open: () => {} };
   expect(allRows([need], [], "")[0]).toMatchObject({ icon: "warning", title: "TitanKeys is off" });
   const card = read("lib/notice-card.tsx");
-  expect(card).toContain("fill: filled ? accent : surface, onPress: button.onPress");
+  // The card itself is the button (a pressable Stack plays the app's Press haptic like every press in Settings), and Dismiss
+  // is one press area drawn last, so it wins over the card's press.
+  expect(card).toContain("<Stack accessibilityLabel={label} accessibilityValue={action.label} onPress={action.onPress}>{canvas}</Stack>");
+  expect(card).toMatch(/onDismiss && <Rectangle [^>]*onPress=\{onDismiss\} \/>\}\s*<\/Canvas>/);
+  expect(card).not.toMatch(/haptic=\{false\}/);
   expect(card).toContain('const GLYPHS: Record<NoticeIcon, string> = { warning: "!", update: "↑", news: "i", good: "★" };');
-  // News entries are cards too, and their switch and permission sit apart.
+  // News entries are cards too, dismissed ones are gone, and their switch and permission sit apart under Notify me.
   const feed = read("lib/news-feed.tsx");
-  expect(feed).toContain('<NoticeCard icon="news" title={entry.title} text={entry.text} buttons={buttons} earlier={entry.dismissed} />');
+  expect(feed).toContain('<NoticeCard icon="news" title={entry.title} text={entry.text} onDismiss={() => void dismissEntry(entry.id)}');
+  expect(page).toContain("const current = news.filter(entry => !entry.dismissed);");
   expect(feed).toContain("<Section title={text.settings}>");
+  expect(newsText.settings).toBe("Notify me");
+  // The page's name lives in one constant, so a rename is one line.
+  expect(read("lib/new-settings.ts")).toContain("label: noticesText.title,");
+  expect(read("app/settings/guide-boring.tsx")).not.toMatch(/"[^"\n]*Settings > Notices|title="Notices/);
 });
 
 test("the Notices row on the top of Settings counts what's there (#182)", () => {
@@ -234,7 +247,7 @@ test("Settings' TitanTools card opens TitanTools, or its download page (#182)", 
 
 test("What's new: the summary as a highlight card on top, then the sections, every note a plain bullet (#180)", () => {
   const whatsNew = read("lib/whats-new.tsx");
-  expect(whatsNew).toContain("{newest?.summary ? <Highlight version={newest.version} summary={newest.summary} /> : null}");
+  expect(whatsNew).toContain("{newest?.summary ? <Highlight version={newest.version} date={newest.date} summary={newest.summary} /> : null}");
   expect(whatsNew.indexOf("<Highlight version")).toBeLessThan(whatsNew.indexOf("notes.sections.map"));
   expect(whatsNew).not.toContain("<Topic");
   expect(whatsNew).toContain("<Note key={note.title}>{`• ${noteLine(note)}`}</Note>");
@@ -249,7 +262,7 @@ test("What's new: the summary as a highlight card on top, then the sections, eve
 test("the update notice: the feed's latest block, the report form's line and the app-open check (#137)", () => {
   expect(behindLine("3.0.2", "3.0.4")).toBe("You're on 3.0.2, and 3.0.4 is out. Updating first may fix it.");
   expect(behindLine("3.0.4", "")).toBe("");
-  expect(read("app/settings/report.tsx")).toContain('{latest !== "" && <Note>{behindLine(version, latest)}</Note>}');
+  expect(read("app/settings/report.tsx")).toContain('{latest !== "" && <Note>{behindLine(versionWithDate(version), latest)}</Note>}');
   // GitHub at once; Play only once it's live there.
   expect(latestBlock("3.0.5")).toEqual({ github: { version: "3.0.5", url: releaseUrl("3.0.5") } });
   expect(latestBlock("3.0.5", { play: true, critical: true })).toEqual({

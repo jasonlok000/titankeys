@@ -487,19 +487,13 @@ export async function deleteRawLog() {
   }
 }
 
-/** "Leave it" on a notice's row (#174): it moves to Settings > Notices > Left alone, and the bubble never names it again. */
+/**
+ * Dismiss on a notice's card (#174): it's gone, like a dismissed phone notification (owner, 2026-12-02, round 2: no list of
+ * dismissed ones and no way back), and the bubble never names it again. A cause that comes back is a new notice.
+ */
 export async function leaveNotices(ids: string[]) {
   try {
     await titankeys("leaveNotices", { ids });
-  } finally {
-    await state.refresh();
-  }
-}
-
-/** Left alone's "Bring back": the notice is back at the top, and in the bubble. */
-export async function bringBackNotices(ids: string[]) {
-  try {
-    await titankeys("bringBackNotices", { ids });
   } finally {
     await state.refresh();
   }

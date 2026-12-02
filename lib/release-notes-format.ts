@@ -12,6 +12,10 @@
  *
  * Writing `skip` instead of sections releases the version without notes.
  *
+ * The heading carries the version's release date once it's released: `# 1.0.2 (2026-11-25)`. Every version the app shows comes
+ * with its date (owner, 2026-12-02, round 2). The notes are written without one; the release build stamps the day it's built
+ * (`bun run notes --stamp`, which tools/release.sh runs), and that line is committed with the release.
+ *
  * A line starting `> ` directly under the version heading is the one-line summary: the keyboard's bar shows it after the
  * update (#121), and the release step puts it in the News feed (tools/announcements/release.ts).
  *
@@ -22,7 +26,8 @@
 export type ReleaseNote = { title: string; detail?: string };
 export type ReleaseSection = { title: string; notes: ReleaseNote[] };
 export type ReleaseNotes = {
-  version: string; summary: string; skip: boolean; draft: boolean; sections: ReleaseSection[];
+  /** [date] is the release date, YYYY-MM-DD, from the heading, or "" before the version is released. */
+  version: string; date: string; summary: string; skip: boolean; draft: boolean; sections: ReleaseSection[];
   /** Lines that are neither a heading nor a note, which would otherwise vanish from the release. */
   unknown: string[];
 };
@@ -33,7 +38,9 @@ export const DRAFT_MARKER = "<!-- draft:";
 export function parseReleaseNotes(text: string): ReleaseNotes {
   const draft = text.includes(DRAFT_MARKER);
   const lines = text.replace(/<!--[\s\S]*?-->/g, "").split("\n").map(line => line.trim()).filter(Boolean);
-  const version = lines[0]?.match(/^#\s+v?(\S+)$/)?.[1] ?? "";
+  const heading = lines[0]?.match(HEADING);
+  const version = heading?.[1] ?? "";
+  const date = heading?.[2] ?? "";
   const summary = lines[1]?.match(/^>\s+(.+)$/)?.[1] ?? "";
   const body = lines.slice(summary ? 2 : 1);
   const skip = body.length === 1 && body[0].toLowerCase() === "skip";
@@ -56,7 +63,26 @@ export function parseReleaseNotes(text: string): ReleaseNotes {
       ? { title: item[1].slice(0, separator).trim(), detail: item[1].slice(separator + 2).trim() }
       : { title: item[1] });
   }
-  return { version, summary, skip, draft, sections: sections.filter(section => section.notes.length > 0), unknown };
+  return { version, date, summary, skip, draft, sections: sections.filter(section => section.notes.length > 0), unknown };
+}
+
+/** A version heading: "# 3.0.4", or "# 3.0.4 (2026-12-04)" once released. */
+const HEADING = /^#\s+v?(\d[^\s(]*)(?:\s+\((\d{4}-\d{2}-\d{2})\))?\s*$/;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A release date as the app shows it: "2026-11-25" is "25 Nov 2026". "" stays "". */
+export function dateText(date: string): string {
+  const parts = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return parts ? `${Number(parts[3])} ${MONTHS[Number(parts[2]) - 1]} ${parts[1]}` : "";
+}
+
+/** A version with its release date, as the app shows every version: "3.0.4 (25 Nov 2026)", or just "3.0.4" with no date. */
+export const datedVersion = (version: string, date: string) => date ? `${version} (${dateText(date)})` : version;
+
+/** [text], release-notes.txt, with [date] (YYYY-MM-DD) on its version heading, unless it has a date already. */
+export function stampDate(text: string, date: string): string {
+  return text.replace(/^(#\s+v?\d[^\s(]*)[ \t]*$/m, `$1 (${date})`);
 }
 
 /** A note as What's new shows it (#180: every note a plain bullet, none expandable): its title and detail on one line. */
@@ -78,7 +104,7 @@ export const SUMMARY_MAX = 160;
 
 /** Splits a file of several versions' notes (release-history.txt) at each "# <version>" heading. */
 export function parseReleaseHistory(text: string): ReleaseNotes[] {
-  return text.replace(/<!--[\s\S]*?-->/g, "").split(/^(?=#\s+v?\S+\s*$)/m)
+  return text.replace(/<!--[\s\S]*?-->/g, "").split(/^(?=#\s+v?\d[^\s(]*(?:\s+\(\d{4}-\d{2}-\d{2}\))?\s*$)/m)
     .filter(block => /^#\s/.test(block.trim())).map(block => parseReleaseNotes(block));
 }
 

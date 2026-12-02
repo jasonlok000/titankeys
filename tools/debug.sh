@@ -8,7 +8,9 @@ cd "$(dirname "$0")/.."
 recorder=android/debug/recorder
 keyboard=android/kotlin/com/titankeys/keyboard
 backup=$(mktemp -d)
-files=(ink.toml android/src/main/AndroidManifest.xml
+# release-notes.txt too: release.sh dates the unreleased version's notes, which a debug build shows as if released that day
+# (what the release would show), but only a release keeps the date.
+files=(ink.toml android/src/main/AndroidManifest.xml release-notes.txt
   android/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml)
 for file in "${files[@]}"; do mkdir -p "$backup/$(dirname "$file")"; cp "$file" "$backup/$file"; done
 restore() {

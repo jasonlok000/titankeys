@@ -11,6 +11,8 @@ against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 - Phone checks NOT done: the phone is PIN-locked, so no app UI or typing over adb. Morning list in `.dev/overnight-1202/MORNING.md`.
 - Not deployed: the contributions Worker's 48-part limit (#139), the website (#161, privacy page), the feed's latest block (#137). Nothing pushed.
 - TitanTools 1.2.0 (branch `overnight-1202` in X:\TitanTools, 3 commits) built, signed and installed on the phone; #3 tested: 10/10 screen cycles lit, 0 misses.
+- The phone locked overnight because my screen-off test for TitanTools #3 (01:32 ET) ended with the screen off; screen-off tests go last from now on.
+- 2026-12-02 morning, logged (gathering mode, not in the candidate): #176 exact typing in AnyDesk (live key test on phone and PC: no keys lost in software, the missing letters never left the keyboard; Alt + letter reaches the PC as the symbol; holding Sym whitens AnyDesk; short hold; bottom pixel and crowded menu to confirm with the owner), #177 a key press clears the swipe trail at once. Recordings deleted after the analysis.
 
 ## Gathering mode (owner, 2026-11-26)
 - **Log now, fix later in one batch.** 3.0 is stable and new issues are mostly small fixes, so the owner gathers everything first and fixes it all at once when free, to keep it from eating their schedule. Until the owner says go: file and log issues, no fixing, no workers.

@@ -5,6 +5,13 @@ the 2.1 milestone is closed. The 2.1 list is [todo-2.1.md](todo-2.1.md), kept as
 [owner-decisions-2.1.md](owner-decisions-2.1.md), under "3.0". The orchestrating session keeps this list up to date, checked
 against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 
+## 3.0.4 candidate (overnight 2026-12-02, branch `rc-304`, not pushed)
+- All 3.0.4 issues built by six workers (W1 typing, W2 keys/fields, W3 bar/pickers, W4 notices/settings, W5 reports/site/French, W6 lag/Sharing/Back), merged into `rc-304`, verify PASS (Debug build + 59 suites). Version 3.0.4 (79, Play 80), notes written (drafts for F).
+- Signed release APK built (NightKeys key) and hand-installed on the owner's phone (3.0.4, 79). Play bundle 80 built; **upload to internal refused: Play needs the foreground-service declaration** (screen recording, #139) in Play Console: owner's step, then rerun `.dev/phone-tools/play304i.sh`.
+- Phone checks NOT done: the phone is PIN-locked, so no app UI or typing over adb. Morning list in `.dev/overnight-1202/MORNING.md`.
+- Not deployed: the contributions Worker's 48-part limit (#139), the website (#161, privacy page), the feed's latest block (#137). Nothing pushed.
+- TitanTools 1.2.0 (branch `overnight-1202` in X:\TitanTools, 3 commits) built, signed and installed on the phone; #3 tested: 10/10 screen cycles lit, 0 misses.
+
 ## Gathering mode (owner, 2026-11-26)
 - **Log now, fix later in one batch.** 3.0 is stable and new issues are mostly small fixes, so the owner gathers everything first and fixes it all at once when free, to keep it from eating their schedule. Until the owner says go: file and log issues, no fixing, no workers.
 - **3.0.4 = fixes**, announced next week as planned. **3.1 = new languages and features**, for the launch.

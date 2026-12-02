@@ -1124,3 +1124,14 @@ Owner, trying Debug 5f4d7224: "Rn chinese suggestion (first word) doesn't get up
 - **Learned words graduate (owner, 2026-12-02):** 5 uses on 3 different days make a learned word a saved word.
 - **#176 exact bar (owner, 2026-12-02):** fix the missing bottom pixel row; the extra keys become a one-row, touch-only Sym-style bar with several pages, swiping between them, with as many special keys as possible. Then (same day): Chinese-bar style instead, opened by swiping up or Sym (a PC has no Sym key), bigger touch targets in pages, plus a symbols page.
 - **#176 panel pages (owner, 2026-12-02):** two pages, special keys (PC layout, one screen) and symbols; Sym opens on symbols, swipe up on the exact bar opens on special keys; sideways swipe switches.
+- **Round 2 review (owner, 2026-12-02 afternoon):**
+  - Notices: dismissed notices hide under a button at the bottom, not an "Earlier" list; no "Bring back"; card buttons get haptics; "News settings" becomes something like "Notify me".
+  - TitanTools card: smooth edges (draw it as vector); TitanTools sits with Support at the bottom of Settings, above Support TitanKeys.
+  - 3.0.4's summary: "TitanTools, lots of fixes, and some optimizations." Every version number shown comes with its release date.
+  - Settings' row descriptions must fit: much more concise (F).
+  - Support intro: "Donating gets you nothing, but it motivates me to spend more time on fixes, languages and new tricks."
+  - Keep the home screen's shortcuts is off by default.
+  - A long press of Sym shows the language switcher even where the bar is hidden (empty home search, a waiting box, after Back, hidden-bar apps).
+  - Typing a space before a mark ("like :") is fixed like an autocorrection that can be undone, never refused.
+  - #118 final: flick to pick is unreliable with swiping on, so it's on by default with swiping off and can't be turned on while swiping is on.
+  - Try it must use the language's Chinese input methods too.

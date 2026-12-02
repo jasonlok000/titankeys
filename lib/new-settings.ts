@@ -29,7 +29,7 @@ export const NEW_SETTINGS: Record<string, { version: string; page: SettingPage; 
   tripleSpaceSelect: { version: "3.0.3", page: "/settings/gestures", label: tripleSpaceLabel, open: "/settings/gestures" },
   deleteFlick: { version: "3.0.3", page: "/settings/gestures", label: deleteFlickLabel, open: "/settings/gestures" },
   notices: { version: "3.0.4", page: "/settings", label: noticesText.title, open: "/settings/notices" },
-  waitForTyping: { version: "3.0.4", page: "/settings/touchpad", label: waitLabel, open: "/settings/touchpad" },
+  waitForTyping: { version: "3.0.4", page: "/settings/bar", label: waitLabel, open: "/settings/bar" },
   homeShortcuts: { version: "3.0.4", page: "/settings/touchpad", label: homeShortcutsLabel, open: "/settings/touchpad" },
   flickPick: { version: "3.0.4", page: "/settings/gestures", label: flickPickLabel, open: "/settings/gestures" },
   frenchRegion: { version: "3.0.4", page: "/settings/languages", label: "French's region", open: french },

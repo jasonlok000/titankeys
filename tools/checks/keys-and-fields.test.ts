@@ -130,9 +130,13 @@ test("#134 and #148: the settings, their defaults and where they show", () => {
   expect(typing).toContain('return preferences(context).getBoolean("wait_for_typing", false);');
   // Off by default (owner, 2026-12-02, round 2 review: "Keep the home screen's shortcuts is off by default").
   expect(typing).toContain("return preferences(context).getBoolean(HOME_SHORTCUTS, false);");
-  // Settings > Swiping and touchpad (#173): right under Scroll assistant, and only while it's off; then the wait.
+  // Settings > Swiping and touchpad (#173): right under Scroll assistant, and only while it's off. The wait is about when the
+  // bar shows, so it's in The bar, after its hiding (owner, 2026-12-02, round 2), with its NEW pill.
   const touchpad = read("app/settings/touchpad.tsx");
-  expect(touchpad).toContain("label={waitLabel}");
+  expect(touchpad).not.toContain("label={waitLabel}");
+  const bar = read("app/settings/bar.tsx");
+  expect(bar.indexOf("<Toggle label={waitLabel} badge={badge(settings, \"waitForTyping\")}")).toBeGreaterThan(bar.indexOf("href=\"/settings/hidden-bar\""));
+  expect(bar).toContain('useOpened(result.status === "ready" ? result.data : null, "/settings/bar");');
   const scroll = touchpad.indexOf("<Toggle label={scrollLabel}");
   const home = touchpad.indexOf("{settings.touchpadOnlyInFields && <Toggle label={homeShortcutsLabel}");
   expect(scroll).toBeGreaterThan(-1);
@@ -143,6 +147,8 @@ test("#134 and #148: the settings, their defaults and where they show", () => {
   // (owner, 2026-12-02); nothing between it and Scroll assistant.
   expect(homeShortcutsNote).toMatch(/^Turn this on if .*aren't working\./);
   expect(homeShortcutsNote).toContain("Scroll assistant stays on for the home screen");
+  // TitanTools is the other way (owner, 2026-12-02).
+  expect(homeShortcutsNote).toMatch(/TitanTools\.$/);
   expect(touchpad.slice(scroll, home)).not.toContain("<Needs");
   expect(waitLabel).toBe("Wait for me to start typing");
   expect(read("app/settings/guide-boring.tsx")).toContain(homeShortcutsLabel);

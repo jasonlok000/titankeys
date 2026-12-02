@@ -37,7 +37,7 @@ export const shortcodesLabel = "Type :name: for an emoji";
  * note says it's the fix for shortcuts that don't work, and that Scroll assistant stays on there (owner, 2026-12-02). F: draft.
  */
 export const homeShortcutsLabel = "Keep the home screen's shortcuts";
-export const homeShortcutsNote = "Turn this on if the home screen's letter shortcuts or Space to home aren't working. Scroll assistant stays on for the home screen.";
+export const homeShortcutsNote = "Turn this on if the home screen's letter shortcuts or Space to home aren't working. Scroll assistant stays on for the home screen. Or use TitanTools.";
 
 /** A new text box waits for you, as after Back (#134). Off to start. */
 export const waitLabel = "Wait for me to start typing";

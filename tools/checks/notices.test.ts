@@ -136,10 +136,11 @@ test("New badges: the same ids and versions as NewSettings.kt, each on a real pa
   expect(NEW).toBe("NEW");
   expect(badge({ newSettings: ["flickPick"] }, "flickPick")).toBe("NEW");
   expect(badge({ newSettings: [] }, "flickPick")).toBeUndefined();
-  expect(groupBadge({ newSettings: ["waitForTyping"] }, "/settings/touchpad")).toBe("NEW");
+  expect(groupBadge({ newSettings: ["waitForTyping"] }, "/settings/bar")).toBe("NEW");
+  expect(groupBadge({ newSettings: ["waitForTyping"] }, "/settings/touchpad")).toBeUndefined();
   expect(groupBadge({ newSettings: ["waitForTyping"] }, "/settings/gestures")).toBeUndefined();
   // 3.0.4's own settings are on the list (#146: they were missing), each on the page it's on.
-  for (const [id, file] of [["waitForTyping", "app/settings/touchpad.tsx"], ["homeShortcuts", "app/settings/touchpad.tsx"],
+  for (const [id, file] of [["waitForTyping", "app/settings/bar.tsx"], ["homeShortcuts", "app/settings/touchpad.tsx"],
     ["flickPick", "app/settings/gestures.tsx"], ["notices", "app/settings/index.tsx"]]) {
     expect(NEW_SETTINGS[id]?.version).toBe("3.0.4");
     if (id !== "notices") expect(read(file)).toContain(`badge={badge(settings, "${id}")}`);

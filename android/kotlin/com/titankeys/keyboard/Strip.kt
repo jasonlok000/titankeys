@@ -1272,9 +1272,10 @@ class Strip(
         canvas.scale(scale, scale, left + pad, baseline)
         canvas.drawText(lead, left + pad, baseline, codeText)
         if (next.isNotEmpty()) {
-            // Grey, not the typed code's colour, at 45%, with a thin dotted underline: a preview, never a typed key.
+            // Light grey, not the typed code's white, with a thin dotted underline: a preview, never a typed key. It reads clearly
+            // on black (#153, owner 2026-12-01: option A; the old 45% grey was about 1.9 to 1, too dark to read).
             val at = left + pad + leadWidth + gap
-            codeText.color = GuideMotion.faded(look.muted, NEXT_KEY_ALPHA)
+            codeText.color = NEXT_KEY_COLOUR
             canvas.drawText(next, at, baseline, codeText)
             nextKeyLine.color = codeText.color
             nextKeyLine.strokeWidth = dp(1).toFloat().coerceAtLeast(1f)
@@ -2075,8 +2076,8 @@ class Strip(
         /** The line's soft orange glow: its reach in dp and its strength. */
         private const val CODE_GLOW_DP = 8
         private const val CODE_GLOW_ALPHA = .6f
-        /** How strongly the next key's radical shows in the code's tab: a preview, not typed yet. */
-        const val NEXT_KEY_ALPHA = 0.45f
+        /** The next key's preview in the code's tab: a light grey, about 9 to 1 on black, still apart from typed white. */
+        const val NEXT_KEY_COLOUR = 0xFFB0B0B0.toInt()
         /** The gap before the preview, after a typed code. */
         const val NEXT_KEY_GAP_DP = 4
         /** Enough of the clip for one line. The line itself cuts it cleanly where it ends. */

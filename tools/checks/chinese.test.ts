@@ -135,7 +135,7 @@ test("either Shift, or a tap on the more cue, opens the bigger menu with choices
   // Its repeats and release are the menu's, so Shift itself never comes on.
   expect(keys).toContain("if (event.repeatCount > 0) return menuShift == keyCode");
   expect(body(ime, "chineseKeyUp")).toContain("if (keyCode != menuShift) return false");
-  expect(body(ime, "onKeyUp")).toContain("if (editing && chineseKeyUp(keyCode)) return true");
+  expect(body(ime, "timedKeyUp")).toContain("if (editing && chineseKeyUp(keyCode)) return true");
   // Sym is always the Sym panel; with the menu open, it's the menu's ✕.
   expect(keys).not.toContain("KEYCODE_SYM");
   expect(ime).not.toContain("symOpensChoices");

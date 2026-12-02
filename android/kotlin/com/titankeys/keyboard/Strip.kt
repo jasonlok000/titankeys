@@ -640,6 +640,12 @@ class Strip(
         render()
     }
 
+    /** Hidden with the keyboard, a word stops pointing: its animator ran every frame whether anything showed it or not (#85). */
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (!isVisible && pointer != null) point(null)
+    }
+
     private fun render() {
         // A selected word, a clip offer or a notice that arrives mid-game takes the bar: the game ends at once, as if it never
         // started, rather than drawing over it and taking its first touch (bug hunt #19). A frame already asked for only draws the

@@ -17,15 +17,18 @@ import android.view.inputmethod.SurroundingText
  * Composer.edit read the text after the cursor). So when one answer takes longer than [SLOW_MILLIS], the keyboard stops
  * asking that app for [PAUSE_MILLIS] and goes on without the answer, as it does for any app that gives none: corrections may
  * see less around a word, but every key still goes in. Edits are never held back; they don't wait for an answer.
+ *
+ * Many quick answers add up too: one key's questions stop once they have taken [KEY_MILLIS] in all ([ReadBudget], #144).
  */
 internal class GuardedConnection(private val app: InputConnection, private val pkg: String?) : InputConnectionWrapper(app, true) {
     fun wraps(connection: InputConnection) = connection === app
 
     private inline fun <T> ask(what: String, question: () -> T?): T? {
-        if (paused()) return null
+        if (paused() || budget.spent) return null
         val started = SystemClock.uptimeMillis()
         val answer = question()
         val took = SystemClock.uptimeMillis() - started
+        budget.asked(took)
         if (took > SLOW_MILLIS) {
             slowApp = pkg
             slowUntil = SystemClock.uptimeMillis() + PAUSE_MILLIS
@@ -50,6 +53,11 @@ internal class GuardedConnection(private val app: InputConnection, private val p
         const val SLOW_MILLIS = 400L
         /** How long the keyboard then goes without asking that app. */
         const val PAUSE_MILLIS = 3_000L
+
+        /** How long one key may wait on the app's answers, in all. Answers normally take a few milliseconds. */
+        const val KEY_MILLIS = 80L
+        /** Each key's questions, for every app's box: the main thread asks them all, one at a time. See [ReadBudget]. */
+        val budget = ReadBudget(KEY_MILLIS)
 
         /** The app that was last slow, and until when it isn't asked: kept across its boxes, as a busy app stays busy. */
         @Volatile private var slowApp: String? = null

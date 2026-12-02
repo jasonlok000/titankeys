@@ -15,10 +15,11 @@ class ConnectionEditor(
     private val info: () -> EditorInfo?,
     private val later: (Long, () -> Unit) -> Unit,
     private val addedApps: () -> Map<String, EnterKey.SendMethod>,
+    now: () -> Long = SystemClock::uptimeMillis,
 ) : Editor {
     private class StateRequest(val owner: Editor.Identity, var result: ((Editor.State?) -> Unit)?)
     private var stateRequest: StateRequest? = null
-    private var awaitingStaleReport = false
+    private val staleReport = StaleReport(now)
 
     override fun identity(): Editor.Identity? {
         val connection = connection() ?: return null
@@ -29,7 +30,7 @@ class ConnectionEditor(
     override fun state(result: (Editor.State?) -> Unit) {
         val owner = identity()
         val connection = connection()
-        if (owner == null || connection == null || stateRequest != null || awaitingStaleReport) {
+        if (owner == null || connection == null || stateRequest != null || staleReport.waiting) {
             result(null)
             return
         }
@@ -78,21 +79,27 @@ class ConnectionEditor(
             text.subSequence(end, text.length).toString().take(32), offset + selectionStart, offset + selectionEnd)
     }
 
-    /** Reports have no request ID. A cancelled request must consume its late report before reuse. */
+    /**
+     * Reports have no request ID. A cancelled request's late report is used up before the next request, for at most
+     * [StaleReport.LIMIT_MILLIS] (#144).
+     */
     fun cancelState() {
         val request = stateRequest ?: return
         stateRequest = null
-        awaitingStaleReport = true
+        staleReport.expect()
         val result = request.result
         request.result = null
         result?.invoke(null)
     }
 
+    /** A new text box: what was asked of the one before is dropped, and nothing waits for its report (#144). */
+    fun fieldStarted() {
+        cancelState()
+        staleReport.clear()
+    }
+
     fun cursorAnchor(info: CursorAnchorInfo) {
-        if (awaitingStaleReport) {
-            awaitingStaleReport = false
-            return
-        }
+        if (staleReport.takeReport()) return
         val request = stateRequest ?: return
         stateRequest = null
         val result = request.result

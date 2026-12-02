@@ -29,7 +29,9 @@ internal class SupportBilling(private val activity: Activity, private val change
     private var querying = false
     private var offersRequested = false
     private var result: String? = null
-    private var flowOpen = false
+    /** Play's purchase sheet is open over the page. */
+    var flowOpen = false
+        private set
     private var launchedOffer: Offer? = null
     private val finalizing = mutableSetOf<String>()
     private val offers = linkedMapOf<String, Offer>()

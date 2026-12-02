@@ -165,7 +165,38 @@ class SupportWebActivity : Activity() {
         super.onPause()
     }
 
+    /**
+     * Out of sight (Home, Recents, another app), the page stops: its animations and timers, and the WebView's own work. It runs
+     * in the keyboard's process and on its main thread, so a page left in Recents took time from every key (#144). Left there
+     * for [RELEASE_MILLIS], it closes, and its WebView's memory and threads go with it.
+     */
+    override fun onStop() {
+        super.onStop()
+        shown--
+        web.onPause()
+        // pauseTimers is for every WebView in the process: only once no support page is in sight.
+        if (shown == 0) web.pauseTimers()
+        if (!isChangingConfigurations) main.postDelayed(release, RELEASE_MILLIS)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        shown++
+        main.removeCallbacks(release)
+        web.resumeTimers()
+        web.onResume()
+    }
+
+    /** Closes the page left out of sight, unless Play's purchase sheet is still open over it. */
+    private val release = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            if (billing?.flowOpen == true) main.postDelayed(this, RELEASE_MILLIS) else finish()
+        }
+    }
+
     override fun onDestroy() {
+        main.removeCallbacks(release)
         billing?.close()
         web.removeJavascriptInterface(BRIDGE)
         web.destroy()
@@ -422,6 +453,11 @@ class SupportWebActivity : Activity() {
          */
         @Volatile @JvmStatic var inFront = false
             private set
+
+        /** Support pages in sight, between onStart and onStop. */
+        private var shown = 0
+        /** How long a support page out of sight stays open. */
+        private const val RELEASE_MILLIS = 60_000L
 
         private const val MODE = "com.titankeys.support.MODE"
         const val PREVIEW_FIXTURE = "com.titankeys.debug.supportPreview"

@@ -1,7 +1,8 @@
 # Sharing: swipes and daily totals under one switch (#96)
 
-Status: **shipped** in 3.0 (main, since 3.0.1), from the owner's answers on #96. The Worker's /v1/counts route is deployed.
-Still to record: one end-to-end check that a 3.0 phone's daily totals reach the server and open. This doc covers:
+Status: **shipped** in 3.0, from the owner's answers on #96. The Worker's `/v1/counts` route is deployed, and days have reached it
+from 3.0 phones (126 downloaded by 2026-12-01). In 3.0.4, Sharing turned on before 3.0 is asked again (§2, "Agreeing"), and
+`tests/connected` checks that a day the app closes and seals opens and adds up in the owner's tool. This doc covers:
 - the consent envelope and the never-list;
 - the one sharing switch and its short consent screen;
 - every count as the code sends it;
@@ -114,8 +115,10 @@ This list is the promise. It is shown on the consent screen and on the "What's s
   proof of consent (Art. 7(1)).
 - The phone sends totals only while that version is at least the app's (`DailyCounts.ENVELOPE`). A wider envelope waits for a
   new yes.
-- Someone who turned Share swipes on before this build has no recorded version, so their totals wait until they turn the switch
-  off and on again. The owner said there are no real users to migrate, so nothing asks them.
+- Someone who turned Share swipes on before 3.0 has no recorded version. Until 3.0.4 their totals were counted on the phone and
+  never sent, with nothing to tell them (`Counts.upload` waits for the version). From 3.0.4 (`Contributions.agreedEarlier`), the
+  front page shows them the consent screen again, and nothing is counted until they answer. "I agree" records the version;
+  "No thanks" turns Sharing off, as it's one switch.
 
 ### The consent screen (F: draft; a clean zone: serious and plain)
 
@@ -252,7 +255,7 @@ and go on Wi-Fi only.
 ### Endpoint
 
 - `POST /v1/counts` on the contributions Worker (`server/contributions/src/worker.js`).
-- The body is the sealed payload. The header `X-Counts` carries the counts ID.
+- The body is the sealed payload. The header `X-Counts` carries a hash of the counts ID, and `X-Day` the day it's for.
 - It's write-only, like `/v1/batch` and `/v1/report`: nothing can be read back through it.
 - Limits:
   - the same per-address limit as the other routes, hashed and held one minute, never stored;
@@ -477,4 +480,4 @@ Nothing new is declared under Personal info, Location, Messages or Installed app
    dropped, `pick.menu` for Shift and hold, gestures' "undone" not counted.
 7. **Settings as "set"**, not "changed from default": a setting the user changed and then set back to its default still shows,
    until Reset most things.
-8. **Earlier sharers** wait for a new yes before totals go (§2, "Agreeing").
+8. **Earlier sharers** are asked again on the front page before totals go (§2, "Agreeing"; 3.0.4).

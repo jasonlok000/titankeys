@@ -219,6 +219,18 @@ private fun seal(openTool: String?) {
         File(folder, "batch.tkc").writeBytes(sealed)
         File(folder, "key.pem").writeText("-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(pair.private.encoded) + "\n-----END PRIVATE KEY-----\n")
         File(folder, "expected.json").writeBytes(plain)
+        // And a day of Sharing's totals (#96), closed by the app's own DailyCounts and sealed as Counts.upload seals it, for the
+        // owner's counts tool to open and add up.
+        val days = File(folder, "counts").apply { mkdirs() }
+        var today = "2026-11-30"
+        val counts = DailyCounts(File(folder, "counts.json"), { today }, { "9f2c41e07b3d4a5c8e1f6a2b3c4d5e6f" },
+            { mapOf("app" to "3.0.4", "build" to "play", "android" to "15", "phone" to "Titan 2 Elite", "models" to "2") })
+        counts.add("autocorrect.made", 3)
+        counts.add("swipe.kept.5-7")
+        today = "2026-12-01"
+        val day = counts.due().single()
+        File(days, "1.tkd").writeBytes(Seal.seal(day.json.toByteArray(Charsets.UTF_8), pair.public.encoded))
+        File(folder, "expected-day.json").writeText(day.json)
         File(openTool).writeText(folder.absolutePath)
     }
 }

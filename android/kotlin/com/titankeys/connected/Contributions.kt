@@ -45,6 +45,17 @@ object Contributions {
 
     fun enabled(context: Context) = Connected.preferences(context).getBoolean(ENABLED, false)
 
+    /**
+     * Sharing is on, but the user agreed before the daily totals were part of it (#96): Share swipes from 2.x, which sent swipes
+     * only. Their totals were counted on the phone and never sent, as [Counts.upload] sends only under the envelope agreed to.
+     * The front page asks them again; until then, nothing is counted.
+     */
+    fun agreedEarlier(context: Context) = enabled(context) &&
+        Connected.preferences(context).getInt(Counts.AGREED_ENVELOPE, 0) < DailyCounts.ENVELOPE
+
+    /** Sharing is on under the envelope that covers the daily totals. */
+    fun countsAgreed(context: Context) = enabled(context) && !agreedEarlier(context)
+
     /** Turns contributions on after the user agreed, or off. Off deletes the examples that still wait on the phone. */
     fun enabled(context: Context, on: Boolean) {
         val preferences = Connected.preferences(context)
@@ -72,7 +83,7 @@ object Contributions {
         if (preferences.getString(OFFER, null) == null) preferences.edit().putString(OFFER, DUE).apply()
     }
 
-    fun offerDue(context: Context) = Connected.preferences(context).getString(OFFER, null) == DUE
+    fun offerDue(context: Context) = Connected.preferences(context).getString(OFFER, null) == DUE || agreedEarlier(context)
 
     /** The user has neither agreed nor said no yet, so the guide's last slide offers it. */
     fun unanswered(context: Context) = !enabled(context) && Connected.preferences(context).getString(OFFER, null) != ANSWERED
@@ -80,8 +91,12 @@ object Contributions {
     /** The disclosure page, with "I agree" and "No thanks". */
     const val PAGE = "/settings/share-policy"
 
-    /** "No thanks": the offer does not come back. Settings still has the switch. */
+    /**
+     * "No thanks": the offer does not come back. Settings still has the switch. Asked again for the wider envelope ([agreedEarlier]),
+     * it's no to all of Sharing, as it's one switch.
+     */
     fun declined(context: Context) {
+        if (agreedEarlier(context)) enabled(context, false)
         Connected.preferences(context).edit().putString(OFFER, ANSWERED).apply()
     }
 

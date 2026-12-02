@@ -85,11 +85,12 @@ Each line is one JSON object and `k` is its kind. Times are in `SystemClock.upti
 | `start`, `end` | `onStartInput` and `onFinishInput` of a recorded field | `t`, and for `start`: `inputType`, `imeOptions`, `reference` (recorded only because of the mark), `restarting`, `selStart`, `selEnd`, `before` |
 | `m` | Each touchpad event | `a`, `t`, `rx`, `ry`, `p` (raw points), `s` (keyboard points), `sz` (contact size of each raw point, as touch major) |
 | `key` | Each key event | `c`, `d`, `t`, `g` (gesture key), `meta`, `repeat` |
+| `took` | After a `key` line, once the keyboard has handled that key (#144) | `c`, `d`, `t` (the key's own, as in its `key` line), `at` (when the keyboard began on it: `at - t` is how long it waited behind earlier keys), `ms` (how long the keyboard took over it), `reads` and `readMs` (how many questions it asked the app, and how long they took of `ms`) |
 | `out` | What a contact counted as | `type` (`swipe` or `tap`), `n`, `start`, `end`, `deletes` (only for a delete swipe), `key`, `t` |
 | `rec` | The words offered for a swipe | `words`, `resumed` (joined to the swipe before it), `scores` (the engine's `[word, total, path, context]`, before spelling and blocked words apply), `ranked` (present when swipe engine 2.0 chose the order: `total` is then the ranker's score, and `path` and `context` are the FUTO engine's, or 0 for a word only CleverKeys found), `t` |
 | `text` | Each change the keyboard makes | `t`, `cause`, `via`, `auto`, `del`, `ins`, `aft`, `ok` |
 | `pick` | A word chosen from the strip | `t`, `index`, `word`, `offered` |
-| `sel` | `onUpdateSelection` | `t`, `start`, `end`, `cs`, `ce` (composing region), `before` (up to 256 characters) |
+| `sel` | `onUpdateSelection` | `t`, `start`, `end`, `cs`, `ce` (composing region), `before` (up to 256 characters, full log only) |
 | `mark` | A step mark, or the owner's MARK: three quick Shift presses in TitanKeys Debug (`OwnerMark`), which change nothing else and tick once | `t`, `kind` (`MARK` for the owner's), `label` (for the owner's, the local date and time) |
 | `im` | The input method typing changed | `t`, `from`, `to` (ids) |
 | `bar` | What the bar shows, when it changes, best first: the first is the middle word. Full log only | `t`, `words` |

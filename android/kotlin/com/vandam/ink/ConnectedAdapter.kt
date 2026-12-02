@@ -19,6 +19,9 @@ import com.titankeys.keyboard.CrashReport
 import com.titankeys.keyboard.Haptic
 import com.titankeys.keyboard.Haptics
 import com.titankeys.keyboard.Mail
+import com.titankeys.keyboard.ScreenRecordActivity
+import com.titankeys.keyboard.ScreenRecording
+import com.titankeys.keyboard.ScreenRecordingPlayerActivity
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -71,9 +74,14 @@ internal class ConnectedAdapter(private val activity: MainActivity) : NativeAdap
                 }
                 "bugState" -> bugState().toString()
                 "bugStart" -> {
-                    BugRecording.start(activity)
-                    // A lock as it starts and a release as it stops, since a button on the screen has no click of its own.
-                    haptics.play(Haptic.bugRecording(started = true))
+                    if (data.optBoolean("screen")) {
+                        // With the screen (#139), Android asks first, and Record a bug starts only on yes (ScreenRecording.kt).
+                        ScreenRecordActivity.start(activity)
+                    } else {
+                        BugRecording.start(activity)
+                        // A lock as it starts and a release as it stops, since a button on the screen has no click of its own.
+                        haptics.play(Haptic.bugRecording(started = true))
+                    }
                     "null"
                 }
                 "bugStop" -> {
@@ -85,8 +93,9 @@ internal class ConnectedAdapter(private val activity: MainActivity) : NativeAdap
                     BugRecording.delete(activity)
                     "null"
                 }
-                "bugShare" -> {
-                    BugRecording.share(activity, data.getString("subject"), data.getString("text"))
+                // The screen recording, played inside TitanKeys before it's sent (#139).
+                "bugWatch" -> {
+                    ScreenRecordingPlayerActivity.start(activity)
                     "null"
                 }
                 // The report form (#97): what it can attach, then Send, and email if Send couldn't go.
@@ -162,6 +171,7 @@ internal class ConnectedAdapter(private val activity: MainActivity) : NativeAdap
     /** What the report form can attach, and what it shows is sent with it. */
     private fun reportState(): JSONObject = JSONObject()
         .put("recording", !BugRecording.recording && BugRecording.size(activity) > 0)
+        .put("video", !BugRecording.recording && ScreenRecording.video(activity) != null)
         .put("crash", CrashReport.held(activity) != null)
         .put("froze", CrashReport.held(activity)?.let(CrashReport::froze) ?: false)
         .put("kept", Reports.kept(activity.noBackupFilesDir) != null)
@@ -190,7 +200,11 @@ internal class ConnectedAdapter(private val activity: MainActivity) : NativeAdap
             "sent" to java.time.Instant.now().toString(),
         )
         val attachments = ArrayList<Pair<String, ByteArray>>()
-        if (data.optBoolean("recording")) BugRecording.attachment(activity)?.let { attachments += "recording.jsonl" to it }
+        val recording = data.optBoolean("recording")
+        if (recording) BugRecording.attachment(activity)?.let { attachments += "recording.jsonl" to it }
+        // The screen recording (#139), only if the user left it on after the form showed it. It was compressed as it was made.
+        val video = if (data.optBoolean("video")) ScreenRecording.video(activity) else null
+        video?.let { attachments += "screen.mp4" to it.readBytes() }
         val crash = if (data.optBoolean("crash")) CrashReport.held(activity) else null
         crash?.let { attachments += "crash.txt" to it.toByteArray() }
         val zip = Reports.pack(Reports.json(fields), attachments)
@@ -207,6 +221,8 @@ internal class ConnectedAdapter(private val activity: MainActivity) : NativeAdap
         }
         Reports.forget(activity.noBackupFilesDir)
         if (crash != null) CrashReport.clear(activity)
+        // Sent: Record a bug starts fresh, rather than showing what was just sent (owner, #139).
+        if (recording || video != null) BugRecording.delete(activity)
         return "sent"
     }
 
@@ -222,6 +238,10 @@ internal class ConnectedAdapter(private val activity: MainActivity) : NativeAdap
             .put("millis", summary.millis).put("fields", summary.fields).put("touches", summary.touches)
             .put("swipes", summary.swipes).put("keys", summary.keys).put("words", JSONArray(summary.words))
             .put("bytes", BugRecording.size(activity)))
+        // The screen recording beside it (#139), if the screen was recorded too.
+        if (summary != null) ScreenRecording.video(activity)?.let { video ->
+            state.put("video", JSONObject().put("millis", ScreenRecording.millis(video)).put("bytes", video.length()))
+        }
         return state
     }
 

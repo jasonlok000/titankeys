@@ -80,6 +80,8 @@ internal class Languages(
 
     /** The input method typing now. English until the settings say otherwise, and always in the guide. */
     val current: InputMethod get() = if (englishOnly) InputMethod.ENGLISH else loaded
+    /** The rules typing goes by now: [current]'s, or its regional variant's (French's spaces before marks, #154). */
+    val currentRules: InputMethod.Rules get() = if (englishOnly) InputMethod.ENGLISH.rules else loaded.rules(loadedVariant)
     /** The language typing now, whose own typing settings apply (TypingSettings.PER_LANGUAGE): Chinese's input methods share one. */
     val languageId: String get() = on.firstOrNull { it.id == current.id }?.language?.id ?: InputMethod.ENGLISH_ID
 

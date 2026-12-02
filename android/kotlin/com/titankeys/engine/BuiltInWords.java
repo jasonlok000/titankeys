@@ -7,8 +7,8 @@ import java.util.Map;
  * find them with learning on or off, and they keep their spelling.
  */
 final class BuiltInWords {
-    /** Each word in lowercase, with its spelling. */
-    static final Map<String, String> SPELLINGS = Map.of("titankeys", "TitanKeys");
+    /** Each word in lowercase, with its spelling. TitanTools, TitanKeys' sidekick app, the same way (owner, #131). */
+    static final Map<String, String> SPELLINGS = Map.of("titankeys", "TitanKeys", "titantools", "TitanTools");
     /** How common the words are, from 0 to 255: enough for a swipe to find them, not so much that they push out usual words. */
     static final float FREQUENCY = 120f;
 

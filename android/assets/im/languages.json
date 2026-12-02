@@ -1337,8 +1337,10 @@
    {
     "id": "variant",
     "level": "input-method",
-    "available": false,
-    "reason": "noVariants"
+    "available": true,
+    "methods": [
+     "fr"
+    ]
    },
    {
     "id": "lazySounds",

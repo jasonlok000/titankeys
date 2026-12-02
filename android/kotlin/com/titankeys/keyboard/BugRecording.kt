@@ -5,7 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
-import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -21,8 +20,8 @@ import java.io.File
  * the typing log's format, so the same tools read it. It holds touches, swipe shapes, keys and the keyboard's decisions,
  * with the build and the settings. It never holds the text around the cursor, and it records nothing in a field that
  * does not allow learning (passwords, private fields and the like). It stops by itself after [MAX_MILLIS].
- * TitanKeys uploads nothing by itself: the user sends it to us with the report form (#97), which seals it first, or shares
- * it through Android's share sheet.
+ * TitanKeys uploads nothing by itself: the user sends it to us with the report form (#97), which seals it first. With the
+ * screen on (#139), [ScreenRecording] records a video beside it, and Stop ends both.
  */
 object BugRecording {
     const val MAX_MILLIS = 3 * 60_000L
@@ -30,7 +29,7 @@ object BugRecording {
     private const val DIRECTORY = "bug-recording"
     private const val CAP_BYTES = 24L * 1024 * 1024
     private const val CHANNEL = "bug-recording"
-    private const val NOTIFICATION = 0x4B00001
+    internal const val NOTIFICATION = 0x4B00001
     private const val STOP = "com.titankeys.bug.STOP"
 
     private val main = Handler(Looper.getMainLooper())
@@ -55,6 +54,7 @@ object BugRecording {
         val app = context.applicationContext.also { this.app = it }
         val store = store(app)
         store.deleteAll()
+        ScreenRecording.delete(app)
         summary = null
         startedAt = SystemClock.uptimeMillis()
         startedWall = System.currentTimeMillis()
@@ -66,6 +66,7 @@ object BugRecording {
     @Synchronized
     fun stop(context: Context) {
         main.removeCallbacks(autoStop)
+        ScreenRecording.stopVideo()
         val stopping = writer ?: return
         writer = null
         stopping.add(RawLogLines.gap("stop", 0, SystemClock.uptimeMillis()))
@@ -98,9 +99,10 @@ object BugRecording {
         store(context).deleteAll()
         summary = null
         File(context.cacheDir, DIRECTORY).deleteRecursively()
+        ScreenRecording.delete(context)
     }
 
-    /** The finished recording as one file, ready to share. Only [share] and [attachment] make it, so a file already lent out stays as it is. */
+    /** The finished recording as one file, for the report form. Only [attachment] makes it. */
     private fun file(context: Context): File? {
         if (recording || store(context).size() == 0L) return null
         val folder = File(context.cacheDir, DIRECTORY).apply { deleteRecursively(); mkdirs() }
@@ -154,20 +156,6 @@ object BugRecording {
     /** The finished recording's bytes, for the report form (#97), or null if there's none. */
     fun attachment(context: Context): ByteArray? = file(context)?.readBytes()
 
-    /** Opens Android's share sheet with the file. A read-only provider lends it to the app the user picks. */
-    fun share(context: Context, subject: String, text: String) {
-        val file = file(context) ?: throw IllegalStateException("Nothing recorded")
-        val uri = BugRecordingProvider.uri(context, file.name)
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("text/plain")
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, subject)
-            .putExtra(Intent.EXTRA_TEXT, text)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri(file.name, uri)
-        context.startActivity(Intent.createChooser(send, subject).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
-    }
-
     internal fun folder(context: Context) = File(context.cacheDir, DIRECTORY)
 
     @Synchronized
@@ -178,7 +166,17 @@ object BugRecording {
     /** A quiet notification with a timer and Stop, so a recording never runs unseen. */
     private fun showNotification(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, BugText.CHANNEL, NotificationManager.IMPORTANCE_LOW).apply {
+        try {
+            manager.notify(NOTIFICATION, notification(context))
+        } catch (error: SecurityException) {
+            // Without the notification permission the Settings page still shows the timer and Stop.
+        }
+    }
+
+    /** The notification, which the screen recording's service also shows as its own while the screen is recorded (#139). */
+    internal fun notification(context: Context): Notification {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager?.createNotificationChannel(NotificationChannel(CHANNEL, BugText.CHANNEL, NotificationManager.IMPORTANCE_LOW).apply {
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
@@ -187,7 +185,7 @@ object BugRecording {
             PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(context, NOTIFICATION, Connected.pageIntent(context, PAGE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification = Notification.Builder(context, CHANNEL)
+        return Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.notification_icon)
             .setContentTitle(BugText.RECORDING)
             .setContentText(BugText.STOPS_ITSELF)
@@ -199,11 +197,6 @@ object BugRecording {
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, BugText.STOP, stop).build())
             .build()
-        try {
-            manager.notify(NOTIFICATION, notification)
-        } catch (error: SecurityException) {
-            // Without the notification permission the Settings page still shows the timer and Stop.
-        }
     }
 
     /** Splits what's written to it into lines for [line], so the store can be read without a copy on disk. */

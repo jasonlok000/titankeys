@@ -57,7 +57,12 @@ LEIPZIG_OWN = ("The Leipzig Corpora Collection's {file} (https://wortschatz.uni-
 # id: (name, English name, label, locale, word list file, word list notice, extra settings)
 LATIN = {
     "es": ("Español", "Spanish", "ES", "es", "main_es", AOSP, {"openingMarks": "¿¡", "apostrophes": False}),
-    "fr": ("Français", "French", "FR", "fr", "main_fr", AOSP, {}),
+    # French's regions differ in the no-break spaces round marks (#154): France before ? ! : ; and inside « », Canada (OQLF)
+    # before : and inside « », Switzerland none. One word list for all three.
+    "fr": ("Français", "French", "FR", "fr", "main_fr", AOSP, {"spaceBefore": "?!:;»", "spaceAfter": "«", "regions": [
+           ("fr-FR", "France", {"spaceBefore": "?!:;»", "spaceAfter": "«"}),
+           ("fr-CA", "Canada", {"spaceBefore": ":»", "spaceAfter": "«"}),
+           ("fr-CH", "Suisse", {"spaceBefore": "", "spaceAfter": ""})]}),
     "de": ("Deutsch", "German", "DE", "de", "main_de__legacy", AOSP, {"apostrophes": False}),
     "pt": ("Português", "Portuguese", "PT", "pt", "main_pt_BR", AOSP, {"apostrophes": False,
            "variants": [("pt-BR", "Brasil", "main_pt_BR", AOSP), ("pt-PT", "Portugal", "main_pt_PT", AOSP)]}),
@@ -432,8 +437,14 @@ def build_latin(data, ident):
         file = os.path.basename(file) if extra.get("counts") else file + ".combined"
         notices.append("Words: " + source.format(file=file))
         notices += ranking
+    # Regions that share the word list and differ only in their rules: the input method's rules with their own changes (#154).
+    if "regions" in extra:
+        variants = [{"id": vid, "name": vname, "rules": vrules} for vid, vname, vrules in extra["regions"]]
     rules = {"capitalise": True, "sentenceEnd": ".?!", "openingMarks": extra.get("openingMarks", ""),
              "apostrophes": extra.get("apostrophes", True)}
+    for key in ("spaceBefore", "spaceAfter"):
+        if key in extra:
+            rules[key] = extra[key]
     write_im(folder, {"id": ident, "name": name, "nameEnglish": english, "label": label, "locale": locale, "script": "Latn",
                       "keys": "qwerty", "accents": accents, "words": words_file, "variants": variants, "rules": rules,
                       "engine": None, "source": {"letters": "CLDR 49 exemplarCharacters",

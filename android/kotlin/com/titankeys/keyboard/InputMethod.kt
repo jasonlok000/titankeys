@@ -32,7 +32,10 @@ data class InputMethod(
     val accents: Map<Char, List<String>>,
     /** The word list's file in the input method's folder, or null. */
     val words: String?,
-    /** Spellings with their own word lists, such as Portuguese's Brazil and Portugal, or none. */
+    /**
+     * Regional variants: spellings with their own word lists, such as Portuguese's Brazil and Portugal, or rules of their own,
+     * such as French's spaces before marks in France, Canada and Switzerland (#154). None where it has one way of writing.
+     */
     val variants: List<Variant>,
     val rules: Rules,
     /** The engine's name (`rime`), or null for an input method whose keys type letters straight in. */
@@ -60,7 +63,8 @@ data class InputMethod(
      */
     data class KeyLetters(val base: String, val shift: String? = null, val held: String? = null, val heldShift: String? = null)
 
-    data class Variant(val id: String, val name: String, val words: String?)
+    /** A regional variant: [words] when it has its own word list, and [rules], the input method's with its own changes. */
+    data class Variant(val id: String, val name: String, val words: String?, val rules: Rules? = null)
 
     data class Rules(
         /**
@@ -82,7 +86,16 @@ data class InputMethod(
          * (Thai): two Spaces stay two spaces. The Sentence spaces setting doubles a full stop's space.
          */
         val fullStop: String = FULL_STOP,
+        /**
+         * Marks that take a no-break space before them, and after them ([MarkSpacing], #154): French (France) "?!:;»" and "«".
+         * Empty in most languages, where marks follow their word straight away.
+         */
+        val spaceBefore: String = "",
+        val spaceAfter: String = "",
     )
+
+    /** The rules [variant] types by: its own, where it has some, or the input method's. */
+    fun rules(variant: String?): Rules = variants.firstOrNull { it.id == variant }?.rules ?: rules
 
     val isEnglish get() = id == ENGLISH_ID
 
@@ -199,19 +212,22 @@ data class InputMethod(
                 }
                 else -> throw Json.Error("accents must be a map of keys")
             }
+            val rules = (root["rules"] as? Map<*, *>)?.let { readRules(it, Rules()) } ?: Rules()
             val variants = when (val value = root["variants"]) {
                 null -> emptyList()
                 is List<*> -> value.map {
                     val variant = it as? Map<*, *> ?: throw Json.Error("each variant must be an object")
+                    // A variant's rules change only what they name: the rest are the input method's.
+                    val own = when (val changes = variant["rules"]) {
+                        null -> null
+                        is Map<*, *> -> readRules(changes, rules)
+                        else -> throw Json.Error("a variant's rules must be an object")
+                    }
                     Variant(variant["id"] as? String ?: throw Json.Error("a variant needs an id"),
-                        variant["name"] as? String ?: throw Json.Error("a variant needs a name"), variant["words"] as? String)
+                        variant["name"] as? String ?: throw Json.Error("a variant needs a name"), variant["words"] as? String, own)
                 }
                 else -> throw Json.Error("variants must be a list or null")
             }
-            val rules = (root["rules"] as? Map<*, *>)?.let {
-                Rules(it["capitalise"] as? Boolean ?: true, it["sentenceEnd"] as? String ?: ".?!", it["openingMarks"] as? String ?: "",
-                    it["apostrophes"] as? Boolean ?: true, it["wordBreak"] as? Boolean ?: false, it["fullStop"] as? String ?: FULL_STOP)
-            } ?: Rules()
             val (engine, engineArg) = when (val value = root["engine"]) {
                 null -> null to null
                 is String -> value to null
@@ -227,6 +243,13 @@ data class InputMethod(
             return InputMethod(id, text("name"), text("nameEnglish"), label, text("locale"), text("script"), keys, accents,
                 textOrNull("words"), variants, rules, engine, engineArg, source, list("starters"), list("startersSimplified"), list("howTo"), preview)
         }
+
+        /** [values] over [base]: each rule [values] names, and [base]'s for the rest. */
+        private fun readRules(values: Map<*, *>, base: Rules) = Rules(
+            values["capitalise"] as? Boolean ?: base.capitalise, values["sentenceEnd"] as? String ?: base.sentenceEnd,
+            values["openingMarks"] as? String ?: base.openingMarks, values["apostrophes"] as? Boolean ?: base.apostrophes,
+            values["wordBreak"] as? Boolean ?: base.wordBreak, values["fullStop"] as? String ?: base.fullStop,
+            values["spaceBefore"] as? String ?: base.spaceBefore, values["spaceAfter"] as? String ?: base.spaceAfter)
 
         fun mappedPreview(guideKeys: Map<*, *>?, script: String): Boolean {
             if (script == "Latn") return false

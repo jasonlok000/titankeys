@@ -12,7 +12,7 @@ For the app, write-only:
 - `POST /v1/batch`: one sealed batch (at most 320 KB) with the header `X-Contributor`, the SHA-256 of the contributor
   ID in hex. Answers 204.
 - `POST /v1/report`: one sealed part of a bug report or idea from the app's form (#97), at most 320 KB, with the headers
-  `X-Report` (a random 32-hex-digit ID the phone makes for the report) and `X-Part` (`index/count`, at most 24 parts).
+  `X-Report` (a random 32-hex-digit ID the phone makes for the report) and `X-Part` (`index/count`, at most 48 parts, about 11 MB: room for a screen recording, #139).
   A part sent again replaces the first. Answers 204. The phone packs the report into one ZIP (report.json, and any
   recording or crash report), splits it, and seals each part exactly as a batch (`Reports.kt`, `ReportUpload.kt`).
 - `POST /v1/counts`: one sealed day of Sharing's daily totals (#96, `docs/analytics.md`), at most 4 KB, with the headers

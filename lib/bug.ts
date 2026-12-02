@@ -2,6 +2,8 @@ import { resource } from "ink";
 import { callNative, onNativeMessage } from "ink/native";
 
 export type BugSummary = { millis: number; fields: number; touches: number; swipes: number; keys: number; words: string[]; bytes: number };
+/** The screen recording beside it (#139), if the screen was recorded too. */
+export type BugVideo = { millis: number; bytes: number };
 export type BugState = {
   recording: boolean;
   /** Milliseconds since it started, while it records. */
@@ -10,6 +12,7 @@ export type BugState = {
   notificationsAllowed: boolean;
   /** The finished recording, if there is one. */
   summary?: BugSummary;
+  video?: BugVideo;
 };
 
 const bug = (operation: string, payload: object = {}) => callNative("connected", operation, payload);
@@ -31,7 +34,9 @@ async function run(operation: string, payload: object = {}) {
   }
 }
 
-export const startBug = () => run("bugStart");
+/** With the screen (#139), Android asks for permission first, every time, and nothing starts on no. */
+export const startBug = (screen = false) => run("bugStart", { screen });
 export const stopBug = () => run("bugStop");
 export const deleteBug = () => run("bugDelete");
-export const shareBug = (subject: string, text: string) => run("bugShare", { subject, text });
+/** Plays the screen recording inside TitanKeys (#139). */
+export const watchBug = () => run("bugWatch");

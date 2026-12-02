@@ -257,6 +257,8 @@ class Composer(
     var fullStopMark: () -> String = { ". " }
     /** A space goes in after a typed , ; or : once a letter follows it. */
     var commaSpace: () -> Boolean = { true }
+    /** The marks that take a no-break space before or after them in the language typing now (French, [MarkSpacing], #154). */
+    var noBreakMarks: () -> MarkSpacing.Marks = { MarkSpacing.Marks.NONE }
     /**
      * Capital letter to start a sentence is on. A letter that brings its spaces after a full stop gets its capital here,
      * since the automatic Shift can't turn on before those spaces are in.
@@ -810,9 +812,12 @@ class Composer(
             anchor = snapshot()
             manualWord.clear()
         }
+        // A no-break space before ? ! : ; or », and after «, where the language's rules want one (French, #154). It keeps a space
+        // already there, typed or a swipe's, rather than taking it out.
+        val spacing = markSpacing(anchor, text, letter && spaces.isEmpty(), letterTap)
         // Like a swiped word's space, a space typed after a word moves behind the punctuation.
-        val dropsSpace = (automaticSpace == anchor || typedSpace == anchor && autoPunctuation()) && anchor.before?.endsWith(" ") == true
-            && text[0] in ".,!?;:)]}…"
+        val dropsSpace = spacing == null && (automaticSpace == anchor || typedSpace == anchor && autoPunctuation())
+            && anchor.before?.endsWith(" ") == true && text[0] in ".,!?;:)]}…"
         val before = anchor.before
         val prefix = if (letterTap && !anchor.selected) wordSpace(before.orEmpty()) else spaces
         val capitals = autoCapitalise() || spaces.isNotEmpty() && sentenceCapitals()
@@ -824,13 +829,15 @@ class Composer(
         val typed = if (letterTap) "$prefix$cased " else cased
         val cause = if (dropsSpace) EditCause.DropSpace else if (letterTap) EditCause.Tap else EditCause.Key
         if (spaces.isNotEmpty() && !edit(EditCause.MarkSpace, 0, spaces)) return
-        if (!edit(cause, if (dropsSpace) 1 else 0, typed)) return
+        if (!edit(cause, if (dropsSpace) 1 else spacing?.delete ?: 0, (spacing?.insert ?: "") + typed)) return
         if (letterTap && text.any(Char::isLetter)) onWordTyped()
         if ((autoCapital || cased != text) && cased.firstOrNull()?.isUpperCase() == true) onAutomaticCapital()
         if (dropsSpace) markAfterSpace = editor.before()
         automaticSpace = if (letterTap) snapshot() else null
         // Holding the key takes the spaces out with the letter, so its symbol lands straight after the mark.
-        typedKey = if (letterTap) null else TypedKey(spaces + typed.substring(typed.offsetByCodePoints(typed.length, -1)), snapshot(),
+        // A no-break space that went in with it goes too, but never one that was the user's own space.
+        val added = spacing?.takeIf { it.delete == 0 }?.insert.orEmpty()
+        typedKey = if (letterTap) null else TypedKey(spaces + added + typed.substring(typed.offsetByCodePoints(typed.length, -1)), snapshot(),
             spaceBefore, fullStopBefore, corrected)
         typedMark = if (!letterTap && text.length == 1 && spacedMark(text[0])) snapshot() else null
         if (spaces.isNotEmpty()) {
@@ -922,7 +929,9 @@ class Composer(
         val reuseSpace = trailing && after.startsWith(" ")
         val space = reuseSpace || trailing && (after.isEmpty() || !after[0].isWhitespace())
         val text = symbol + if (space) " " else ""
-        if (!edit(EditCause.Symbol, 0, text, if (reuseSpace) 1 else 0)) return
+        // The language's no-break space before the mark, as a typed one gets (#154).
+        val spacing = if (field.words) markSpacing(snapshot(), symbol, opening = false, letterTap = false) else null
+        if (!edit(EditCause.Symbol, spacing?.delete ?: 0, (spacing?.insert ?: "") + text, if (reuseSpace) 1 else 0)) return
         automaticSpace = null
         typedMark = if (text.length == 1 && spacedMark(text[0])) snapshot() else null
         val ended = wordEnded(ending, fix, text, null) ?: return
@@ -2348,7 +2357,8 @@ class Composer(
             spacedMark(mark) -> if (commaSpace()) 1 else 0
             else -> 0
         }
-        val word = before.dropLast(1)
+        // French's no-break space before the mark (#154) belongs to the mark: the word ends before it.
+        val word = before.dropLast(1).removeSuffix(MarkSpacing.NO_BREAK.toString())
         // A mark after a space or another mark, as in "..." or "?!", ends no word.
         if (count <= 0 || !endsWord(word)) return ""
         val token = word.takeLastWhile { !it.isWhitespace() }.trimStart(*WORD_OPENERS).lowercase()
@@ -2415,8 +2425,22 @@ class Composer(
     private fun withSpaces(expansion: Expansions.Expansion, spaces: Int) = if (spaces == 0) expansion
         else expansion.copy(code = expansion.code.take(1) + " ".repeat(spaces) + expansion.code.drop(1))
 
+    /**
+     * The language's no-break space for [text] typed at [anchor] ([MarkSpacing], #154): before a mark, or before a letter that
+     * [opening] lets follow an opening mark. Null in addresses, passwords and the like, and where the language has none.
+     */
+    private fun markSpacing(anchor: Snapshot, text: String, opening: Boolean, letterTap: Boolean): MarkSpacing.Change? {
+        if (letterTap || anchor.selected || !anchor.available || !field.markSpaces || addressField) return null
+        val marks = noBreakMarks()
+        val before = anchor.before ?: return null
+        return if (opening) MarkSpacing.afterOpening(before, marks.after) else MarkSpacing.beforeMark(before, text, marks.before)
+    }
+
     /** The space before a word that a swipe, a tap or a pick puts in. After a sentence, Two spaces gives two. */
     private fun wordSpace(before: String): String {
+        // After « in French, a no-break space (#154).
+        if (field.markSpaces && !addressField && MarkSpacing.afterOpening(before, noBreakMarks().after)?.delete == 0)
+            return MarkSpacing.NO_BREAK.toString()
         val space = SwipeTyping.prefix(before)
         val sentence = space.isNotEmpty() && field.markSpaces && sentenceSpaces() == 2 && sentenceMark(before.last())
             && SwipeTyping.startsSentence(before + space)

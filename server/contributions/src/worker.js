@@ -32,8 +32,11 @@ export const KEEP_MILLIS = 730 * 24 * 60 * 60 * 1000;
 /** Batches that one export page lists. */
 const EXPORT_PAGE = 500;
 const DAY_MILLIS = 24 * 60 * 60 * 1000;
-/** A report is split into parts of at most MAX_BATCH_BYTES each, at most this many: a recording zips to a few MB. */
-export const MAX_REPORT_PARTS = 24;
+/**
+ * A report is split into parts of at most MAX_BATCH_BYTES each, at most this many: about 11 MB, so a screen recording (up to
+ * 9 MB, #139) fits with the recording of keys beside it. As Reports.MAX_PARTS in the app.
+ */
+export const MAX_REPORT_PARTS = 48;
 /**
  * Report parts a minute from one client, counted apart from batches: a whole report, and one more after a send that broke off,
  * since Try again sends every part again. Within the uploads limit alone, a report over 20 parts could never arrive.

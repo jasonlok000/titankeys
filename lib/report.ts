@@ -1,5 +1,6 @@
 import { resource } from "ink";
 import { callNative, onNativeMessage } from "ink/native";
+import { bugState } from "./bug";
 
 /** The report form (#97). The kinds, in the form's order: ids as Reports.KINDS has them. */
 export const reportKinds = [
@@ -18,6 +19,8 @@ export type ReportKind = typeof reportKinds[number]["value"];
 export type ReportState = {
   /** A finished Record a bug recording is waiting. */
   recording: boolean;
+  /** Record a bug's screen video (#139) is waiting beside it. */
+  video: boolean;
   /** A crash or freeze report is waiting, from the crash offer. */
   crash: boolean;
   froze: boolean;
@@ -39,14 +42,15 @@ export const reportState = resource({
 
 onNativeMessage("titankeys-window", () => void reportState.refresh());
 
-export type Report = { kind: ReportKind; what: string; expected: string; email: string; recording: boolean; crash: boolean };
+export type Report = { kind: ReportKind; what: string; expected: string; email: string; recording: boolean; video: boolean; crash: boolean };
 
 /** Seals and sends it. "sent", or "kept" or "large" when it waits on the phone for email instead. */
 export async function sendReport(report: Report): Promise<"sent" | "kept" | "large"> {
   try {
     return JSON.parse(await callNative("connected", "reportSend", report, { timeoutMs: 300_000 }));
   } finally {
-    await reportState.refresh();
+    // A recording that went is deleted on the phone, so Record a bug starts fresh (#139).
+    await Promise.all([reportState.refresh(), bugState.refresh()]);
   }
 }
 

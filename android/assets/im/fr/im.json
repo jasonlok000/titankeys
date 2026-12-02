@@ -16,12 +16,39 @@
     "y": "ÿ"
   },
   "words": "words.combined",
-  "variants": null,
+  "variants": [
+    {
+      "id": "fr-FR",
+      "name": "France",
+      "rules": {
+        "spaceBefore": "?!:;»",
+        "spaceAfter": "«"
+      }
+    },
+    {
+      "id": "fr-CA",
+      "name": "Canada",
+      "rules": {
+        "spaceBefore": ":»",
+        "spaceAfter": "«"
+      }
+    },
+    {
+      "id": "fr-CH",
+      "name": "Suisse",
+      "rules": {
+        "spaceBefore": "",
+        "spaceAfter": ""
+      }
+    }
+  ],
   "rules": {
     "capitalise": true,
     "sentenceEnd": ".?!",
     "openingMarks": "\"“”„«»",
-    "apostrophes": true
+    "apostrophes": true,
+    "spaceBefore": "?!:;»",
+    "spaceAfter": "«"
   },
   "engine": null,
   "source": {

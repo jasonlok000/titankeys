@@ -89,7 +89,7 @@ test("the recording goes only when asked: on after Record a bug's Stop, otherwis
   expect(read("app/settings/bug.tsx")).toContain('navigate({ path: "/settings/report", params: { kind: "recording" } })');
   expect(form).toContain("{hasRecording && !recording && <Note>");
   expect(form).toContain("It always goes along.");
-  expect(form).toMatch(/sendReport\(\{[^}]*recording, crash: hasCrash \}\)/);
+  expect(form).toMatch(/sendReport\(\{[^}]*recording, video: hasVideo && video, crash: hasCrash \}\)/);
 });
 
 test("the crash offer shows on the screen in front, the playground included, and moving it isn't an answer (phone check)", () => {
@@ -128,4 +128,86 @@ test("the crash offer is TitanKeys' own card, big enough to read and tap (owner:
   expect(card).toContain('"TitanKeys crashed last time."');
   expect(card).toContain('"TitanKeys froze last time."');
   expect(card).toContain('"Sorry about that. Send us the report so we can fix it? It has the error and the versions, nothing you " +');
+});
+
+test("the screen video (#139) goes only when left on, after the form shows what it holds, and plays inside TitanKeys", () => {
+  const form = read("app/settings/report.tsx");
+  // Like the recording of keys: on only straight after Record a bug's Stop, and never on by itself after that.
+  expect(form).toContain("useState(hasVideo && fromRecording)");
+  expect(form).toContain("useEffect(() => { if (!hasVideo) setVideo(false); }, [hasVideo]);");
+  expect(form).toContain('<Toggle label="The screen video" value={video} onChange={setVideo} />');
+  expect(form).toContain("<Note>{bugText.screenWarning}</Note>");
+  expect(form).toContain("onPress={() => void watchBug()}");
+  expect(read("lib/bug-text.ts")).toContain("messages, names, notifications and what you typed, passwords included. All of it is sent.");
+  const adapter = read("android/kotlin/com/vandam/ink/ConnectedAdapter.kt");
+  expect(adapter).toContain('val video = if (data.optBoolean("video")) ScreenRecording.video(activity) else null');
+  expect(adapter).toContain('video?.let { attachments += "screen.mp4" to it.readBytes() }');
+  // TitanKeys' own player: the file is never handed to another app.
+  const screen = ["ScreenRecording", "ScreenRecordActivity", "ScreenRecordingPlayerActivity"].map(name => read(`android/kotlin/com/titankeys/keyboard/${name}.kt`)).join("\n");
+  expect(screen).not.toMatch(/ACTION_VIEW|ACTION_SEND|FileProvider/);
+  const manifest = read("android/src/main/AndroidManifest.xml");
+  expect(manifest).toMatch(/ScreenRecordingPlayerActivity"\s+android:exported="false"/);
+  // Android asks every time: the capture intent, from TitanKeys' own screen, before any video starts.
+  expect(screen).toContain("createScreenCaptureIntent()");
+  expect(screen).toMatch(/resultCode == RESULT_OK && data != null\) \{\s+\/\/[^\n]*\n\s+BugRecording\.start\(this\)/);
+});
+
+test("a screen video always fits a report: made small on the phone, under the raised limit, the same on the server (#139)", () => {
+  const reports = read("android/kotlin/com/titankeys/connected/Reports.kt");
+  const partBytes = Number(reports.match(/const val PART_BYTES = (\d+) \* 1024/)![1]) * 1024;
+  const parts = Number(reports.match(/const val MAX_PARTS = (\d+)/)![1]);
+  const screen = read("android/kotlin/com/titankeys/keyboard/ScreenRecording.kt");
+  const maxBytes = Number(screen.match(/const val MAX_BYTES = (\d+)L \* 1024 \* 1024/)![1]) * 1024 * 1024;
+  const bitRate = Number(screen.match(/const val BIT_RATE = ([\d_]+)/)![1].replace(/_/g, ""));
+  const maxMillis = 3 * 60_000;
+  expect(read("android/kotlin/com/titankeys/keyboard/BugRecording.kt")).toContain("const val MAX_MILLIS = 3 * 60_000L");
+  // The longest recording at the bit rate stays under Android's cap, and the cap leaves 1 MB or more for the rest of the ZIP.
+  expect(bitRate / 8 * maxMillis / 1000).toBeLessThanOrEqual(maxBytes);
+  expect(maxBytes + 1024 * 1024).toBeLessThanOrEqual(partBytes * parts);
+  expect(screen).toContain("setMaxFileSize(MAX_BYTES)");
+  expect(screen).toContain("setVideoEncodingBitRate(BIT_RATE)");
+  // The server takes as many parts, and its X-Part header has room for them (two digits).
+  expect(read("server/contributions/src/worker.js")).toContain(`export const MAX_REPORT_PARTS = ${parts};`);
+  expect(parts).toBeLessThan(100);
+});
+
+test("after a report with a recording goes, Record a bug starts fresh; Share elsewhere is gone (owner, #139)", () => {
+  expect(read("android/kotlin/com/vandam/ink/ConnectedAdapter.kt")).toContain("if (recording || video != null) BugRecording.delete(activity)");
+  expect(read("lib/report.ts")).toContain("await Promise.all([reportState.refresh(), bugState.refresh()]);");
+  for (const file of ["app/settings/bug.tsx", "lib/bug.ts", "lib/bug-text.ts", "android/kotlin/com/vandam/ink/ConnectedAdapter.kt",
+    "android/kotlin/com/titankeys/keyboard/BugRecording.kt"])
+    expect(`${file}: ${/Share elsewhere|bugShare|shareBug/.test(read(file))}`).toBe(`${file}: false`);
+});
+
+test("every form's Sent screen says every message is read, and that a reply can take a while (#164, owner: A)", () => {
+  const form = read("app/settings/report.tsx");
+  expect(form).toContain(`const SENT_NOTE = "Thanks. It's with us now, and only we can read it. We read every message, but a reply can take a while.";`);
+  expect(form).toContain('<Screen title="Sent" subtitle={SENT_NOTE}>');
+  // One form, one Sent screen, for bugs, ideas, recordings and the crash offer.
+  expect(form.match(/title="Sent"/g)!.length).toBe(1);
+});
+
+test("the privacy policy and Data safety cover the screen video (#139)", () => {
+  const policy = read("site/privacy/index.html").replace(/\s+/g, " ");
+  expect(policy).toContain("A screen video, only if you made one with Record a bug and left it on in the form.");
+  expect(policy).toContain("Android asks every time");
+  expect(read("docs/play/data-safety.md")).toContain("| **Photos and videos** | **Videos** | **Collected, optional** |");
+});
+
+test("Play's wait after joining is said inside step 3, on the site, in the README and in the tester texts (#161)", () => {
+  const wait = "Play needs up to 30 minutes to unlock it";
+  const site = read("site/index.html");
+  const get = site.slice(site.indexOf('<section id="get"'), site.indexOf("</section>", site.indexOf('<section id="get"')));
+  const step3 = get.slice(get.indexOf("<li><span>Install it from Google Play."), get.indexOf("</ol>"));
+  expect(step3).toContain('<p class="wait"><strong>"Requested URL was not found" or error 1010?</strong>');
+  expect(step3).toContain(wait);
+  expect(read("site/landing.css")).toContain(".get li .wait {");
+  const readme = read("README.md");
+  const install = readme.slice(readme.indexOf("3. Install it from Google Play"), readme.indexOf("Then open TitanKeys"));
+  expect(install).toContain('"Requested URL was not found" or error 1010?');
+  expect(install).toContain(wait);
+  expect(read("docs/play/testers.md").split(wait).length - 1).toBe(2);
+  // Said once, in the step: the old "a few minutes" is gone everywhere.
+  for (const file of ["site/index.html", "README.md", "docs/play/testers.md"])
+    expect(`${file}: ${read(file).includes("needs a few minutes")}`).toBe(`${file}: false`);
 });

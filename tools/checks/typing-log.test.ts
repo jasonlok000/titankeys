@@ -109,21 +109,19 @@ describe("record a bug", () => {
     expect(bug).toContain('private val autoStop = Runnable { app?.let { context -> Thread({ stop(context) }, "BugRecordingStop").start() } }');
     expect(bug).toMatch(/stopping\.join\(WRITE_WAIT_MILLIS\)[\s\S]{0,200}summary = read\(context\)/);
     expect(bug).toMatch(/fun summary\(context: Context\): Summary\? \{\s*if \(recording\) return null\s*summary\?\.let \{ return it \}/);
-    // Only share() and the report form's attachment() (#97) make the shared file.
+    // Only the report form's attachment() (#97) makes the file: Share elsewhere is gone (#139).
     expect(bug).toContain("private fun file(context: Context): File?");
-    expect(bug.match(/\bfile\(context\)/g)?.length).toBe(2);
+    expect(bug.match(/\bfile\(context\)/g)?.length).toBe(1);
     expect(bug).toContain("fun attachment(context: Context): ByteArray? = file(context)?.readBytes()");
-    expect(bug).toContain("val file = file(context) ?: throw IllegalStateException(\"Nothing recorded\")");
   });
 
-  test("shares only through the share sheet, with a provider no other app can reach", async () => {
+  test("never leaves TitanKeys except through the report form: no share sheet, no provider (#139)", async () => {
     const manifest = await text("android/src/main/AndroidManifest.xml");
-    expect(manifest).toMatch(/android:name="com\.titankeys\.keyboard\.BugRecordingProvider"[\s\S]*?android:exported="false"[\s\S]*?android:grantUriPermissions="true"/);
+    expect(manifest).not.toContain("BugRecordingProvider");
     const bug = await text("android/kotlin/com/titankeys/keyboard/BugRecording.kt");
-    expect(bug).toContain("Intent(Intent.ACTION_SEND)");
+    expect(bug).not.toContain("Intent.ACTION_SEND");
     expect(bug.includes("HttpsURLConnection") || bug.includes("Connected.open(")).toBe(false);
-    const provider = await text("android/kotlin/com/titankeys/keyboard/BugRecordingProvider.kt");
-    expect(provider).toContain('if (mode != "r") throw SecurityException("Read only")');
+    expect(await text("app/settings/bug.tsx")).not.toContain("share");
   });
 
   test("says plainly what the file shows before it is shared", async () => {

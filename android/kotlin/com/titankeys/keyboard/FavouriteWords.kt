@@ -9,6 +9,9 @@ import android.content.SharedPreferences
  * sentence start finds "may". Favourites kept before 3.0.4 are all lowercase. One spelling per word: favouriting another case
  * of it replaces the one kept. They are kept beside Blocked words, and go in Back up everything, and come back from Export
  * words' old files: see BackupActivity. See [Favourites].
+ *
+ * TitanKeys and TitanTools start as favourites (owner, #131), added once, on a new install or the first start after an update;
+ * a user who takes one off keeps it off.
  */
 class FavouriteWords private constructor(private val preferences: SharedPreferences) {
     @Volatile
@@ -17,6 +20,13 @@ class FavouriteWords private constructor(private val preferences: SharedPreferen
     /** The spellings, and the same in lowercase, for a match in any case. */
     private class State(val words: Set<String>) {
         val keys: Set<String> = words.mapTo(HashSet()) { it.lowercase() }
+    }
+
+    init {
+        if (!preferences.getBoolean(DEFAULTS_ADDED, false)) {
+            val next = state.words + DEFAULTS.filter { it.lowercase() !in state.keys }
+            if (preferences.edit().putStringSet(KEY, next).putBoolean(DEFAULTS_ADDED, true).commit()) state = State(next)
+        }
     }
 
     fun contains(word: String) = word.lowercase() in state.keys
@@ -51,6 +61,9 @@ class FavouriteWords private constructor(private val preferences: SharedPreferen
         const val EXPORT_KEY = "favourites"
         private const val PREFERENCES = "favourite_words"
         private const val KEY = "words"
+        /** The favourites everyone starts with: TitanKeys' own name and its sidekick's (#131). Built-in words too (BuiltInWords). */
+        val DEFAULTS = setOf("TitanKeys", "TitanTools")
+        private const val DEFAULTS_ADDED = "defaults_added"
 
         @Volatile
         private var instance: FavouriteWords? = null

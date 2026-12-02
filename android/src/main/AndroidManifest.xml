@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Only with "Names from my contacts" on: given and family names, kept in memory on the phone, never sent. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Only while Record a bug records the screen (#139), after Android has asked for permission that time. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- The link with Titan Tools, for its keyboard light: only apps signed with the same key hold it (TitanToolsLink.kt). Both
          apps declare it, so either can be installed first. -->
     <permission
@@ -89,6 +92,19 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Record a bug with the screen (#139): Android's own permission screen, asked every time, then the video played inside
+             TitanKeys before it's sent. -->
+        <activity
+            android:name="com.titankeys.keyboard.ScreenRecordActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode" />
+        <activity
+            android:name="com.titankeys.keyboard.ScreenRecordingPlayerActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode" />
         <activity
             android:name="com.titankeys.keyboard.GuideActivity"
             android:exported="false"
@@ -130,20 +146,21 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <!-- Record a bug (#64): the notification's Stop, and the read-only file lent to the app picked in the share sheet. -->
+        <!-- Record a bug (#64): the notification's Stop. -->
         <receiver
             android:name="com.titankeys.keyboard.BugStopReceiver"
             android:exported="false" />
+        <!-- Record a bug with the screen (#139): Android asks every time, and the screen is recorded only while Record a bug runs,
+             with its notification and Stop showing (ScreenRecording.kt). -->
+        <service
+            android:name="com.titankeys.keyboard.ScreenRecordService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
         <!-- The crash offer (#74): keeps the last crash's report on the phone from the moment the process starts, and lends it
              read-only to the mail app when the user emails it. -->
         <provider
             android:name="com.titankeys.keyboard.CrashKeeper"
             android:authorities="${applicationId}.crashkeeper"
-            android:exported="false"
-            android:grantUriPermissions="true" />
-        <provider
-            android:name="com.titankeys.keyboard.BugRecordingProvider"
-            android:authorities="${applicationId}.bugrecording"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

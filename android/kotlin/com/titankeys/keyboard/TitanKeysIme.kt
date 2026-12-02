@@ -3096,6 +3096,17 @@ class TitanKeysIme : InputMethodService() {
     /** The selection the bar shows, for a strip that is made after it, as [barWords] is. */
     private var barSelected: String? = null
 
+    /**
+     * The box ended: the bar keeps none of its words or selection, so the frame Android shows as the keyboard comes back, in
+     * this app or another, is neutral; the next box's own come with its start (#187).
+     */
+    private fun clearBarForNextBox() {
+        barWords = emptyList()
+        barSelected = null
+        strip?.words = emptyList()
+        strip?.selected = null
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         noteLeftBox()
         windowShown = false
@@ -3104,6 +3115,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        clearBarForNextBox()
         backKept = false
         engineEditor = null
         clearKeyPreview()
@@ -4960,7 +4972,9 @@ class TitanKeysIme : InputMethodService() {
      * 2026-11-17: "The Yale Chinese indicator is not showing in the suggestion").
      */
     private fun showInputMark() {
-        strip?.inputMark = if (languages.current.isEnglish) "" else markLabel()
+        // The input method being switched to, at once: while it loads, the bar never shows the last one's mark (#187).
+        strip?.inputMark = SwitchOverlay.markAtStart(languages.on, languages.target, languages.current.id, languages.current.label,
+            languages.englishOnly)
     }
 
     /** The mark at Q: the language's where it has one input method on, else the input method's ([SwitchOverlay.markLabel]). */

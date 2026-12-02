@@ -1323,7 +1323,7 @@ private fun frenchSpaces(world: Realistic) {
     same(typist().type("ca va?").backspace().text, "ca va$nb", "Backspace takes the mark, and leaves the space")
     same(typist(MarkSpacing.Marks(":»", "«")).type("ca va?").text, "ca va?", "Canada: nothing before ?")
     same(typist(MarkSpacing.Marks(":»", "«")).type("note:oui").text, "note$nb: oui", "Canada: before :")
-    same(typist(MarkSpacing.Marks.NONE).type("ca va ?").text, "ca va ?", "Switzerland and English: a space typed before ? stays as typed")
+    same(typist(MarkSpacing.Marks.NONE).type("ca va ?").text, "ca va ?", "With no spaced marks, as English: a space typed before ? stays as typed")
     same(typist(MarkSpacing.Marks.NONE).type("ca va ? ").text, "ca va? ", "and the next Space moves it behind the mark")
     same(typist(MarkSpacing.Marks.NONE).type("ca va ? ").backspace().text, "ca va ?", "which Backspace undoes")
     same(typist(MarkSpacing.Marks(":»", "«")).type("ca va ? ").text, "ca va? ", "Canada: the same before ?")

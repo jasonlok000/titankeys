@@ -208,6 +208,18 @@ object SwitchOverlay {
      * instead"): the language's own mark where it has one input method on (中 with only Yale on, СР with only Serbian
      * Cyrillic), else the input method's (耶, 粵 with two Chinese on).
      */
+    /**
+     * The mark at Q as a box starts: the input method being switched to ([target]) at once, while its files may still load and
+     * [current] is still the last one's, so the first frame never shows the old language (#187). English, or a field that types
+     * English ([englishOnly]), has none.
+     */
+    fun markAtStart(on: List<InputMethodIndex.Entry>, target: String, current: String, currentLabel: String, englishOnly: Boolean): String {
+        if (englishOnly) return ""
+        val entry = on.firstOrNull { it.id == target }
+        if (entry != null) return if (entry.id == InputMethod.ENGLISH_ID) "" else markLabel(on, entry.id, entry.label)
+        return if (current == InputMethod.ENGLISH_ID) "" else markLabel(on, current, currentLabel)
+    }
+
     fun markLabel(on: List<InputMethodIndex.Entry>, current: String, currentLabel: String): String {
         val entry = on.firstOrNull { it.id == current } ?: return currentLabel
         val language = entry.language

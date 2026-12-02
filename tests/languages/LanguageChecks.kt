@@ -63,6 +63,7 @@ fun main(args: Array<String>) {
     overlaysKeepTheTouchpad()
     symWorksAfterTheSwitcher()
     symWorksWhereTheBarIsHidden()
+    theMarkIsTheNewLanguageAtOnce()
     symClearsACodeFirst()
     heldKeysShowAsPlainLetters()
     androidsListFollowsTheOnes()
@@ -458,6 +459,22 @@ private fun symWorksWhereTheBarIsHidden() {
     same("Hidden or not, the press waits", sym.press(0, false) { true }, SymPress.Press.Wait)
     check("and the hold opens the switcher", sym.held())
     same("whose release keeps it", sym.release(), SymPress.Release.Kept)
+}
+
+/** #187: as a box starts, the mark at Q is the input method being switched to, while the last one may still be loaded. */
+private fun theMarkIsTheNewLanguageAtOnce() {
+    val index = InputMethodIndex.parse(File("android/assets/im/index.json").readText())
+    val on = index.on("en,ru,de")
+    val russian = on.first { it.id == "ru" }
+    val german = on.first { it.id == "de" }
+    same("German loading, Russian still loaded: German's mark", SwitchOverlay.markAtStart(on, "de", "ru", russian.label, false),
+        SwitchOverlay.markLabel(on, "de", german.label))
+    same("English being switched to: no mark, though Russian is still loaded", SwitchOverlay.markAtStart(on, "en", "ru", russian.label, false), "")
+    same("Russian loaded and typing: its mark", SwitchOverlay.markAtStart(on, "ru", "ru", russian.label, false),
+        SwitchOverlay.markLabel(on, "ru", russian.label))
+    same("The guide types English: no mark", SwitchOverlay.markAtStart(on, "ru", "ru", russian.label, true), "")
+    same("A target no longer on: the loaded one's", SwitchOverlay.markAtStart(on, "fr", "ru", russian.label, false),
+        SwitchOverlay.markLabel(on, "ru", russian.label))
 }
 
 private fun symWorksAfterTheSwitcher() {

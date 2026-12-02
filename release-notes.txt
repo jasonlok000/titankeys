@@ -1,17 +1,36 @@
-# 3.0.3
+# 3.0.4
 
-> Sym can stay open, pick your accent colour, and a switch for each gesture.
+> A simpler Settings, notices that tell you what needs you, and a lot of fixes.
 
-## New in 3.0.3
+## New in 3.0.4
 
-- Sym can stay open after you pick a symbol or an emoji. Symbols and emoji each have a switch in Settings: Keep symbols open after a pick, and Keep emoji open after a pick.
-- Pick your accent colour: 13 colours, your phone's own, any hue you like with Custom, or off. Each one stays readable.
-- The swipe trail on the bar has its own switch.
-- Emoji are a bit bigger on the emoji page. Prefer them small? Turn off Larger emoji in Settings.
-- New Gestures section in Settings, with a switch each for swiping, Double Space, Triple Space and flick to delete. With swiping off, autocorrect still works.
-- If the phone's fn or Sym key isn't set up right, TitanKeys tells you what's wrong and opens the right page. fn always works as Ctrl now, so its switch is gone.
-- Back works the first time in apps like YouTube and Reddit.
-- Danish and French are now Tested.
+- Settings has a shorter layout: Notices at the top, then Languages and nine groups. Each language's fixes and punctuation now live on its own page.
+- Notices: when something needs you, like swiping being off in an app or a new version, a short note shows just above the bar for a few seconds. Everything is in Settings > Notices, and new settings wear a New badge.
+- Number boxes: where only numbers fit, the keys type their numbers straight away, with a Num chip on the bar.
+- Wait for me to start typing: a new switch keeps TitanKeys out of the way when a chat opens, until you press a key or tap the box, so the keys can scroll the chat.
+- With Scroll assistant off, the home screen keeps its letter shortcuts and Space to home. Turn it off in Swiping and touchpad if you'd rather block it there too.
+- Flick up to pick a word: an optional gesture in Gestures. A quick flick up from the bottom row picks a word from the bar.
+- Record a bug can record your screen too. You watch the video before anything is sent.
+- French puts the space before ? ! : ; and inside « », the French way. Pick France, Canada or Switzerland on its page.
+- TitanTools is a built-in word, and TitanKeys and TitanTools start as favourites.
+
+## Fixes in 3.0.4
+
+- "im" becomes "I'm" again with Cantonese on, and contractions are fixed before Enter sends.
+- A swiped word after a full stop gets its capital.
+- The bar no longer flashes in-between words while you type.
+- Tapping an accent in the accent row closes the row.
+- Favourites keep their own capitals, and the word menu shows the spelling that's saved.
+- The delete flick also starts from K and from the edges the guide shows.
+- The key preview is easier to read.
+- Chinese shows its code row from the first key, even where the bar is hidden.
+- Typing stays quick in busy apps, even after TitanKeys has run for days.
+- No more crash when Android Auto connects.
+- The swipe trail no longer stays on the bar when a box closes mid-swipe.
+- In exact typing, holding a key gives its symbol in every language.
+- With Scroll assistant off, the keys stay blocked after Back in apps like YouTube.
+- After you send a report, the form starts fresh, and every form says we read every message.
+- Sharing turned on before 3.0 asks once more, so its daily totals can reach us.
 
 ## Languages
 

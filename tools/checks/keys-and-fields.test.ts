@@ -57,7 +57,8 @@ test("#168: a field that closes, or a keyboard that hides, takes the swipe's tra
 
 test("#134: a waiting box shows nothing and types nothing until a key or a tap", () => {
   const start = body("override fun onStartInput(info: EditorInfo, restarting: Boolean)");
-  expect(start).toContain("waitingToType = WaitForTyping.waits(TypingSettings.waitForTyping(this),");
+  expect(start).toContain("val forTyping = WaitForTyping.waits(TypingSettings.waitForTyping(this),");
+  expect(start).toContain("waitingToType = forTyping || waitingForLauncher || restarting && waitingToType && editing");
   expect(start).toContain("if (waitingToType) hiddenByBack = true");
   // The touchpad types only in a field that doesn't wait, and the hold treats a waiting box as no field.
   expect(ime).toContain("private val typingField get() = editing && !waitingToType");
@@ -67,9 +68,61 @@ test("#134: a waiting box shows nothing and types nothing until a key or a tap",
   // A key ends the wait as it ends Back's, and a tap does; an app's hint doesn't.
   expect(body("private fun showStripAfterBack()")).toContain("stopWaiting()");
   const show = body("override fun onShowInputRequested(");
-  expect(show).toContain("if (waitingToType && !WaitForTyping.showEnds(flags, configChange)) return false");
+  expect(show).toContain("if (waitingToType) when (WaitForTyping.afterShow(waitingForLauncher, thenWaitsForTyping, flags, configChange))");
   expect(show).toContain("stopWaiting()");
   expect(body("override fun onFinishInput()")).toContain("waitingToType = false");
+});
+
+test("#134: a show the waiting box turns down is followed by a hide, so the next show isn't lost", () => {
+  const show = body("override fun onShowInputRequested(");
+  expect(show.match(/main\.post\(keepWaitHidden\)\s+return false/g)?.length).toBe(2);
+  const keep = body("private val keepWaitHidden");
+  expect(keep).toContain("if (!waitingToType || !editing || hold.held || waitHiddenFor == fieldStartedAt) return@Runnable");
+  expect(keep).toContain("requestHideSelf(0)");
+});
+
+test("#181: a home screen's box is no box until the launcher asks for the keyboard", () => {
+  const start = body("override fun onStartInput(info: EditorInfo, restarting: Boolean)");
+  expect(start).toContain("waitingForLauncher = WaitForTyping.waitsForLauncher(onHome, editing, restarting, exact, upOnHome)");
+  // Only TitanKeys up on the home screen already counts as the launcher having asked, read before onHome changes.
+  expect(start.indexOf("val upOnHome = onHome && keyboardUp")).toBeLessThan(start.indexOf("onHome = info.packageName"));
+  // Its keys go on to the launcher, down and up, and Smart Launcher's keys aren't taken for the keyboard meanwhile.
+  expect(ime).toContain("if (!editing || waitingForLauncher || keyCode == KeyEvent.KEYCODE_BACK) {\n            if (keyCode == KeyEvent.KEYCODE_SYM)");
+  expect(ime).toContain("if (!editing || waitingForLauncher || keyCode == KeyEvent.KEYCODE_BACK) {\n            val heldRelease");
+  expect(body("private fun updateKeyWatch()")).toContain("editing && !waitingForLauncher && currentInputEditorInfo?.packageName == SMART_LAUNCHER");
+  // The launcher asking ends it, and the wait ends with its box.
+  expect(body("private fun launcherAsked()")).toContain("updateKeyWatch()");
+  expect(body("private fun stopWaiting()")).toContain("launcherAsked()");
+  expect(body("override fun onFinishInput()")).toContain("waitingForLauncher = false");
+  expect(body("override fun onUnbindInput()")).toContain("waitingForLauncher = false");
+});
+
+test("#183: keys pressed as a box opens are kept and typed into it once", () => {
+  expect(body("private fun noteKeyToApp(event: KeyEvent)")).toContain("gapKeys.wentToApp(currentInputEditorInfo?.packageName");
+  const type = body("private fun typeGapKeys()");
+  // Only into an empty box, so a letter the app put there itself never goes in twice; posted so they come before later keys.
+  expect(type).toContain("getTextBeforeCursor(1, 0)?.isEmpty() == true");
+  expect(type).toContain("getTextAfterCursor(1, 0)?.isEmpty() == true");
+  expect(type).toContain("main.post {");
+  const start = body("override fun onStartInput(info: EditorInfo, restarting: Boolean)");
+  expect(start).toContain("if (editing && !restarting && !waitingForLauncher) typeGapKeys()");
+  expect(body("private fun launcherAsked()")).toContain("typeGapKeys()");
+});
+
+test("#185: the same box started again a moment after TitanKeys was up in it doesn't wait", () => {
+  const start = body("override fun onStartInput(info: EditorInfo, restarting: Boolean)");
+  expect(start).toContain("lastUp.again(info.packageName, info.fieldId, SystemClock.uptimeMillis())");
+  // Both ways TitanKeys goes from a box note it, before the window counts as gone.
+  for (const name of ["override fun onWindowHidden()", "override fun onFinishInputView(finishingInput: Boolean)"]) {
+    const going = body(name);
+    expect(going.indexOf("noteLeftBox()")).toBeGreaterThan(-1);
+    expect(going.indexOf("noteLeftBox()")).toBeLessThan(going.indexOf("windowShown = false"));
+  }
+  expect(body("private fun noteLeftBox()")).toContain("if (windowShown && typingField) lastUp.left(");
+});
+
+test("#177: a key press takes a lifted swipe's trail off the bar at once", () => {
+  expect(body("private fun keyDown(keyCode: Int, event: KeyEvent): Boolean")).toContain("if (!touchpad.isGestureKey(event)) strip?.gesture?.keyPressed()");
 });
 
 test("#134 and #148: the settings, their defaults and where they show", () => {

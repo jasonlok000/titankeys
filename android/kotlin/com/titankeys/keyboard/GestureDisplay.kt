@@ -982,6 +982,16 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
     }
 
     /**
+     * A key press: a lifted swipe's path goes at once instead of fading out, as the key starts something new (#177). A path that
+     * a finger is still drawing stays.
+     */
+    fun keyPressed() {
+        if (scene != Scene.Swipe || !leaving) return
+        clear()
+        changed()
+    }
+
+    /**
      * A Space tap counted as tap [taps] of a series. We can't know how many will come, so each one grows the glow from where it is:
      * small and soft for one, wider and brighter for two, and full under the middle word with a quick pulse for three.
      */

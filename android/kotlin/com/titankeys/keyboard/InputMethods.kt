@@ -653,7 +653,10 @@ object WarmEngines {
         on.filter { it.engine != null }.associateBy { it.engine!! }
 }
 
-/** The input method requested by one of the app's Try it editors. */
+/**
+ * The input method requested by one of the app's Try it editors. It needn't be on: trying one switches it on for that editor
+ * only, and the next field goes back to the user's own input methods (owner, 2026-12-02, #182).
+ */
 internal object PracticeInputMethod {
     private const val PREFIX = "com.titankeys.practiceMethod="
 
@@ -661,6 +664,10 @@ internal object PracticeInputMethod {
         options?.takeIf { editorPackage == ownPackage && it.startsWith(PREFIX) }
             ?.removePrefix(PREFIX)?.takeIf { it.isNotEmpty() }
 
-    fun enabled(id: String?, methods: List<InputMethodIndex.Entry>): InputMethodIndex.Entry? =
-        methods.firstOrNull { it.id == id }
+    /** The input method [id] of all there are ([index]), on or not, or null. */
+    fun method(id: String?, index: InputMethodIndex): InputMethodIndex.Entry? = id?.let { index[it] }
+
+    /** The input methods on while a Try it editor types [tried]: the user's own ([enabled]), and [tried] with them for now. */
+    fun onWhileTrying(enabled: List<InputMethodIndex.Entry>, tried: InputMethodIndex.Entry?): List<InputMethodIndex.Entry> =
+        if (tried == null || enabled.any { it.id == tried.id }) enabled else enabled + tried
 }

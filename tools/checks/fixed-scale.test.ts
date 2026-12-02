@@ -44,6 +44,9 @@ test("Bar text size grows only the keyboard's bar, at once while it's up (#86)",
   expect(tryPage.indexOf("<TextInput")).toBeLessThan(tryPage.indexOf("<SettingsChoices"));
   expect(tryPage).toMatch(/<TextInput value=\{text\}[^>]*autoFocus/);
   expect(tryPage).toContain("useState(barTextSizeSample)");
+  // #182: a pick gives the field its focus back, so the keyboard and its bar show at the new size without a tap.
+  expect(tryPage).toMatch(/<TextInput value=\{text\} key=\{focus\}[^>]*autoFocus/);
+  expect(tryPage).toMatch(/void save\.run\(\{ barTextSize \}\);\s+setFocus\(times => times \+ 1\);/);
   expect(tryPage).not.toContain("catches up the next time it shows");
   // The page lists the sizes FixedScale knows, smallest first, by the same fresh ids.
   const kotlin = read("android/kotlin/com/titankeys/keyboard/FixedScale.kt");

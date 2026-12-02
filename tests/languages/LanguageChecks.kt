@@ -1900,8 +1900,17 @@ private fun practiceOnlyUsesEnabledMethods(folder: File) {
     same("the app's sample asks for Pinyin", PracticeInputMethod.requested("own", "own", options), "zh-pinyin")
     same("another app can't choose the method", PracticeInputMethod.requested("other", "own", options), null)
     same("an ordinary app editor has no practice method", PracticeInputMethod.requested("own", "own", null), null)
-    same("a disabled method can't be used for practice", PracticeInputMethod.enabled("zh-pinyin", index.on("en,ko")), null)
-    same("an enabled method can be used for practice", PracticeInputMethod.enabled("zh-pinyin", index.on("en,zh-pinyin"))?.id, "zh-pinyin")
+    // #182: trying a method switches it on for that editor only; the user's own list stays as it was.
+    val pinyin = PracticeInputMethod.method("zh-pinyin", index)
+    same("any method can be tried, on or not", pinyin?.id, "zh-pinyin")
+    same("an unknown one can't", PracticeInputMethod.method("xx-none", index), null)
+    same("no sample, no method", PracticeInputMethod.method(null, index), null)
+    same("a method that's off is on while it's tried", PracticeInputMethod.onWhileTrying(index.on("en,ko"), pinyin).map { it.id },
+        listOf("en", "ko", "zh-pinyin"))
+    same("one that's on isn't added twice", PracticeInputMethod.onWhileTrying(index.on("en,zh-pinyin"), pinyin).map { it.id },
+        listOf("en", "zh-pinyin"))
+    same("with nothing tried, the user's own are on", PracticeInputMethod.onWhileTrying(index.on("en,ko"), null).map { it.id },
+        listOf("en", "ko"))
     same("normal field uses the saved method after practice",
         InputMethodChoice.atFieldStart(index, "en,zh-pinyin", "en", null).id, "en")
 }

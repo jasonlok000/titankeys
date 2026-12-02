@@ -998,7 +998,7 @@ public final class SwipeTyping {
             boolean unsaved = unsavedWords.contains(word);
             if ((standard(word) && !unsaved) || !blockedWords.allowed(word) || phoneName(word)) return;
             // A contraction without its apostrophe ("im", "dont") is always fixed, never learned: learned, it would stop the fix (#105).
-            if (com.titankeys.autocorrect.NoisyChannel.isBareContraction(word)) return;
+            if (BareContractions.contains(word)) return;
             long revision = dictionary.revision;
             dictionary.typed(intended, today(), rememberCase);
             lastTyped = revision == dictionary.revision ? null : word;
@@ -1160,7 +1160,7 @@ public final class SwipeTyping {
     private void forgetBareContractions() {
         android.content.SharedPreferences preferences = context.getSharedPreferences(WORD_CASE, 0);
         if (!wordsAvailable || preferences.getBoolean(BARE_CONTRACTIONS_FORGOTTEN, false)) return;
-        boolean changed = dictionary.removeIf(com.titankeys.autocorrect.NoisyChannel::isBareContraction);
+        boolean changed = dictionary.removeIf(BareContractions::contains);
         if (changed) saveDictionary();
         preferences.edit().putBoolean(BARE_CONTRACTIONS_FORGOTTEN, true).apply();
         if (changed) Log.i("TouchpadSwipe", "Forgot saved contractions without their apostrophe");

@@ -2692,10 +2692,14 @@ private fun apostropheFixes(world: Realistic) {
     for (word in listOf("im", "Im", "dont", "ive", "cant", "whats", "youre")) same(NoisyChannel.isBareContraction(word), true, "#105 bare: $word")
     for (word in listOf("ill", "its", "well", "the", "i")) same(NoisyChannel.isBareContraction(word), false, "#105 not always fixed: $word")
     val swipeTyping = File("android/kotlin/com/titankeys/engine/SwipeTyping.java").readText()
-    must("if (com.titankeys.autocorrect.NoisyChannel.isBareContraction(word)) return;" in swipeTyping,
-        "#105 typing never learns a bare contraction (SwipeTyping.typed)")
-    must("forgetBareContractions();" in swipeTyping && "dictionary.removeIf(com.titankeys.autocorrect.NoisyChannel::isBareContraction)" in swipeTyping,
+    must("if (BareContractions.contains(word)) return;" in swipeTyping, "#105 typing never learns a bare contraction (SwipeTyping.typed)")
+    must("forgetBareContractions();" in swipeTyping && "dictionary.removeIf(BareContractions::contains)" in swipeTyping,
         "#105 bare contractions already learned are forgotten once")
+    // The engine keeps its own copy of the list, as it builds without autocorrect: the two must stay the same.
+    same(NoisyChannel.unambiguousContractions().map { it.replace("'", "") }.toSet(), com.titankeys.engine.BareContractions.ALL.toSet(),
+        "#105 the engine's bare contractions are autocorrect's always-fixed ones")
+    for (word in listOf("im", "Im", "dont", "wholl")) same(com.titankeys.engine.BareContractions.contains(word), true, "#105 engine: $word")
+    same(com.titankeys.engine.BareContractions.contains("ill"), false, "#105 engine: ill is learned as usual")
     // One that is already the user's own (saved from the word menu) stays as typed, and the log can say why.
     val saved = Lists(world.words).also { it.habits.add("im") }
     same(typist(saved).type("so im ").text, "so im ", "#105 an im saved from the word menu stays")

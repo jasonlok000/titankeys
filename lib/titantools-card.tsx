@@ -24,12 +24,18 @@ const LOGO = 124;
 const SURFACE = "#110E0C";
 
 /**
- * The TitanTools logo (X:\TitanTools design/logo/titantools-icon.svg, the owner's logo direction C, 2026-11-24) at [x], [y], 124
- * units: a cream rounded square with a faint grid, a dark T in TitanKeys' cut-letter style, and TitanKeys' orange swipe line
- * through it. Each colour is its own one-colour SVG in assets/titantools, on the logo's 1080 grid, drawn in order.
+ * The TitanTools logo (X:\TitanTools design/logo/titantools-icon.svg, the owner's logo direction C, 2026-11-24) at [x], [y]: 124
+ * units, or 96 when [small] (What's new's highlight card): a cream rounded square with a faint grid, a dark T in TitanKeys'
+ * cut-letter style, and TitanKeys' orange swipe line through it. Each colour is its own one-colour SVG in assets/titantools, on
+ * the logo's 1080 grid, drawn in order. Sizes are written as numbers: Ink renders each SVG at the largest size it's drawn at.
  */
-export function titanToolsLogo(x: number, y: number) {
-  return [
+export function titanToolsLogo(x: number, y: number, small = false) {
+  return small ? [
+    <CanvasIcon key="logo-back" x={x} y={y} size={96} name={logoBack} colour="#FFF1E6" />,
+    <CanvasIcon key="logo-grid" x={x} y={y} size={96} name={logoGrid} colour="#E8D9CB" />,
+    <CanvasIcon key="logo-t" x={x} y={y} size={96} name={logoT} colour="#160A04" />,
+    <CanvasIcon key="logo-swipe" x={x} y={y} size={96} name={logoSwipe} colour={LOGO_ORANGE} />,
+  ] : [
     <CanvasIcon key="logo-back" x={x} y={y} size={124} name={logoBack} colour="#FFF1E6" />,
     <CanvasIcon key="logo-grid" x={x} y={y} size={124} name={logoGrid} colour="#E8D9CB" />,
     <CanvasIcon key="logo-t" x={x} y={y} size={124} name={logoT} colour="#160A04" />,
@@ -37,8 +43,8 @@ export function titanToolsLogo(x: number, y: number) {
   ];
 }
 
-/** Opens TitanTools, or its download page when it isn't installed. */
-async function open() {
+/** Opens TitanTools, or its download page when it isn't installed: the card's tap, and the logo's in What's new. */
+export async function openOrGetTitanTools() {
   if (!(await openTitanTools().catch(() => false))) await openURL(TITANTOOLS_PAGE);
 }
 
@@ -50,7 +56,7 @@ export function TitanToolsCard({ installed }: { installed: boolean }) {
   const button = installed ? text.open : text.get;
   const buttonWidth = 236;
   return <Stack accessibilityLabel={`${text.title}. ${text.tagline}. ${text.features.join(" ")}`} accessibilityValue={button}
-    onPress={() => void open()}>
+    onPress={() => void openOrGetTitanTools()}>
     <Canvas width={WIDTH} height={HEIGHT}>
       <RoundedFill x={1} y={1} width={WIDTH - 2} height={HEIGHT - 2} radius={28} fill={SURFACE} smooth />
       <RoundedOutline x={1} y={1} width={WIDTH - 2} height={HEIGHT - 2} radius={28} stroke={accent} strokeWidth={1.5} />

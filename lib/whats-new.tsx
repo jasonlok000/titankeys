@@ -1,4 +1,4 @@
-import { Canvas, CanvasText, Row, Screen, Section, Stack, navigate, openURL } from "ink";
+import { Canvas, CanvasText, Rectangle, Row, Screen, Section, Stack, navigate, openURL } from "ink";
 import { arrowOutward, chevronRight, close } from "ink/icons";
 import { NEW_SETTINGS } from "./new-settings";
 import { notesSince, releaseNotesURL, versionWithDate } from "./release-notes";
@@ -6,6 +6,10 @@ import { dateText, datedVersion, noteLine, wrapWords } from "./release-notes-for
 import { CREAM, useAccent } from "./brand";
 import { Note } from "./note";
 import { RoundedFill, RoundedOutline } from "./rounded";
+import { openOrGetTitanTools, titanToolsLogo } from "./titantools-card";
+
+/** The small TitanTools logo's size on the highlight card, as titanToolsLogo draws it small. */
+const LOGO = 96;
 
 /** The width of the highlight card: a screen's content width, as the support card's. */
 const CARD_WIDTH = 594;
@@ -20,12 +24,18 @@ const CHAR_WIDTH = .56 * SUMMARY_SIZE;
 /**
  * The release's one-line summary (the "> " line in release-notes.txt) as a card on top of What's new (#180), so the main
  * differences are the first thing you read. F: draft label.
+ *
+ * A release whose summary names TitanTools (3.0.4 leads with it) shows TitanTools' logo at the card's end, and a tap on the logo
+ * opens TitanTools, or gets it, as Settings' TitanTools card does (owner, 2026-12-02). Other releases show none.
  */
 function Highlight({ version, date, summary }: { version: string; date: string; summary: string }) {
   const accent = useAccent();
-  const lines = wrapWords(summary, Math.floor((CARD_WIDTH - 2 * CARD_PAD) / CHAR_WIDTH));
+  const logo = /\bTitanTools\b/.test(summary);
+  const textWidth = CARD_WIDTH - 2 * CARD_PAD - (logo ? LOGO + 20 : 0);
+  const lines = wrapWords(summary, Math.floor(textWidth / CHAR_WIDTH));
   const top = CARD_PAD + LABEL_SIZE + 14;
-  const height = top + lines.length * LINE_HEIGHT + CARD_PAD - 6;
+  const height = Math.max(top + lines.length * LINE_HEIGHT + CARD_PAD - 6, logo ? 2 * CARD_PAD + LOGO : 0);
+  const logoX = CARD_WIDTH - CARD_PAD - LOGO;
   // The version with its release date (owner, 2026-12-02): "3.0.4 IN SHORT · 4 DEC 2026".
   const label = date ? `${version} in short · ${dateText(date)}` : `${version} in short`;
   return <Stack accessibilityLabel={`${label}. ${summary}`}>
@@ -34,8 +44,10 @@ function Highlight({ version, date, summary }: { version: string; date: string; 
       <RoundedOutline x={1} y={1} width={CARD_WIDTH - 2} height={height - 2} radius={28} stroke={accent} strokeWidth={1.5} />
       <CanvasText x={CARD_PAD} y={CARD_PAD - 4} width={CARD_WIDTH - 2 * CARD_PAD} height={LABEL_SIZE + 8} size={LABEL_SIZE}
         colour={accent} align="start">{label.toUpperCase()}</CanvasText>
-      {lines.map((line, index) => <CanvasText key={index} x={CARD_PAD} y={top + index * LINE_HEIGHT} width={CARD_WIDTH - 2 * CARD_PAD}
+      {lines.map((line, index) => <CanvasText key={index} x={CARD_PAD} y={top + index * LINE_HEIGHT} width={textWidth}
         height={LINE_HEIGHT} size={SUMMARY_SIZE} colour={CREAM} align="start">{line}</CanvasText>)}
+      {logo && titanToolsLogo(logoX, CARD_PAD, true)}
+      {logo && <Rectangle x={logoX - 10} y={CARD_PAD - 10} width={LOGO + 20} height={LOGO + 20} onPress={() => void openOrGetTitanTools()} />}
     </Canvas>
   </Stack>;
 }

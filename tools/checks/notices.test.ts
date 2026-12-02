@@ -270,6 +270,11 @@ test("What's new: the summary as a highlight card on top, then the sections, eve
   expect(whatsNew).toContain("{newest?.summary ? <Highlight version={newest.version} date={newest.date} summary={newest.summary} /> : null}");
   expect(whatsNew.indexOf("<Highlight version")).toBeLessThan(whatsNew.indexOf("notes.sections.map"));
   expect(whatsNew).not.toContain("<Topic");
+  // A release that names TitanTools in its summary shows its logo on the card, a tap opening or getting it (owner, 2026-12-02).
+  expect(whatsNew).toContain("const logo = /\\bTitanTools\\b/.test(summary);");
+  expect(whatsNew).toContain("{logo && titanToolsLogo(logoX, CARD_PAD, true)}");
+  expect(whatsNew).toContain("onPress={() => void openOrGetTitanTools()} />}");
+  expect(/\bTitanTools\b/.test(parseReleaseNotes(read("release-notes.txt")).summary)).toBe(true);
   expect(whatsNew).toContain("<Note key={note.title}>{`• ${noteLine(note)}`}</Note>");
   const notes = parseReleaseNotes("# 1.0.2\n> Quicker, calmer.\n## New\n- Search: Finds things.\n- Plain");
   expect(notes.summary).toBe("Quicker, calmer.");

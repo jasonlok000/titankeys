@@ -15,6 +15,7 @@ import java.util.TreeMap;
 public final class TypingSettings {
     public static final int DEFAULT_LIFT_OFF_MILLIS = 90;
     public static final String TOUCHPAD_ONLY_IN_FIELDS = "touchpad_only_in_fields";
+    public static final String HOME_SHORTCUTS = "home_shortcuts";
     public static final String INPUT_METHODS = "input_methods";
     private static final String DEFAULT_TAP_KEYS = "";
     // The defaults follow how the Titan 2 Elite is set up by the person who made TitanKeys: holding a letter for its symbol,
@@ -356,6 +357,30 @@ public final class TypingSettings {
 
     public static void touchpadOnlyInFields(Context context, boolean enabled) {
         preferences(context).edit().putBoolean(TOUCHPAD_ONLY_IN_FIELDS, enabled).apply();
+    }
+
+    /**
+     * With Scroll assistant off, the home screen keeps the phone's own shortcuts (#148): with no field there, TitanKeys lets go
+     * of the touchpad and reports no keyboard, so letter shortcuts, Space to home and typing to search work. On to start.
+     */
+    public static boolean homeShortcuts(Context context) {
+        return preferences(context).getBoolean(HOME_SHORTCUTS, true);
+    }
+
+    public static void homeShortcuts(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean(HOME_SHORTCUTS, enabled).apply();
+    }
+
+    /**
+     * "Wait for me to start typing" (#134, #147): a newly selected text box acts as if Back was pressed, until a key or a tap on
+     * the box. Off to start.
+     */
+    public static boolean waitForTyping(Context context) {
+        return preferences(context).getBoolean("wait_for_typing", false);
+    }
+
+    public static void waitForTyping(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean("wait_for_typing", enabled).apply();
     }
 
     /** Hears a setting change at once, for a keyboard that is idle and has no field start to read it from. */

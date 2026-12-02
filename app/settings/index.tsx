@@ -8,8 +8,8 @@ import { bugText } from "../../lib/bug-text";
 import { contributeText, newsText } from "../../lib/connected-text";
 import { barTextSizeLabel, barTextSizeTitle } from "./bar-text-size";
 import { accentLabel, accentTitle, altBackspaceLabel, altBackspaceNote, altSymLabel, altSymNote, barLabel, deleteFlickLabel, doubleSpaceLabel,
-  scrollLabel, shiftBackspaceLabel, shiftBackspaceNote, swipeTrailLabel, symbolsStayLabel, emojiStaysLabel, panelStaysNote, largerEmojiLabel,
-  tripleSpaceLabel } from "../../lib/setting-names";
+  homeShortcutsLabel, homeShortcutsNote, scrollLabel, shiftBackspaceLabel, shiftBackspaceNote, swipeTrailLabel, symbolsStayLabel, emojiStaysLabel, panelStaysNote, largerEmojiLabel,
+  tripleSpaceLabel, waitLabel, waitNote } from "../../lib/setting-names";
 import pageText from "../../tools/im/page-text.json";
 import { parentOf } from "../../lib/settings-tree";
 import { contributeLabel } from "./contribute";
@@ -66,6 +66,9 @@ export default function Settings() {
     <Section title="The bar">
       <Toggle label={barLabel} value={settings.suggestionBar}
         onChange={suggestionBar => save.run({ suggestionBar })} />
+      {/* Off to start (#134, #147): a chat's message box is selected as it opens, and the keys should still scroll it. */}
+      <Toggle label={waitLabel} subtitle={waitNote} value={settings.waitForTyping}
+        onChange={waitForTyping => save.run({ waitForTyping })} />
       {settings.suggestionBar && <Toggle label="Hide the bar on an empty home search" value={settings.launcherHidesBar}
         onChange={launcherHidesBar => save.run({ launcherHidesBar })} />}
       {settings.suggestionBar && <Field label={hiddenBarTitle} href="/settings/hidden-bar">{hiddenBarLabel(settings)}</Field>}
@@ -89,6 +92,9 @@ export default function Settings() {
       <Field label="Type with a light touch" href="/settings/tap-keys">{tapKeysLabel(settings)}</Field>
       <Toggle label={scrollLabel} value={!settings.touchpadOnlyInFields}
         onChange={scroll => save.run({ touchpadOnlyInFields: !scroll })} />
+      {/* Only with Scroll assistant off, which is what stops the home screen's shortcuts; on to start (#148). */}
+      {settings.touchpadOnlyInFields && <Toggle label={homeShortcutsLabel} subtitle={homeShortcutsNote} value={settings.homeShortcuts}
+        onChange={homeShortcuts => save.run({ homeShortcuts })} />}
       {/* Only Accessibility here: the overlay shows above, and the keyboard itself under Setup. */}
       <Needs list={needs.scrollBlock(settings).filter(need => need.id === "backService")} />
       {/* Key calibration is only in TitanKeys Debug, as the Haptics lab is, so it shows with the Haptics lab. */}

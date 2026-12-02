@@ -11,7 +11,9 @@ const back = readFileSync(join(root, "android/kotlin/com/titankeys/keyboard/Back
 
 test("the touchpad's windows are up only while this keyboard is alive and Android's current one", () => {
   const update = ime.slice(ime.indexOf("private fun updateOverlay("), ime.indexOf("private var destroyed"));
-  expect(update).toContain("val wanted = !destroyed && PhoneSetup.selected(this) && (editing || TypingSettings.touchpadOnlyInFields(this))");
+  // With no field, only with the setting on, and not on a home screen that keeps its shortcuts (#148).
+  expect(update).toContain("val wanted = !destroyed && PhoneSetup.selected(this) &&\n" +
+    "            (editing || TouchpadHold.overlayWithoutField(TypingSettings.touchpadOnlyInFields(this), homeFree()))");
   expect(update).toContain("destroyed -> BackService.releaseTouchpad(overlayEvent)");
   // Nothing else shows the overlay or hands the Back service a handler.
   expect(ime.match(/overlay\.show\(\)/g)?.length).toBe(1);

@@ -176,6 +176,8 @@ object RawLog {
         "emojiStays" to TypingSettings.emojiStays(context),
         "largerEmoji" to TypingSettings.largerEmoji(context),
         "touchpadOnlyInFields" to TypingSettings.touchpadOnlyInFields(context),
+        "homeShortcuts" to TypingSettings.homeShortcuts(context),
+        "waitForTyping" to TypingSettings.waitForTyping(context),
         "accentColour" to TypingSettings.accentColour(context),
         "barTextSize" to FixedScale.size(context).id,
         "enterKey" to TypingSettings.enterKey(context),

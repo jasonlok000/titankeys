@@ -21,7 +21,9 @@ import kotlin.math.max
  * (owner, 2026-11-24: one Back is one Back). Without the service, the second push goes to the app the usual way. The hold comes
  * back once that Back has gone through, or when another app or a text field starts.
  *
- * While the status is on, the firmware's letter shortcuts and its space bar to home stop, because they need the status off.
+ * While the status is on, the firmware's letter shortcuts and its space bar to home stop, because they need the status off. So on
+ * the home screen with no field, "Keep the home screen's shortcuts" (on to start) lets go there (#148): the status stays off and
+ * the keys work as the phone's own. The hold comes back as soon as another app starts.
  *
  * This class holds the decisions, so tests can reach them. The keyboard makes the Android calls.
  */
@@ -101,10 +103,14 @@ class TouchpadHold {
 
         /**
          * True if the status should stay on now. It needs no field and the overlay that catches the events, and not a first push
-         * of Back that let go. The Back service must be on too, because it hears the second push of Back go through.
+         * of Back that let go. The Back service must be on too, because it hears the second push of Back go through. [homeFree]:
+         * the home screen is in front and keeps its shortcuts, so it lets go there.
          */
-        fun wanted(settingOn: Boolean, editing: Boolean, overlayUp: Boolean, backServiceOn: Boolean, lettingGo: Boolean = false) =
-            settingOn && !editing && overlayUp && backServiceOn && !lettingGo
+        fun wanted(settingOn: Boolean, editing: Boolean, overlayUp: Boolean, backServiceOn: Boolean, lettingGo: Boolean = false,
+            homeFree: Boolean = false) = settingOn && !editing && overlayUp && backServiceOn && !lettingGo && !homeFree
+
+        /** True if the touchpad's overlay should be up with no field: the setting is on, and not on a home screen that keeps its shortcuts. */
+        fun overlayWithoutField(settingOn: Boolean, homeFree: Boolean) = settingOn && !homeFree
 
         /** True if a hide from Android must leave the status on. With no window up there is no status to keep. */
         fun keepsStatus(wanted: Boolean, windowUp: Boolean) = wanted && windowUp

@@ -1,36 +1,41 @@
 # 3.0.4
 
-> A simpler Settings, notices that tell you what needs you, and a lot of fixes.
+> Restructured settings, notices for what needs you, and lots of fixes.
 
 ## New in 3.0.4
 
-- Settings has a shorter layout: Notices at the top, then Languages and nine groups. Each language's fixes and punctuation now live on its own page.
-- Notices: when something needs you, like swiping being off in an app or a new version, a short note shows just above the bar for a few seconds. Everything is in Settings > Notices, and new settings wear a New badge.
-- Number boxes: where only numbers fit, the keys type their numbers straight away, with a Num chip on the bar.
-- Wait for me to start typing: a new switch keeps TitanKeys out of the way when a chat opens, until you press a key or tap the box, so the keys can scroll the chat.
-- With Scroll assistant off, the home screen keeps its letter shortcuts and Space to home. Turn it off in Swiping and touchpad if you'd rather block it there too.
-- Flick up to pick a word: an optional gesture in Gestures. A quick flick up from the bottom row picks a word from the bar.
-- Record a bug can record your screen too. You watch the video before anything is sent.
-- French puts the space before ? ! : ; and inside « », the French way. Pick France, Canada or Switzerland on its page.
-- TitanTools is a built-in word, and TitanKeys and TitanTools start as favourites.
+- Restructured settings: Notices at the top, then Languages and nine groups.
+- Each language's fixes and punctuation have their own page.
+- Notices: a short note above the bar when something needs you, like swiping off in an app or a new version.
+- Every notice is in Settings > Notices, and new settings wear a New badge.
+- Wait for me to start typing: a switch that lets the keys scroll a chat until you press a key or tap the box.
+- Number boxes: the keys type numbers straight away, with a Num chip on the bar.
+- Flick up from the bottom row to pick a word from the bar, an optional gesture in Gestures.
+- Record a bug can record your screen, and you watch the video before anything is sent.
+- French spacing: a space before ? ! : ; and inside « », for France, Canada or Switzerland.
+- With Scroll assistant off, the home screen keeps its letter shortcuts and Space to home, unless you turn off Keep the home screen's shortcuts.
+- TitanTools is a known word, and TitanKeys and TitanTools start as favourites.
 
 ## Fixes in 3.0.4
 
-- "im" becomes "I'm" again with Cantonese on. Enter that sends now sends exactly what you typed, with no fixes.
-- A swiped word after a full stop gets its capital.
-- The bar no longer flashes in-between words while you type.
-- Tapping an accent in the accent row closes the row.
-- Favourites keep their own capitals, and the word menu shows the spelling that's saved.
-- The delete flick also starts from K and from the edges the guide shows.
-- The key preview is easier to read.
-- Chinese shows its code row from the first key, even where the bar is hidden.
-- Typing stays quick in busy apps, even after TitanKeys has run for days.
+- Typing stays quick in busy apps, even after days of running.
 - No more crash when Android Auto connects.
-- The swipe trail no longer stays on the bar when a box closes mid-swipe.
+- Enter that sends now sends exactly what you typed: only a new line fixes the last word.
+- With Scroll assistant off, keys stay blocked after Back in apps like YouTube.
+- A swiped word after a full stop gets its capital.
+- "im" becomes "I'm" again with Cantonese on.
+- The bar no longer flashes in-between words as you type.
+- Chinese shows its code row from the first key, even where the bar is hidden.
 - In exact typing, holding a key gives its symbol in every language.
-- With Scroll assistant off, the keys stay blocked after Back in apps like YouTube.
-- After you send a report, the form starts fresh, and every form says we read every message.
+- Favourites keep their own capitals.
+- The word menu shows the spelling that's saved.
+- The delete flick also starts from K and the edges the guide shows.
 - Sharing turned on before 3.0 asks once more, so its daily totals can reach us.
+- The swipe trail no longer sticks when a box closes mid-swipe.
+- Tapping an accent closes the accent row.
+- The key preview is easier to read.
+- The report form starts fresh after you send.
+- Every form says we read every message.
 
 ## Languages
 

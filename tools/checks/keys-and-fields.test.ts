@@ -76,12 +76,14 @@ test("#134 and #148: the settings, their defaults and where they show", () => {
   const typing = read("android/kotlin/com/titankeys/engine/TypingSettings.java");
   expect(typing).toContain('return preferences(context).getBoolean("wait_for_typing", false);');
   expect(typing).toContain("return preferences(context).getBoolean(HOME_SHORTCUTS, true);");
-  expect(settings).toContain("label={waitLabel}");
-  // Right under Scroll assistant, and only while it's off.
-  const scroll = settings.indexOf("<Toggle label={scrollLabel}");
-  const home = settings.indexOf("{settings.touchpadOnlyInFields && <Toggle label={homeShortcutsLabel}");
+  // Settings > Swiping and touchpad (#173): right under Scroll assistant, and only while it's off; then the wait.
+  const touchpad = read("app/settings/touchpad.tsx");
+  expect(touchpad).toContain("label={waitLabel}");
+  const scroll = touchpad.indexOf("<Toggle label={scrollLabel}");
+  const home = touchpad.indexOf("{settings.touchpadOnlyInFields && <Toggle label={homeShortcutsLabel}");
+  expect(scroll).toBeGreaterThan(-1);
   expect(home).toBeGreaterThan(scroll);
-  expect(settings.slice(scroll, home).match(/<Toggle/g)?.length).toBe(1);
+  expect(touchpad.slice(scroll, home).match(/<Toggle/g)?.length).toBe(1);
   expect(homeShortcutsLabel).toBe("Keep the home screen's shortcuts");
   expect(waitLabel).toBe("Wait for me to start typing");
   expect(read("app/settings/guide-boring.tsx")).toContain(homeShortcutsLabel);

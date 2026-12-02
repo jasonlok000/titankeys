@@ -211,6 +211,15 @@ class NoisyChannel(
 
         fun unambiguousContractions(): Set<String> = UNAMBIGUOUS_CONTRACTIONS
 
+        private val BARE_CONTRACTIONS = UNAMBIGUOUS_CONTRACTIONS.map { it.replace("'", "") }.toSet()
+
+        /**
+         * [word], in any case, is one of the contractions above typed without its apostrophe ("im", "dont"): always fixed, so it's
+         * never learned or kept as the user's own word, and a Cantonese syllable spelled the same doesn't keep it as typed (#105).
+         */
+        @JvmStatic
+        fun isBareContraction(word: String): Boolean = word.lowercase() in BARE_CONTRACTIONS
+
         /** Weighted edit cost of [typed] against [word]: how unlikely a slip it is. */
         internal fun cost(typed: String, word: String, isNeighborKey: (Char, Char) -> Boolean, keys: Keys = Keys.ENGLISH): Double {
             val key = keys.key

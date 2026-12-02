@@ -1027,6 +1027,8 @@ class TitanKeysIme : InputMethodService() {
         composer.onSwipeTyped = { localUse(SupportStats.Count.Swipes) }
         composer.onAutomaticCapital = { localUse(SupportStats.Count.Caps) }
         composer.onFixed = { typed, word -> KeyboardEvents.publish { KeyboardEvent.Fixed(typed, word) } }
+        // TitanKeys Debug says why an apostrophe fix was skipped, or a word wasn't followed (#105, #143): adb logcat -s TitanKeysFix.
+        if (AppBuild.kind(this) == "debug") composer.fixLog = { line -> Log.i("TitanKeysFix", line) }
         // Sharing's daily totals (#96): the composer counts only in fields that allow learning; the guide's own fields never count.
         composer.count = { key -> if (!inGuide) Counts.add(key) }
         composer.swipeRead = { millis -> if (!inGuide) Counts.add("speed.swipe." + Counts.swipeBand(millis)) }

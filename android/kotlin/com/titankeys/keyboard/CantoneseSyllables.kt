@@ -35,4 +35,11 @@ object CantoneseSyllables {
 
     /** Whether [word], in any case, is a Cantonese syllable or chat spelling. */
     fun contains(word: String): Boolean = word.length in 1..6 && word.lowercase() in all
+
+    /**
+     * Whether English autocorrect leaves [word] as typed while a Cantonese input method is on: a syllable, unless it's also an
+     * English contraction without its apostrophe. "im" is a Jyutping final, but typed among English it's "I'm" (#105, owner
+     * 2026-12-01: contractions win over Cantonese syllables).
+     */
+    fun keptAsTyped(word: String): Boolean = contains(word) && !com.titankeys.autocorrect.NoisyChannel.isBareContraction(word)
 }

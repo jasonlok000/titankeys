@@ -181,8 +181,10 @@ private class FakeWords(private val lists: Lists) : Words {
         if (holdSwipes) unrecognised += finish else finish()
     }
     override fun sentenceStarts() = starts
+    /** Completions worked out from the text before the cursor, in place of [completions], when set. */
+    var completer: ((String) -> List<String>)? = null
     override fun complete(before: String, cancelled: AtomicBoolean, sentenceCapitalisation: Boolean, result: (List<String>) -> Unit) {
-        val words = completions
+        val words = completer?.invoke(before) ?: completions
         if (words == null) unanswered += result else result(words)
     }
     override fun prepare(text: String, cancelled: AtomicBoolean) = Unit
@@ -192,7 +194,8 @@ private class FakeWords(private val lists: Lists) : Words {
     override fun known(word: String) = lists.known(word) || lists.habits.seen(word)
     override fun typed(word: String, rememberCase: Boolean) {
         typed += word
-        if (!lists.words.contains(word)) lists.habits.typed(word)
+        // As SwipeTyping.typed: a contraction without its apostrophe is never learned (#105).
+        if (!lists.words.contains(word) && !NoisyChannel.isBareContraction(word)) lists.habits.typed(word)
     }
     override fun untyped(word: String) { untyped += word }
     override fun keptPair(previous: String?, next: String) { pairs += "${previous ?: "^"} $next" }
@@ -203,6 +206,12 @@ private class FakeWords(private val lists: Lists) : Words {
     val keptAtEnd = ArrayList<String>()
     override fun kept(swipe: Swipe, context: String, recognition: Words.Recognition, word: String) { kept += word }
     override fun keptAtEnd(swipe: Swipe, context: String, recognition: Words.Recognition, word: String) { keptAtEnd += word }
+    /** With this on, the model's answers wait in [heldAnswers] until the test lets them through, as they come later on the phone. */
+    var holdAnswers = false
+    val heldAnswers = ArrayDeque<() -> Unit>()
+    override fun background(work: () -> String?, result: (String?) -> Unit) {
+        if (holdAnswers) heldAnswers += { result(work()) } else result(work())
+    }
 }
 
 /** Types into a real Composer, the way the keyboard does for each key. */
@@ -231,10 +240,13 @@ private class Typist(world: Realistic, val autocorrect: Autocorrect? = world.aut
         settle()
     }
 
+    /** While this is on, the app's cursor reports wait, as Chrome's come late: the next settle with it off hands them over. */
+    var lateReports = false
+
     fun settle() {
         var budget = 1000
         while (budget-- > 0) {
-            val report = editor.reports.removeFirstOrNull()
+            val report = if (lateReports) null else editor.reports.removeFirstOrNull()
             if (report != null) {
                 if (composer.selectionChanged(report, report)) externalChanges++
                 continue
@@ -277,10 +289,11 @@ private class Typist(world: Realistic, val autocorrect: Autocorrect? = world.aut
         return this
     }
 
-    fun swipe(word: String): Typist {
+    /** A swipe that reads as [word], with Shift, Alt or Caps Lock as [meta] says, as the keyboard passes them. */
+    fun swipe(word: String, meta: Int = 0): Typist {
         words.swiped = word
         val stroke = Swipe(floatArrayOf(.1f, .4f, .8f), floatArrayOf(.2f, .3f, .4f), floatArrayOf(0f, 100f, 200f))
-        composer.swipe(stroke, time, time + 200, 0)
+        composer.swipe(stroke, time, time + 200, meta)
         time += 1000
         settle()
         return this
@@ -2624,6 +2637,311 @@ private fun apostrophes(world: Realistic) {
     same(typist(sure, studyScorer).type("Bring a coat, its going to ").text, "Bring a coat, it's going to ", "Only when sure: +6.3 is")
 }
 
+/**
+ * #105 (owner, 2026-12-01: "this needs to be fixed"): "im" and "ill" sometimes stayed as typed. Contractions win over Cantonese
+ * syllables, a bare contraction is never learned, an undo lasts for one message, a late model answer is asked again, and Enter that
+ * sends puts in the always-fixed contraction first.
+ */
+private fun apostropheFixes(world: Realistic) {
+    fun scoring(margin: Double) = ContinuationScorer { _, texts -> DoubleArray(texts.size) { if (it == 0) 0.0 else margin } }
+    // Fresh lists each time: typing into shared ones would teach them words.
+    fun typist(lists: Lists = Lists(world.words), with: ContinuationScorer? = null, lexicon: Lexicon = lists) =
+        Typist(world, world.autocorrect(lexicon, with), lists = lists)
+
+    // Space, every mark that ends a word, and Enter.
+    same(typist().type("so im ").text, "so I'm ", "#105 im + Space")
+    for (mark in listOf(",", ".", "?", "!", ";", ":", ")")) same(typist().type("so im$mark").text, "so I'm$mark", "#105 im + \"$mark\"")
+    same(typist().type("so im\n").text, "so I'm\n", "#105 im + Enter for a new line")
+    same(typist().also { it.editor.enters = Editor.Enter.Action }.type("so im\n").text, "so I'm", "#105 im + Enter that sends")
+    same(typist().also { it.editor.enters = Editor.Enter.Action }.type("i dont\n").text, "I don't", "#105 dont + Enter that sends")
+    same(typist().also { it.editor.enters = Editor.Enter.Next }.type("so im\n").text, "so I'm", "#105 im + Enter to the next field")
+    same(typist().also { it.editor.enters = Editor.Enter.Action }.type("so ill\n").text, "so ill",
+        "#105 Enter that sends changes no word the model decides")
+    same(typist().also { it.editor.enters = Editor.Enter.Action }.type("so its\n").text, "so its", "#105 nor a real word")
+    // Fixes off in the field, or the switch off: Enter keeps it too.
+    same(typist(Lists(world.words, off = setOf(FixKind.APOSTROPHES)))
+        .also { it.editor.enters = Editor.Enter.Action }.type("so im\n").text, "so im", "#105 Missing apostrophes off: Enter keeps im")
+    val address = Typist(world, field = Field.of(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, 0))
+        .also { it.editor.enters = Editor.Enter.Action }
+    same(address.type("im\n").text, "im", "#105 an address bar keeps im on Enter")
+
+    // A Cantonese input method on: its syllables stay as typed, but a contraction wins ("im" is a Jyutping final).
+    fun cantonese(lists: Lists = Lists(world.words)) = object : Lexicon by lists {
+        override fun personal(word: String) = lists.personal(word) || CantoneseSyllables.keptAsTyped(word)
+        override fun known(word: String) = lists.known(word) || personal(word)
+    }
+    same(CantoneseSyllables.contains("im"), true, "#105 im is a Cantonese syllable")
+    same(CantoneseSyllables.keptAsTyped("im"), false, "#105 but a contraction wins over it")
+    same(CantoneseSyllables.keptAsTyped("ja"), true, "#105 and other syllables stay as typed")
+    same(typist(lexicon = cantonese()).type("im not sure ").text, "I'm not sure ", "#105 Cantonese on: im becomes I'm")
+    same(typist(lexicon = cantonese()).type("so ja ").text, "so ja ", "#105 Cantonese on: ja stays")
+    same(typist(lexicon = cantonese()).also { it.editor.enters = Editor.Enter.Action }.type("so im\n").text, "so I'm",
+        "#105 Cantonese on: im + Enter that sends")
+    for (contraction in NoisyChannel.unambiguousContractions()) {
+        val bare = contraction.replace("'", "")
+        must(!CantoneseSyllables.keptAsTyped(bare), "#105 no Cantonese syllable keeps \"$bare\" from its apostrophe")
+    }
+
+    // Never learned or kept as the user's own word: undone and kept twice, it still isn't saved.
+    val learned = ArrayList<String>()
+    val keeping = Autocorrect(KeptOnceStore.inMemory(), { learned += it })
+    repeat(2) { keeping.keep("im", "so ") }
+    repeat(2) { keeping.keep("dont", "I ") }
+    repeat(2) { keeping.keep("zorblat", "a ") }
+    same(learned, listOf("zorblat"), "#105 a bare contraction kept twice is never saved; another word is")
+    for (word in listOf("im", "Im", "dont", "ive", "cant", "whats", "youre")) same(NoisyChannel.isBareContraction(word), true, "#105 bare: $word")
+    for (word in listOf("ill", "its", "well", "the", "i")) same(NoisyChannel.isBareContraction(word), false, "#105 not always fixed: $word")
+    val swipeTyping = File("android/kotlin/com/titankeys/engine/SwipeTyping.java").readText()
+    must("if (com.titankeys.autocorrect.NoisyChannel.isBareContraction(word)) return;" in swipeTyping,
+        "#105 typing never learns a bare contraction (SwipeTyping.typed)")
+    must("forgetBareContractions();" in swipeTyping && "dictionary.removeIf(com.titankeys.autocorrect.NoisyChannel::isBareContraction)" in swipeTyping,
+        "#105 bare contractions already learned are forgotten once")
+    // One that is already the user's own (saved from the word menu) stays as typed, and the log can say why.
+    val saved = Lists(world.words).also { it.habits.add("im") }
+    same(typist(saved).type("so im ").text, "so im ", "#105 an im saved from the word menu stays")
+    same(world.autocorrect(saved).corrector!!.contractionSkipped("im", "so "), "one of the user's own words", "#105 and the log says why")
+    same(world.autocorrect(Lists(world.words)).corrector!!.contractionSkipped("im", "so "), null, "#105 a plain im is fixed")
+    same(world.autocorrect(Lists(world.words)).corrector!!.contractionSkipped("IM", "so "), "capitals inside the word", "#105 IM stays")
+
+    // An undo blocks the fix for the message it's in, not for the whole chat box.
+    fun sendByApp(typist: Typist): Typist {
+        typist.editor.text = ""
+        typist.editor.cursor = 0 to 0
+        typist.composer.selectionChanged(0, 0)
+        typist.editor.cursor = null
+        typist.settle()
+        return typist
+    }
+    val chat = typist().type("so im ").backspace()
+    same(chat.text, "so im", "#105 Backspace right after puts im back")
+    same(chat.type(" so im ").text, "so im so im ", "#105 the undo lasts for this message")
+    sendByApp(chat)
+    same(chat.type("im here ").text, "I'm here ", "#105 the next message fixes im again")
+    val sent = typist().also { it.editor.enters = Editor.Enter.Action }.type("so im ").backspace().type("\n")
+    sent.editor.text = ""
+    sent.editor.enters = Editor.Enter.Newline
+    sent.composer.selectionChanged(0, 0)
+    sent.settle()
+    same(sent.type("im here ").text, "I'm here ", "#105 after Enter sends, im is fixed again")
+
+    // A late answer from the model: a key came first, so the word is asked again, not let go.
+    val late = typist(with = scoring(5.0))
+    late.words.holdAnswers = true
+    late.type("so ill call you ")
+    must(late.words.heldAnswers.isNotEmpty(), "#105 the model is asked once two words follow")
+    late.type("s")
+    late.words.heldAnswers.removeFirst()()
+    late.settle()
+    same(late.text, "so ill call you s", "#105 an answer after the next key changes nothing yet")
+    late.type("oon ")
+    must(late.words.heldAnswers.isNotEmpty(), "#105 the word is asked again at the next word's end")
+    while (late.words.heldAnswers.isNotEmpty()) {
+        late.words.heldAnswers.removeFirst()()
+        late.settle()
+    }
+    same(late.text, "so I'll call you soon ", "#105 and the late word gets its apostrophe")
+    val onTime = typist(with = scoring(5.0))
+    onTime.words.holdAnswers = true
+    onTime.type("so ill call you ")
+    onTime.words.heldAnswers.removeFirst()()
+    onTime.settle()
+    same(onTime.text, "so I'll call you ", "#105 an answer in time goes straight in")
+    val reset = typist(with = scoring(5.0))
+    reset.words.holdAnswers = true
+    reset.type("so ill call you ").backspace()
+    while (reset.words.heldAnswers.isNotEmpty()) {
+        reset.words.heldAnswers.removeFirst()()
+        reset.settle()
+    }
+    reset.type(" soon now ")
+    same(reset.text, "so ill call you soon now ", "#105 Backspace still lets a waiting word go")
+
+    // The debug log names the reason for a skipped fix.
+    val lines = ArrayList<String>()
+    val logged = typist(saved)
+    logged.composer.fixLog = { lines += it }
+    logged.type("so im ")
+    must(lines.any { "\"im\" at Space kept: one of the user's own words" in it }, "#105 the log says why im was kept ($lines)")
+    lines.clear()
+    val noData = Typist(world, Autocorrect(KeptOnceStore.inMemory(), {}))
+    noData.composer.fixLog = { lines += it }
+    noData.type("so im ")
+    must(lines.any { "the word data hasn't loaded" in it }, "#105 the log says the word data wasn't there ($lines)")
+    lines.clear()
+    val waiting = typist(with = scoring(0.1))
+    waiting.composer.fixLog = { lines += it }
+    waiting.type("so ill call you ")
+    must(lines.any { "\"ill\" at Space kept: it waits for the words after it" in it }, "#105 the log says ill waits ($lines)")
+    must(lines.any { "\"ill\" kept: the model wasn't sure enough" in it }, "#105 and why the model kept it ($lines)")
+}
+
+/**
+ * #132 (owner, 2026-11-24): a swiped word's first letter sometimes wasn't capitalised at a sentence start. A swipe straight after a
+ * typed full stop brings its own space, before which the automatic Shift can't come on, so the setting gives the capital, as it
+ * does for a typed letter there. And a piece joined to a swiped word keeps the capital that word got from the automatic Shift.
+ */
+private fun swipedCapitals(world: Realistic) {
+    val sentences = Field.of(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, 0)
+    fun typist(capitals: Boolean = true, field: Field = sentences) = Typist(world, null, field).also { it.composer.sentenceCapitals = { capitals } }
+    val shift = android.view.KeyEvent.META_SHIFT_ON
+
+    same(typist().type("Hello.").swipe("world").text, "Hello. World ", "#132 a swipe straight after a typed full stop gets its capital")
+    same(typist().type("Hello.w").text, "Hello. W", "#132 as a typed letter does there")
+    same(typist().type("Really?").swipe("yes").text, "Really? Yes ", "#132 after a question mark too")
+    same(typist(capitals = false).type("Hello.").swipe("world").text, "Hello. world ", "#132 with capitals off it stays small")
+    same(typist().type("e.g.").swipe("this").text, "e.g. this ", "#132 never after an abbreviation")
+    same(typist().type("ok,").swipe("so").text, "ok, so ", "#132 never after a comma")
+    same(typist().type("ok").swipe("so").text, "ok so ", "#132 never mid-sentence")
+    same(typist(field = Typist.FIELD).type("Hello.").swipe("world").text, "Hello. world ",
+        "#132 never in a field that doesn't ask for sentence capitals")
+    // The automatic Shift was on as the swipe started: its meta state gives the capital.
+    same(typist().swipe("hello", shift).text, "Hello ", "#132 the automatic Shift capitalises the first swipe")
+
+    // A joined swipe: the second piece is read with the first, and the word keeps the first piece's capital.
+    fun joined(start: String, meta: Int): Typist = typist().also {
+        it.composer.liftOffMillis = 90
+        if (start.isNotEmpty()) it.type(start)
+        it.words.readings += "so" to 5f
+        it.swipe("so", meta)
+        it.words.readings += "soup" to 20f
+        it.swipeAfter(100)
+    }
+    same(joined("", shift).text, "Soup ", "#132 a joined swipe at the field's start keeps its capital")
+    same(joined("Done. ", shift).text, "Done. Soup ", "#132 a joined swipe after a sentence keeps its capital")
+    same(joined("Done.", 0).text, "Done. Soup ", "#132 a joined swipe straight after a full stop keeps its capital")
+    same(joined("ok ", 0).text, "ok soup ", "#132 a joined swipe mid-sentence stays small")
+}
+
+/**
+ * #103 (owner, 2026-11-22: "whenever I type a character or delete a word basically doing anything kinda triggers it"): the bar
+ * flashed a set of words in between on almost every key. A key's lookup that answers in time paints one row, straight from the
+ * last one; only a slow lookup gets the row that stands in for it, with the old side words kept in their places.
+ */
+private fun barGoesStraight(world: Realistic) {
+    val offered = listOf("hello", "help", "held", "helmet")
+    fun typist(): Typist {
+        val lists = Lists(world.words)
+        return Typist(world, world.autocorrect(lists), lists = lists, words = FakeWords(lists).also { it.completions = offered })
+    }
+    val typing = typist().type("so h")
+    for (key in listOf("e", "l", "l", "o", " ", "t", "h", "e", "r", "e")) {
+        typing.bars.clear()
+        typing.type(key)
+        must(typing.bars.size <= 1, "#103 \"${key}\" paints the bar once, not an in-between set first (rows ${typing.bars})")
+    }
+    for (step in 1..3) {
+        typing.bars.clear()
+        typing.backspace()
+        must(typing.bars.size <= 1, "#103 Backspace $step paints the bar once (rows ${typing.bars})")
+    }
+    typing.bars.clear()
+    typing.composer.backspace(true)
+    typing.settle()
+    must(typing.bars.size <= 1, "#103 a word delete paints the bar once (rows ${typing.bars})")
+
+    // A slow lookup: the row stands in with its middle what Space types, and the old side words where they were.
+    val slow = typist().type("so hel")
+    val before = slow.bar
+    slow.words.completions = null
+    slow.bars.clear()
+    slow.type("l")
+    same(slow.bars.size, 1, "#103 a slow lookup gets one stand-in row (rows ${slow.bars})")
+    val standIn = slow.bar
+    same(standIn.drop(1), before.drop(1).filterNot { it.equals(standIn.firstOrNull(), ignoreCase = true) },
+        "#103 the stand-in keeps the side words in their places (before $before, stand-in $standIn)")
+    slow.words.unanswered.removeFirst()(offered)
+    slow.settle()
+    same(slow.bars.size, 2, "#103 and the lookup's answer replaces it once (rows ${slow.bars})")
+}
+
+/**
+ * #98, checked over everyday typing (owner, 2026-12-01: "check automatically and close"): every word of the chat messages, a few
+ * with a slip, typed key by key with completions from the word list, and some swiped. Just before each Space, the bar's middle word
+ * is what Space leaves. The cases listed in the issue each get their own checks in [spaceTypesTheMiddleWord] too.
+ */
+private fun spaceTypesTheMiddleWordWhileTyping(world: Realistic) {
+    val vocabulary = ArrayList<Pair<String, Int>>().also { list -> world.words.forEachWord { word, frequency -> list += word to frequency } }
+        .sortedByDescending { it.second }.take(20_000).map { it.first }
+    fun completions(before: String): List<String> {
+        val prefix = com.titankeys.engine.TypedPredictions.prefix(before).lowercase()
+        if (prefix.isEmpty()) return listOf("the", "I", "you")
+        return vocabulary.asSequence().filter { it.startsWith(prefix) && it != prefix }.take(3).toList()
+    }
+    val messages = File("tests/autocorrect/chat_messages_en.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+    var spaces = 0
+    var mismatches = 0
+    for ((index, message) in messages.withIndex()) {
+        val lists = Lists(world.words)
+        val typist = Typist(world, world.autocorrect(lists), lists = lists, words = FakeWords(lists).also { it.completer = ::completions })
+        val words = message.split(' ')
+        for ((place, written) in words.withIndex()) {
+            // Every fifth message swipes its third word; every third word of four letters or more has two letters swapped.
+            val word = written.takeWhile { it.isLetter() || it == '\'' }
+            val rest = written.drop(word.length)
+            val swiped = index % 5 == 0 && place == 2 && word.isNotEmpty()
+            if (swiped) typist.swipe(word) else typist.type(if ((index + place) % 3 == 0 && word.length >= 4)
+                word.substring(0, 1) + word[2] + word[1] + word.substring(3) else word)
+            typist.type(rest)
+            if (place == words.lastIndex) break
+            // Only a Space straight after a typed word types the bar's middle word: a swipe and a mark already put theirs in.
+            if (swiped || rest.isNotEmpty() || word.isEmpty()) {
+                if (!typist.text.endsWith(" ")) typist.type(" ")
+                continue
+            }
+            val bar = typist.bar
+            val middle = bar.firstOrNull()
+            val shown = typist.text
+            typist.type(" ")
+            spaces++
+            val left = typist.text.trimEnd().substringAfterLast(' ')
+            if (middle == null || left != middle) {
+                mismatches++
+                if (mismatches <= 10) failures += "#98 while typing \"$message\": Space after \"$shown\" left \"$left\", the bar's middle was " +
+                    "\"$middle\" (bar $bar)"
+            }
+        }
+    }
+    println("#98 while typing: $spaces Spaces after typed words in ${messages.size} messages, $mismatches typed something else than the bar's middle")
+    must(spaces > 500, "#98 while typing: enough Spaces were checked ($spaces)")
+}
+
+/**
+ * #143 (report, 2026-11-25): "atocorrect" stayed in Chrome. Chrome's address bar keeps what was typed (owner, 2026-11-18: "the
+ * middle word shd stay whats supposed to be typedout"); fields inside web pages get fixes, also when Chrome reports the cursor late.
+ */
+private fun webPageFields(world: Realistic) {
+    val text = InputType.TYPE_CLASS_TEXT
+    // As Chrome describes its fields (ImeUtils): a page's text box, a search box, and its own address bar.
+    val pageBox = Field.of(text or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+        InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT, 0)
+    val searchBox = Field.of(text or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT, EditorInfo.IME_ACTION_SEARCH)
+    val addressBar = Field.of(text or InputType.TYPE_TEXT_VARIATION_URI, EditorInfo.IME_ACTION_GO)
+    fun typist(field: Field): Typist {
+        val lists = Lists(world.words)
+        return Typist(world, world.autocorrect(lists), field, lists)
+    }
+    same(typist(Typist.FIELD).type("so atocorrect ").text, "so autocorrect ", "#143 atocorrect becomes autocorrect")
+    same(typist(pageBox).type("so atocorrect ").text, "so autocorrect ", "#143 in a web page's text box too")
+    same(typist(searchBox).type("so atocorrect ").text, "so autocorrect ", "#143 and in a web page's search box")
+    same(typist(addressBar).type("atocorrect ").text, "atocorrect ", "#143 Chrome's address bar keeps what was typed (owner)")
+
+    // Chrome reports the cursor late: the reports for a whole word, or for the word and its Space, come after the keys.
+    for (field in listOf(pageBox, searchBox)) {
+        val word = typist(field)
+        word.lateReports = true
+        word.type("so atocorrect")
+        word.lateReports = false
+        word.settle()
+        same(word.type(" ").text, "so autocorrect ", "#143 the cursor reported late for a word's letters (${field.starters})")
+        val space = typist(field)
+        space.lateReports = true
+        space.type("so atocorrect and ")
+        space.lateReports = false
+        space.settle()
+        same(space.text, "so autocorrect and ", "#143 the cursor reported late for the words and their Spaces (${field.starters})")
+    }
+}
+
 /** Settings > What gets fixed (owner, 2026-11-12): each kind of fix has its own switch, all on by default. Off, it leaves the word. */
 private fun fixSwitches(world: Realistic) {
     fun typed(text: String, off: Set<FixKind> = emptySet(), scorer: ContinuationScorer? = studyScorer): String {
@@ -3031,11 +3349,16 @@ fun main() {
     ownerTypos(world)
     singleLetters(world)
     spaceTypesTheMiddleWord(world)
+    spaceTypesTheMiddleWordWhileTyping(world)
     spaceNeverTypesAPrediction(world)
     startsUseTheActiveRowWidth(world)
     heldBackspaceRepeats(world)
     capitalI(world)
     apostrophes(world)
+    apostropheFixes(world)
+    swipedCapitals(world)
+    barGoesStraight(world)
+    webPageFields(world)
     fixSwitches(world)
     ordinaryTextFields(world)
     bugHunt(world)

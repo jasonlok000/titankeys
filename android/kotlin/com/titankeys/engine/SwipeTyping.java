@@ -77,6 +77,8 @@ public final class SwipeTyping {
     static final int PERSONAL_LIMIT = 256;
     /** Whether the one-time repair of saved words' case has run: see [repairCase]. */
     private static final String WORD_CASE = "word_case";
+    /** Whether the one-time clean-up of saved contractions without their apostrophe has run: see [forgetBareContractions]. */
+    private static final String BARE_CONTRACTIONS_FORGOTTEN = "bare_contractions_forgotten";
     /** Where the dictionary words you took out are kept: see [unsavedWords]. */
     private static final String UNSAVED_WORDS = "unsaved_words";
     private volatile long namesRevision;
@@ -178,6 +180,7 @@ public final class SwipeTyping {
         }
         sentenceStarts = FirstWords.popular(recogniser.firstWords(), typedPredictions::contains);
         repairCase();
+        forgetBareContractions();
         syncDictionary(); publish();
         loadError = null; readiness = "ready";
         Log.d("TouchpadSwipe", "Swipe engine ready in " + (SystemClock.uptimeMillis() - began) + " ms");
@@ -994,6 +997,8 @@ public final class SwipeTyping {
             // back (owner, 2026-11-13).
             boolean unsaved = unsavedWords.contains(word);
             if ((standard(word) && !unsaved) || !blockedWords.allowed(word) || phoneName(word)) return;
+            // A contraction without its apostrophe ("im", "dont") is always fixed, never learned: learned, it would stop the fix (#105).
+            if (com.titankeys.autocorrect.NoisyChannel.isBareContraction(word)) return;
             long revision = dictionary.revision;
             dictionary.typed(intended, today(), rememberCase);
             lastTyped = revision == dictionary.revision ? null : word;
@@ -1145,6 +1150,20 @@ public final class SwipeTyping {
         if (changed > 0) saveDictionary();
         preferences.edit().putBoolean("repaired", true).apply();
         if (changed > 0) Log.i("TouchpadSwipe", "Put " + changed + " saved words back in lowercase");
+    }
+
+    /**
+     * Once, on the update that brought it (#105, owner 2026-12-01: "clean any already learned"): a contraction without its
+     * apostrophe that typing or keeping it twice made one of your words ("im", "dont") goes, so autocorrect fixes it again. Words
+     * typed from now on never become one ([typed], Autocorrect.keep). Runs on the worker, once the word lists have loaded.
+     */
+    private void forgetBareContractions() {
+        android.content.SharedPreferences preferences = context.getSharedPreferences(WORD_CASE, 0);
+        if (!wordsAvailable || preferences.getBoolean(BARE_CONTRACTIONS_FORGOTTEN, false)) return;
+        boolean changed = dictionary.removeIf(com.titankeys.autocorrect.NoisyChannel::isBareContraction);
+        if (changed) saveDictionary();
+        preferences.edit().putBoolean(BARE_CONTRACTIONS_FORGOTTEN, true).apply();
+        if (changed) Log.i("TouchpadSwipe", "Forgot saved contractions without their apostrophe");
     }
 
     private void saveDictionary() {

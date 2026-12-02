@@ -1096,3 +1096,4 @@ Owner, trying Debug 5f4d7224: "Rn chinese suggestion (first word) doesn't get up
 - **#134 + #147 (owner, 2026-12-01), 3.0.4:** option "Wait for me to start typing", off by default: a newly selected box acts as if Back was pressed until a key or a tap. With TitanKeys' Scroll assistant off, brushing the keys in a waiting box does nothing (same as outside a box).
 - **#145 Enter to send back in 3.0.4 (owner, 2026-12-01):** parked 11-09 because it wasn't reliable over a couple of iterations; part of that was ours (the new line typed as "
 ", not an Enter key press). Fix: send a real Enter press, then bring the setting back after a phone sweep of the main chat apps.
+- **Enter and autocorrect (owner, 2026-12-01):** Enter fixes the last word only when it makes a new line; when it sends, it sends exactly what's typed. Pastiera has per-app Enter behaviour (presets and per-app send strategies), so #145 stays in 3.0.4.

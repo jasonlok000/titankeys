@@ -261,6 +261,9 @@ private fun stickyBarKeys() {
     same(ExactTyping.barShown(editing = true, exact = true, barAllowed = false, panelOpen = false), false, "The hide-bar setting hides it")
     same(ExactTyping.barShown(editing = true, exact = true, barAllowed = true, panelOpen = true), false, "The Sym panel takes its place")
     same(ExactTyping.barShown(editing = false, exact = true, barAllowed = true, panelOpen = false), false, "No field, no bar")
+    // #176: the strip's one see-through px under the bar let the app show along the bottom edge.
+    same(ExactTyping.underBar(true, 0xFF000000.toInt()), 0xFF000000.toInt(), "Under exact typing's bar, the keyboard is the bar's black")
+    same(ExactTyping.underBar(false, 0xFF000000.toInt()), 0, "Without it, the keyboard stays see-through")
 }
 
 /** Physical modifiers, a held Ctrl and the bar's chips add up, and with Alt sending Alt, a letter with Alt is no symbol. */
@@ -283,4 +286,103 @@ private fun exactMetaStates() {
     same(realAlt.text, null, "With Alt sending Alt, Alt and a letter are no symbol")
     same(realAlt.events.map { it.code }, listOf(KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_ALT_LEFT),
         "but Alt + Q, with Alt's own key around it")
+    check(realAlt.events.all { it.meta == alt }, "In a terminal, Alt stays in the letter's meta state: Termux reads it there")
+    exactRemote(alt, shift, ctrl, symbol)
+}
+
+/** #176: a remote desktop turns the letter's meta state into a character, so there the letter goes without Alt, and Alt's key around it. */
+private fun exactRemote(alt: Int, shift: Int, ctrl: Int, symbol: (Int) -> Int) {
+    check(ExactTyping.remote("com.anydesk.anydeskandroid") && ExactTyping.remote("tv.parsec.client"), "AnyDesk and Parsec are remote")
+    check(!ExactTyping.remote("com.termux") && !ExactTyping.remote("org.connectbot") && !ExactTyping.remote("com.server.auditor.ssh.client"),
+        "terminals are not")
+    check(!ExactTyping.remote(null) && !ExactTyping.remote("com.example.editor"), "nor an app the user added")
+    check(ExactTyping.REMOTE_APPS.all { it in ExactTyping.DEFAULT_APPS }, "every remote app is on the default list")
+    val remote = ExactTyping.plan(KeyEvent.KEYCODE_B, 0, alt, altSymbols = false, altOnKey = false, charFor = symbol)
+    same(remote.text, null, "Alt + B in AnyDesk is no symbol")
+    same(remote.events.map { it.down to it.code }, listOf(true to KeyEvent.KEYCODE_ALT_LEFT, true to KeyEvent.KEYCODE_B,
+        false to KeyEvent.KEYCODE_B, false to KeyEvent.KEYCODE_ALT_LEFT), "Alt's key goes down around B")
+    same(remote.events.map { it.meta }, listOf(alt, 0, 0, alt), "and B itself carries no Alt, so AnyDesk sees b, not !")
+    val shifted = ExactTyping.plan(KeyEvent.KEYCODE_B, 0, alt or shift, altSymbols = false, altOnKey = false, charFor = symbol)
+    same(shifted.events.filter { it.code == KeyEvent.KEYCODE_B }.map { it.meta }, listOf(shift, shift), "Shift stays on the letter: it types B as a PC does")
+    val ctrlAlt = ExactTyping.plan(KeyEvent.KEYCODE_B, 0, alt or ctrl, altSymbols = false, altOnKey = false, charFor = symbol)
+    same(ctrlAlt.events.filter { it.code == KeyEvent.KEYCODE_B }.map { it.meta }, listOf(ctrl, ctrl), "Ctrl + Alt + B: B carries Ctrl only")
+    val tab = ExactTyping.plan(KeyEvent.KEYCODE_TAB, 0, alt, altSymbols = false, altOnKey = false) { 0 }
+    check(tab.events.all { it.meta == alt }, "a key that Alt gives no character keeps Alt, as Alt + Tab did")
+    val plain = ExactTyping.plan(KeyEvent.KEYCODE_B, 0, 0, altSymbols = false, altOnKey = false, charFor = symbol)
+    same(plain.events.map { it.code to it.meta }, listOf(KeyEvent.KEYCODE_B to 0, KeyEvent.KEYCODE_B to 0), "B alone is unchanged")
+    // The symbol hold is short in exact typing (owner, #176): Settings' Quick, or the setting if it is quicker.
+    same(ExactTyping.holdMillis(400, exact = true), ExactTyping.SHORT_HOLD_MILLIS, "Medium becomes Quick in exact typing")
+    same(ExactTyping.holdMillis(1000, exact = true), 250, "Slow too")
+    same(ExactTyping.holdMillis(200, exact = true), 200, "a quicker setting stays")
+    same(ExactTyping.holdMillis(600, exact = false), 600, "other fields keep the setting")
+    // The Sym panel covers an exact typing app rather than resize it (#176).
+    same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = 2200), 2200, "a panel in exact typing: the app keeps its size")
+    same(ExactTyping.insetTop(1500, exact = false, panelOpen = true, closedTop = 2200), 1500, "other apps make room for the panel")
+    same(ExactTyping.insetTop(2200, exact = true, panelOpen = false, closedTop = 2200), 2200, "no panel: the keyboard's own top")
+    same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = null), 1500, "no top known yet: the keyboard's own")
+    same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = 1000), 1500, "never above the keyboard itself")
+    exactPanel()
+}
+
+/** #176, the owner's final spec: the special keys in a PC's layout, then the symbols; Sym opens on the symbols, a swipe up on the keys. */
+private fun exactPanel() {
+    val special = ExactKeys.SPECIAL
+    val byLabel = special.cells.associateBy { it.label }
+    for (n in 1..12) same(byLabel["F$n"]?.let { it.row to it.code }, 0 to KeyEvent.KEYCODE_F1 + n - 1, "F$n on the top row")
+    for ((label, code) in listOf("Ins" to KeyEvent.KEYCODE_INSERT, "Del" to KeyEvent.KEYCODE_FORWARD_DEL, "Home" to KeyEvent.KEYCODE_MOVE_HOME,
+            "End" to KeyEvent.KEYCODE_MOVE_END, "PgUp" to KeyEvent.KEYCODE_PAGE_UP, "PgDn" to KeyEvent.KEYCODE_PAGE_DOWN,
+            "←" to KeyEvent.KEYCODE_DPAD_LEFT, "↑" to KeyEvent.KEYCODE_DPAD_UP, "↓" to KeyEvent.KEYCODE_DPAD_DOWN, "→" to KeyEvent.KEYCODE_DPAD_RIGHT))
+        same(byLabel[label]?.code, code, "$label is on the special keys")
+    for ((over, under) in listOf("Ins" to "Del", "Home" to "End", "PgUp" to "PgDn", "↑" to "↓")) {
+        val top = byLabel.getValue(over)
+        val bottom = byLabel.getValue(under)
+        check(top.row + 1 == bottom.row && top.column == bottom.column && top.span == bottom.span, "$over over $under, as on a PC")
+    }
+    val down = byLabel.getValue("↓")
+    check(byLabel.getValue("←").let { it.row == down.row && it.column + it.span == down.column } &&
+        byLabel.getValue("→").let { it.row == down.row && down.column + down.span == it.column }, "the arrows are an inverted T")
+    val taken = HashSet<Pair<Int, Int>>()
+    for (cell in special.cells) for (column in cell.column until cell.column + cell.span) {
+        check(cell.row in 0 until ExactKeys.ROWS && column in 0 until special.columns, "${cell.label} is inside the page")
+        check(taken.add(cell.row to column), "${cell.label} overlaps no other key")
+    }
+    // A tap finds the key under it, across its whole width, and nothing in a gap.
+    same(ExactKeys.cellAt(special, 0f, 1200f, 0)?.label, "F1", "the left edge of the top row")
+    same(ExactKeys.cellAt(special, 1199f, 1200f, 0)?.label, "F12", "its right edge")
+    same(ExactKeys.cellAt(special, 850f, 1200f, 1)?.label, "↑", "↑ over ↓")
+    same(ExactKeys.cellAt(special, 650f, 1200f, 1), null, "the gap beside ↑")
+    same(ExactKeys.cellAt(special, 1200f, 1200f, 0), null, "past the edge")
+    // The symbols: ten to a row, three rows to a page, a group on as many pages as it needs.
+    val symbols = (1..45).map { "s$it" }
+    same(ExactKeys.symbolPages(45), 2, "45 symbols take two pages")
+    same(ExactKeys.symbolPages(0), 1, "an empty group still shows one page")
+    same(ExactKeys.symbolPage(symbols, 0).cells.size, 30, "a full page")
+    same(ExactKeys.symbolPage(symbols, 1).cells.map { it.text }, symbols.drop(30), "the rest on the next")
+    same(ExactKeys.symbolPage(symbols, 0).cells[12].let { Triple(it.row, it.column, it.text) }, Triple(1, 2, "s13"), "in rows of ten")
+    // Swipes on the screen.
+    same(ExactKeys.swipe(-100f, 10f, 50f), ExactKeys.Swipe.Left, "left")
+    same(ExactKeys.swipe(10f, -100f, 50f), ExactKeys.Swipe.Up, "up")
+    same(ExactKeys.swipe(10f, 100f, 50f), ExactKeys.Swipe.Down, "down")
+    same(ExactKeys.swipe(30f, -30f, 50f), ExactKeys.Swipe.None, "too short")
+    // Sym opens on the symbols, a swipe up on the special keys; sideways switches, up and down turn a group's pages.
+    val state = ExactKeys.State(listOf(symbols, listOf("€", "£")))
+    state.open(symbols = true)
+    check(state.symbols && state.group == 0 && state.sub == 0, "Sym opens on the symbols' first page")
+    same(state.swipe(ExactKeys.Swipe.Up), true, "up turns to the group's next page")
+    same(state.swipe(ExactKeys.Swipe.Up), false, "not past its last")
+    same(state.swipe(ExactKeys.Swipe.Down), true, "down turns back")
+    same(state.swipe(ExactKeys.Swipe.Left), false, "left on the symbols, the last page, does nothing")
+    same(state.pickGroup(1), true, "a group's mark opens it")
+    same(state.page.cells.map { it.label }, listOf("€", "£"), "with its symbols")
+    same(state.swipe(ExactKeys.Swipe.Right), true, "right goes to the special keys")
+    same(state.page, ExactKeys.SPECIAL, "which show")
+    same(state.swipe(ExactKeys.Swipe.Up), false, "up on the special keys does nothing")
+    same(state.swipe(ExactKeys.Swipe.Left), true, "left goes back to the symbols")
+    same(state.group to state.sub, 0 to 0, "at their first page")
+    state.open(symbols = false)
+    same(state.page, ExactKeys.SPECIAL, "a swipe up on the bar opens on the special keys")
+    val none = ExactKeys.State(emptyList())
+    none.open(symbols = true)
+    same(none.page, ExactKeys.SPECIAL, "with no symbols the special keys show")
+    same(none.swipe(ExactKeys.Swipe.Left), false, "and there's nothing to swipe to")
 }

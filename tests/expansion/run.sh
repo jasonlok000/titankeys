@@ -10,6 +10,6 @@ trap 'rm -rf "$work"' EXIT
 # Expansions asks SentenceCase where a sentence ends (a928c80f), so it is compiled first.
 javac --release 17 -nowarn -d "$work" android/kotlin/com/titankeys/engine/SentenceCase.java
 "$kotlin/bin/kotlinc" -nowarn -no-stdlib -no-reflect -classpath "$work:$stdlib:$sdk/platforms/android-36/android.jar" -d "$work" \
-  android/kotlin/com/titankeys/keyboard/Expansions.kt android/kotlin/com/titankeys/keyboard/ExactTyping.kt android/kotlin/com/titankeys/keyboard/Field.kt \
+  android/kotlin/com/titankeys/keyboard/Expansions.kt android/kotlin/com/titankeys/keyboard/ExactTyping.kt android/kotlin/com/titankeys/keyboard/ExactKeys.kt android/kotlin/com/titankeys/keyboard/Field.kt \
   tests/expansion/ExpansionChecks.kt
 java -cp "$work:$stdlib" com.titankeys.keyboard.ExpansionChecksKt

@@ -583,10 +583,9 @@ internal object BarLine {
     // Exact typing's bar and the Sym panel's band -------------------------------------------------------------------------------
 
     /**
-     * Exact typing's bar, which stays unscaled, as tall as the strip: its first page with Shift locked and Alt on once, or its
-     * second, the arrows and keys. After, its labels sit on the line and a chip's box hugs its label inside the bar.
+     * Exact typing's bar, which stays unscaled, as tall as the strip, with Shift locked and Alt on once. After, its labels sit on the line and a chip's box hugs its label inside the bar.
      */
-    private fun exact(look: Look, g: Graphics2D, second: Boolean) {
+    private fun exact(look: Look, g: Graphics2D) {
         val height = (StripFit.BAR_DP * UNIT).toInt()
         g.translate(0, BAR - height)
         val textPx = 17 * UNIT
@@ -597,14 +596,13 @@ internal object BarLine {
         val boxTop = StripFit.boxTop(line, 4 * UNIT + textPx * 1984 / 2048f - textPx * StripFit.X_HEIGHT / 2, boxHeight, floor)
         val side = if (look.after) maxOf((8 * UNIT).toInt(), look.corners.clearInset(height - (boxTop + boxHeight), look.edge))
             else maxOf((8 * UNIT).toInt(), look.corners.inset(16 * UNIT) + (4 * UNIT).toInt())
-        val cells: List<Pair<String, Int>> = if (second) (listOf("‹", "←", "↑", "↓", "→", "Home", "End", "PgUp", "PgDn") + (1..12).map { "F$it" }).map { it to 0 }
-            else listOf("Shift" to 2, "Alt" to 1, "Ctrl" to 0, "Esc" to 0, "Tab" to 0, string("exact_bar_more") to 0)
+        // "More" opens exact typing's panel now (#176): the bar has no second page.
+        val cells = listOf("Shift" to 2, "Alt" to 1, "Ctrl" to 0, "Esc" to 0, "Tab" to 0, string("exact_bar_more") to 0)
         var x = side.toFloat()
         val across = (WIDTH - 2f * side) / cells.size
         for ((name, level) in cells) {
             var size = textPx
-            val wide = if (second) width(regular, size, name) + 2 * (6 * UNIT).toInt() else across
-            if (second && x + wide > WIDTH - side) break
+            val wide = across
             while (size > 13 * UNIT && width(regular, size, name) > wide - 2 * (6 * UNIT).toInt()) size--
             val laid = (pad + ((height - 2 * pad) - (padBottom(size) - padTop(size))) / 2 - padTop(size)).toFloat()
             val baseline = if (look.after) laid + Math.round(StripFit.baseline(line, size, floor) - laid) else laid
@@ -735,8 +733,7 @@ internal object BarLine {
         // A selected word's line goes as its menu opens, where the word shows in its status colour only, and is back as it closes.
         list += State("selected-menu", "Menu open on the selected word: its status colour, no line") { l, g -> menu(l, g, "playgrounds", new) }
         list += State("selected-closed", "The menu closed, the word still selected: its line is back") { l, g -> selected(l, g, "playgrounds") }
-        list += State("exact", "Exact typing's bar: Shift locked, Alt once") { l, g -> exact(l, g, false) }
-        list += State("exact-more", "Exact typing's bar: the arrows and keys") { l, g -> exact(l, g, true) }
+        list += State("exact", "Exact typing's bar: Shift locked, Alt once") { l, g -> exact(l, g) }
         list += State("band-first", "The Sym panel's band: the first group open") { l, g -> band(l, g, "first") }
         list += State("band-last", "The Sym panel's band: the last group open") { l, g -> band(l, g, "last") }
         list += State("band-clipboard", "The Sym panel's band: the clipboard's groups") { l, g -> band(l, g, "clipboard") }

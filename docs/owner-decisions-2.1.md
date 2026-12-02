@@ -1080,3 +1080,8 @@ Owner, trying Debug 5f4d7224: "Rn chinese suggestion (first word) doesn't get up
 - Owner: 3.0 is now stable and changes are mostly minor fixes, so issues are gathered first and fixed all at once when the owner is free, so the work doesn't interfere with their own schedule. For now everything is only logged.
 - Fixes go to 3.0.4, announced next week as part of the plan. New languages and features go to 3.1 for the launch.
 - #137 (stronger out-of-date warning): details decided later.
+
+## 2026-12-01: Hebrew layout, previews and hold speed
+- **Hebrew (#152), option 3, no toggle:** hold M opens a row with ת ץ (ת first), matching a PC where ת and ץ sit right after צ; Q keeps ת as a single press (hold Q = /); hold P = ף; Sym stays Sym.
+- **Previews:** the resting-finger key preview also shows what a hold gives. It stays on by default for input methods whose keys type different letters than printed (already so since 11-22).
+- **Hold speed:** languages whose everyday letters sit behind holds (Hebrew, Thai, Russian, Ukrainian, Belarusian, Bulgarian, Kazakh, Macedonian, Serbian Cyrillic) default to Quick (250 ms). Nordic, Turkish, Azerbaijani and similar keep the accent row and ask their testers; true-accent languages stay at Medium (400 ms).

@@ -238,7 +238,7 @@ TitanKeys doesn't learn from fields marked as passwords, email addresses, URLs, 
 
 TitanKeys asks to display over other apps because of how the Titan 2 sends touchpad input. It never reads the screen. Android shows a silent "TitanKeys is displaying over other apps" notification while it's there, which you can turn off. Its Accessibility service handles Back and hears the keys you press only at set times: while the Sym panel is open, while you're typing a code in a language such as Chinese, Japanese or Korean, and in Smart Launcher's search field. While you type, it also keeps a 1-pixel window above the notification shade, so that a notification can't take the touchpad.
 
-**Settings > Record a bug** records your touches, keys and what the keyboard did, only while you ask it to and for 3 minutes at most, never in password or private fields. You see what's in the file before you share it, and TitanKeys never uploads it: you send it where you like.
+**Settings > Record a bug** records your touches, keys and what the keyboard did, only while you ask it to and for 3 minutes at most, never in password or private fields. You see what's in it before you send it, and TitanKeys sends it only when you press Send in the report form. **Record a bug and the screen** also makes a video of your screen, after Android asks you, every time; you watch it before you send it, and can leave it out.
 
 ## Install
 
@@ -247,11 +247,11 @@ TitanKeys is on Google Play as a test for now. It shows up in Play's search once
 1. Join the testers group: [groups.google.com/g/titankeys-testers](https://groups.google.com/g/titankeys-testers)
 2. Become a tester, with the same Google account: [play.google.com/apps/testing/com.titankeys](https://play.google.com/apps/testing/com.titankeys)
 3. Install it from Google Play: [TitanKeys on Google Play](https://play.google.com/store/apps/details?id=com.titankeys)
+   > **"Requested URL was not found" or error 1010?** Play needs up to 30 minutes to unlock it after steps 1 and 2. Grab a coffee, then try again.
 
 Then open TitanKeys: the guide takes it from there. Play keeps it up to date.
 
 **Stuck on step 3?**
-- **"Requested URL was not found":** Play needs a few minutes to unlock it after steps 1 and 2. Grab a coffee, then try again.
 - **Still not there?** Check that Play uses the same Google account as steps 1 and 2. It's your picture at the top right of the Play Store.
 - **"Can't download TitanKeys Keyboard":** uninstall any TitanKeys you got from GitHub first (2.0.0 was signed with another key), and keep about 1 GB free.
 - **Nothing works?** The APK below is the same app, signed with the same key.

@@ -91,6 +91,8 @@ test("the release manifest has exactly the expected components", () => {
     { tag: "activity", name: "com.titankeys.keyboard.KeyCalibrationActivity", exported: "false" },
     { tag: "activity", name: "com.titankeys.keyboard.GuideFrameActivity", exported: "false" },
     { tag: "activity", name: "com.titankeys.keyboard.FreshStartActivity", exported: "false" },
+    { tag: "activity", name: "com.titankeys.keyboard.ScreenRecordActivity", exported: "false" },
+    { tag: "activity", name: "com.titankeys.keyboard.ScreenRecordingPlayerActivity", exported: "false" },
     { tag: "activity", name: "com.titankeys.keyboard.GuideActivity", exported: "false" },
     { tag: "service", name: "com.titankeys.keyboard.TitanKeysIme", exported: "true" },
     { tag: "service", name: "com.titankeys.keyboard.BackService", exported: "true" },
@@ -98,8 +100,8 @@ test("the release manifest has exactly the expected components", () => {
     { tag: "receiver", name: "com.titankeys.connected.NewsReceiver", exported: "false" },
     { tag: "receiver", name: "com.titankeys.keyboard.UpdateReceiver", exported: "false" },
     { tag: "receiver", name: "com.titankeys.keyboard.BugStopReceiver", exported: "false" },
+    { tag: "service", name: "com.titankeys.keyboard.ScreenRecordService", exported: "false" },
     { tag: "provider", name: "com.titankeys.keyboard.CrashKeeper", exported: "false" },
-    { tag: "provider", name: "com.titankeys.keyboard.BugRecordingProvider", exported: "false" },
   ]);
   // The two exported services answer only the system: binding them needs its own permission.
   expect(manifest()).toMatch(/TitanKeysIme"[\s\S]*?android:permission="android\.permission\.BIND_INPUT_METHOD"/);
@@ -112,6 +114,9 @@ test("the release manifest has exactly the expected components", () => {
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.READ_CONTACTS",
+    // Record a bug with the screen (#139): a foreground service only while it records, after Android asked that time.
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
     // The Titan Tools link: a signature permission, so only apps signed with the same key hold it (TitanToolsLink.kt).
     "com.everyonesniche.titantools.permission.LINK",
   ]);
@@ -160,7 +165,9 @@ test("the full typing log, its export and its screen are only in TitanKeys Debug
 test("Record a bug ships, but nothing outside TitanKeys can reach it", () => {
   const xml = manifest();
   expect(xml).toMatch(/BugStopReceiver"\s+android:exported="false"/);
-  expect(xml).toMatch(/BugRecordingProvider"\s+android:authorities="\$\{applicationId\}\.bugrecording"\s+android:exported="false"/);
+  expect(xml).toMatch(/ScreenRecordService"\s+android:exported="false"\s+android:foregroundServiceType="mediaProjection"/);
+  // Nothing is lent to other apps any more: Share elsewhere is gone (#139).
+  expect(xml).not.toContain("BugRecordingProvider");
   expect(read("android/kotlin/com/titankeys/keyboard/BugRecording.kt")).toContain("It never holds the text around the cursor");
 });
 

@@ -12,11 +12,15 @@ export const bugText = {
     "Press Record a bug.",
     "Go and do the thing that broke.",
     "Come back here and press Stop. It stops by itself after 3 minutes.",
-    "Check what's in it, then send it to us or share it wherever you like.",
+    "Check what's in it, then send it to us.",
   ],
   // Clean zone: plain, no jokes. The privacy policy says the same (site/privacy/index.html).
   beforeRecord: "It doesn't save your text, but the keys and word choices it records can show most of what you typed while it ran. Only share it with people you'd show that to.",
   record: "Record a bug",
+  // With the screen (#139): Android's screen capture, which Android asks about every time.
+  recordScreen: "Record a bug and the screen",
+  // Clean zone: plain, no jokes. The privacy policy says the same (site/privacy/index.html).
+  beforeScreen: "With the screen, it also makes a video of everything on your screen while it runs. Android asks you first, every time. You watch the video before you send it, and you can leave it out.",
   recordingTitle: "Recording",
   left: (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} left`,
   stop: "Stop",
@@ -27,21 +31,21 @@ export const bugText = {
   touches: "Touches",
   swipes: "Swipes",
   keys: "Keys pressed",
+  screen: "Screen video",
+  watch: "Watch the video",
   typedTitle: "What the keyboard typed",
   nothingTyped: "Nothing.",
   // Clean zone: plain, no jokes.
-  warningTitle: "Before you share it",
+  warningTitle: "Before you send it",
   warning: [
     "The file has every touch and key press you made while it was on. From those, someone can work out what you typed, including the words above.",
-    "Only share it with people you'd show that text to.",
     "Password and private fields are never recorded, and neither is the text that was already in a field.",
     "TitanKeys only sends it if you press Send in the report form, sealed so only we can read it. Otherwise it stays on your phone.",
   ],
-  // "Send it" opens the report form (#97); "Share elsewhere" keeps the share sheet (#74).
+  // Clean zone: plain, no jokes. Shown with a screen video (#139), here and in the report form.
+  screenWarning: "The video shows everything that was on your screen while it recorded: messages, names, notifications and what you typed, passwords included. All of it is sent.",
+  // "Send it" opens the report form (#97), the only way it leaves the phone (owner, #139).
   send: "Send it",
-  share: "Share elsewhere",
-  shareSubject: "TitanKeys bug recording",
-  shareText: "What went wrong:\n\n",
   again: "Record again",
   delete: "Delete it",
 };

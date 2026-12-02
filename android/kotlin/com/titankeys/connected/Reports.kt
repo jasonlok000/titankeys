@@ -19,8 +19,11 @@ import java.util.zip.ZipOutputStream
 object Reports {
     /** Below the Worker's 320 KB a part, sealing included. */
     const val PART_BYTES = 240 * 1024
-    /** As the Worker's MAX_REPORT_PARTS: about 5.6 MB zipped, enough for a recording. */
-    const val MAX_PARTS = 24
+    /**
+     * As the Worker's MAX_REPORT_PARTS: about 11 MB zipped, enough for Record a bug's longest screen recording
+     * (ScreenRecording.MAX_BYTES, 9 MB) with the recording of keys beside it (#139).
+     */
+    const val MAX_PARTS = 48
     const val MAX_TEXT = 4000
 
     /** The form's kinds, in its order. The ids go in report.json. */

@@ -24,10 +24,24 @@ has none, and Ink's own manifest asks for none.
 Services, not asked of the user: `BIND_INPUT_METHOD` (the keyboard), `BIND_ACCESSIBILITY_SERVICE` (`BackService`) and
 `BIND_JOB_SERVICE` (the daily jobs).
 
+**Since 3.0.4 (#139):** `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PROJECTION`, for Record a bug and the screen
+(below). They need Play Console's foreground service declaration before a Play upload.
+
 **Not in it**, as Data safety needs: no `com.google.android.gms.permission.AD_ID`, no `QUERY_ALL_PACKAGES`, no
-`RECEIVE_BOOT_COMPLETED`, no foreground-service permissions. Check again on each Play bundle with
+`RECEIVE_BOOT_COMPLETED`. Check again on each Play bundle with
 `bundletool dump manifest` (`build-tasks.md`, C4); the Play build differs only by its version code and the
 `com.titankeys.build` meta-data.
+
+## Screen recording (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION`, #139)
+
+**Short reason:** "To record a video of your screen for a bug report, only when you choose Record a bug and the screen. Android
+asks you every time, and shows it's recording until you press Stop. The video stays on your phone unless you send it."
+
+**Where it shows:** Settings > Record a bug, under the button, before Android's own screen capture prompt.
+
+**Play:** Play Console > App content > Foreground service permissions: declare `FOREGROUND_SERVICE_MEDIA_PROJECTION` as
+user-initiated screen recording for a bug report, with a short video of Record a bug and the screen (press it, Android's prompt,
+the notification with Stop, the report form showing the video). Owner's step, before the first Play upload of 3.0.4.
 
 ## Display over other apps (`SYSTEM_ALERT_WINDOW`)
 

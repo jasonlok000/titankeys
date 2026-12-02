@@ -29,7 +29,7 @@ form first.
 | **News** (`Announcements`): one signed file from the website, at most once a day | A download only. The request carries no ID, no cookie and the plain user agent `TitanKeys`. | No user data is sent. See the IP note below. |
 | **Sharing (#96):** one switch, "Turn on sharing". Swipe examples (on Wi-Fi) and a sealed day's totals, once a day | Yes, if the user turns it on. Off by default. Nothing is sent from TitanKeys Debug. | **Yes** (below) |
 | Sharing's queues on the phone | Not until they are sent. Turning Sharing off deletes what waits. | Only what is sent |
-| **Report form (#97):** Send feedback, Record a bug and the crash offer. The kind picked, what the user wrote, an optional email address for a reply, the versions, build and phone model, and a bug recording or crash report if attached | **Yes**, only when the user presses Send. Sealed on the phone with the contributions key, sent to the contributions Worker (`POST /v1/report`). | **Yes** (below) |
+| **Report form (#97):** Send feedback, Record a bug and the crash offer. The kind picked, what the user wrote, an optional email address for a reply, the versions, build and phone model, and a bug recording, its screen video (#139) or a crash report if attached | **Yes**, only when the user presses Send. Sealed on the phone with the contributions key, sent to the contributions Worker (`POST /v1/report`). | **Yes** (below) |
 | Email, the form's backup (#74): when the report can't be sent, the user's mail app opens to titankeys@everyones-niche.com with it attached | Only when the user sends the mail from their own mail app. TitanKeys sends nothing by mail itself. | No: a user-initiated action through another app. |
 | Crash report kept on the phone (#74) | No, until the user sends it with the form | Only what the form sends |
 | **Support page, buying:** coffees through Google Play Billing (`products.md`) | Google Play handles the payment. TitanKeys never sees card or payment details. Play gets a random account ID (the SHA-256 of the app's account key) with the purchase. | Not for the payment itself. See "Financial info" below. |
@@ -66,7 +66,9 @@ Answer **"not collected"** for everything except the rows marked **Collected**.
 | Financial info | User payment info, Credit score, Other financial info | Not collected | Google Play handles the payment; TitanKeys never sees it. |
 | Health and fitness | All | Not collected | |
 | Messages | Emails, SMS or MMS, Other in-app messages | Not collected | No typed text is ever sent. The board's message is a public line, not a message between users; it is under Other user-generated content. |
-| Photos and videos, Audio, Files and docs, Calendar | All | Not collected | |
+| **Photos and videos** | **Videos** | **Collected, optional** | Only a screen video from Record a bug (#139), sent with the report form when the user left it on after seeing it. Android asks for screen capture every time; the video is made small on the phone (at most about 9 MB) and sealed like the rest of the report. It shows whatever was on screen, so it can hold messages, names and typed text; the form says so before Send. |
+| Photos and videos | Photos | Not collected | |
+| Audio, Files and docs, Calendar | All | Not collected | |
 | Contacts | Contacts | Not collected | Read on the phone only, with the user's opt-in and Android's Contacts permission, to recognise first and last names as words. Never sent or shared. |
 | **App activity** | **App interactions** | **Collected, optional** | Sharing: the swipe path, with times from the start of the swipe, the touch sizes, the ranker's numbers, and how the word was settled. The daily feature counts, guide progress, and which settings differ from their defaults (changed or not only). A bug recording sent with the report form (#97) also holds touches, key presses and the keyboard's decisions. **Uncertain:** a recording can show what was typed while it ran; declaring it here and under Other user-generated content is the cautious choice. |
 | App activity | In-app search history, Other actions | Not collected | |
@@ -91,13 +93,13 @@ Three features collect data. Each type's answers are the union of the features t
 | Is collection required, or can users choose? | **Users can choose** (optional). Off by default; "Turn on sharing" on its own consent screen; off at any time. |
 | Why is this data collected? | **Analytics.** Google: "Used to collect data about how users use the app or how it performs." Training the swipe models and finding what works badly fit this best. **Judgment call:** some developers would also tick "App functionality", because the trained models power the swipe feature. Don't tick Advertising, Personalization, Account management, Developer communications or Fraud prevention. |
 
-**The report form (#97)** (Email address, Crash logs, App interactions, Other user-generated content, Diagnostics):
+**The report form (#97)** (Email address, Videos, Crash logs, App interactions, Other user-generated content, Diagnostics):
 
 | Question | Answer |
 |---|---|
 | Collected or shared? | **Collected.** Not shared. Sealed on the phone; Cloudflare stores it as a service provider and can't read it. |
 | Is this data processed ephemerally? | **No.** Kept until the owner has dealt with the report, at most 2 years. |
-| Is collection required, or can users choose? | **Users can choose.** Nothing is sent until Send; the email address and the recording are optional. |
+| Is collection required, or can users choose? | **Users can choose.** Nothing is sent until Send; the email address, the recording and its screen video are optional. |
 | Why is this data collected? | **App functionality** (fixing bugs) and **Developer communications** (a reply, if an email address was given). **Uncertain:** Google's purposes have no "bug reports"; these two are the closest. |
 
 **The supporters board** (Name, Purchase history, Other user-generated content, Device or other IDs):

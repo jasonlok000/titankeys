@@ -96,7 +96,7 @@ export default function BoringGuide() {
     <Section title="News and sharing">
       <Topic title="News">{"TitanKeys can tell you about a new version and anything else worth knowing. It checks the TitanKeys website once a day and sends nothing about you. News shows as a silent notification, never while you type, with Snooze and Don't show again. Settings > News has the same news and a switch to turn it off."}</Topic>
       <Topic title="Sharing">{"If you agree, TitanKeys sends us examples of your swipes and daily totals of how its features worked, such as fixes undone or swipes retyped, and we use them to make TitanKeys better on every Titan 2 Elite. Never what you type. It's off until you agree, and you see what's shared first. It's all encrypted on your phone. Swipes go on Wi-Fi; the totals once a day. You can stop and delete it all any time in Settings > Sharing, where What's shared lists every total. The interactive guide asks once, near its end."}</Topic>
-      <Topic title="Record a bug">{"Got a bug that's hard to explain? Settings > Record a bug. Press Record, do the thing, come back and press Stop. You see what's in the file, then share it wherever you like. TitanKeys doesn't upload it."}</Topic>
+      <Topic title="Record a bug">{"Got a bug that's hard to explain? Settings > Record a bug. Press Record, do the thing, come back and press Stop. You see what's in it, then send it to us if you like. Nothing goes until you press Send. Record a bug and the screen also makes a video of your screen."}</Topic>
       <Topic title="Send feedback">{"Settings > Send feedback. Tell us what broke, or what you'd love."}</Topic>
     </Section>
     <Section title="Problems">

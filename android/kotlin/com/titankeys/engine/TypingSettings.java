@@ -235,9 +235,17 @@ public final class TypingSettings {
     }
 
     /** A flick left from Backspace deletes a word (#120). Swipe typing no longer turns it off. */
-    /** Flick up to pick a word (#118): off unless turned on. See the keyboard's PickFlick. */
+    /**
+     * Flick up to pick a word (#118), the switch as stored: on to start. It only works while swipe typing is off ([flickPickOn]):
+     * with swiping on it was unreliable (owner, 2026-12-02, #118 final). See the keyboard's PickFlick.
+     */
     public static boolean flickPick(Context context) {
-        return preferences(context).getBoolean("flick_pick", false);
+        return preferences(context).getBoolean("flick_pick", true);
+    }
+
+    /** Whether flick up to pick a word works now: its switch is on and swipe typing is off, so nothing gets in a swipe's way. */
+    public static boolean flickPickOn(Context context) {
+        return flickPick(context) && !swipeTyping(context);
     }
 
     public static void flickPick(Context context, boolean enabled) {
@@ -370,10 +378,11 @@ public final class TypingSettings {
 
     /**
      * With Scroll assistant off, the home screen keeps the phone's own shortcuts (#148): with no field there, TitanKeys lets go
-     * of the touchpad and reports no keyboard, so letter shortcuts, Space to home and typing to search work. On to start.
+     * of the touchpad and reports no keyboard, so letter shortcuts, Space to home and typing to search work. Off to start (owner,
+     * 2026-12-02, round 2 review): turn it on if the home screen's shortcuts don't work.
      */
     public static boolean homeShortcuts(Context context) {
-        return preferences(context).getBoolean(HOME_SHORTCUTS, true);
+        return preferences(context).getBoolean(HOME_SHORTCUTS, false);
     }
 
     public static void homeShortcuts(Context context, boolean enabled) {

@@ -1,7 +1,7 @@
 import { Field, Screen, useAction, useSnapshot } from "ink";
 import { Toggle } from "../../lib/app-haptics";
 import { showKeyCalibration, state, update } from "../../lib/titankeys";
-import { homeShortcutsLabel, homeShortcutsNote, scrollLabel, swipeTrailLabel, tapKeysTitle, waitLabel, waitNote } from "../../lib/setting-names";
+import { homeShortcutsLabel, homeShortcutsNote, scrollLabel, swipeTrailLabel, tapKeysTitle } from "../../lib/setting-names";
 import pageText from "../../tools/im/page-text.json";
 import { Needs, needs, useRecheck } from "../../lib/system-needs";
 import { useOpened } from "../../lib/notice-rows";
@@ -34,14 +34,12 @@ export default function Touchpad() {
     <Toggle label={scrollLabel} value={!settings.touchpadOnlyInFields}
       onChange={scroll => save.run({ touchpadOnlyInFields: !scroll })} />
     {/* A sub-setting of Scroll assistant, right under it and only while it's off, which is what stops the home screen's
-        shortcuts; worded as the fix for that (owner, 2026-12-02, #148). On to start. */}
+        shortcuts; worded as the fix for that (owner, 2026-12-02, #148). Off to start (owner, 2026-12-02, round 2), and its line
+        points to TitanTools as the other way. Wait for me to start typing moved to The bar (owner, same day). */}
     {settings.touchpadOnlyInFields && <Toggle label={homeShortcutsLabel} badge={badge(settings, "homeShortcuts")}
       subtitle={homeShortcutsNote} value={settings.homeShortcuts} onChange={homeShortcuts => save.run({ homeShortcuts })} />}
     {/* Only Accessibility here: the overlay shows above, and the keyboard itself under Setup. */}
     <Needs list={needs.scrollBlock(settings).filter(need => need.id === "backService")} />
-    {/* Off to start (#134, #147): a chat's message box is selected as it opens, and the keys should still scroll it. */}
-    <Toggle label={waitLabel} badge={badge(settings, "waitForTyping")} subtitle={waitNote} value={settings.waitForTyping}
-      onChange={waitForTyping => save.run({ waitForTyping })} />
     {/* Key calibration is only in TitanKeys Debug, as the Haptics lab is, so it shows with the Haptics lab. */}
     {settings.hapticsLab && <Field label="Key calibration" onPress={() => void showKeyCalibration()} />}
   </Screen>;

@@ -63,27 +63,28 @@ export default function Settings() {
     {/* No warning rows up here (owner, 2026-12-02, #174): they live in Settings > Notices. Its row is accented with their
         count while there are any, and its line counts them (#182). */}
     <Row title={noticesText.title} badge={count > 0 ? String(count) : groupBadge(settings, "/settings")}
-      subtitle={noticesText.rowNote(count)} wrapSubtitle endIcon={chevronRight} href="/settings/notices" />
+      subtitle={noticesText.rowNote(count)} endIcon={chevronRight} href="/settings/notices" />
     {/* First in Settings (owner, 2026-11-16: "Languages shd be first in settings"). Each language's page has its input methods,
         its fixes and its punctuation (#173). */}
     <Row title="Languages" badge={groupBadge(settings, "/settings/languages")}
-      subtitle={`${languagesLabel(settings)}. Methods, fixes`} wrapSubtitle
+      subtitle={`${languagesLabel(settings)}. Methods, fixes`}
       endIcon={chevronRight} href="/settings/languages" />
     {GROUPS.map(group => {
       const snippets = group.page === "/settings/snippets";
       return <Row key={group.page} title={group.title} badge={snippets ? undefined : groupBadge(settings, group.page as SettingPage)}
-        subtitle={snippets ? snippetsLabel(settings) : group.note} wrapSubtitle endIcon={chevronRight} href={group.page} />;
+        subtitle={snippets ? snippetsLabel(settings) : group.note} endIcon={chevronRight} href={group.page} />;
     })}
-    {/* TitanKeys' sidekick app, pushed like a little ad, with its logo (owner, 2026-12-02, #182). */}
-    <Section title={titanToolsText.section}>
-      <TitanToolsCard installed={settings.titanTools} />
-    </Section>
     {/* So many settings, it's easy to mess them up (owner, 2026-11-13: "Two resets. Reset most things and reset literally
         everything"). Plain rows: each asks first, on its own page. */}
     <Section title="Start over">
       <Field label="Reset most things" href="/settings/reset-most" />
       <Field label="Reset literally everything" href="/settings/reset-everything" />
       {resetDone.shown && <Note>{RESET_NOTE}</Note>}
+    </Section>
+    {/* TitanKeys' sidekick app, pushed like a little ad, with its logo (owner, 2026-12-02, #182), at the bottom with Support,
+        just above it (owner, 2026-12-02, round 2). */}
+    <Section title={titanToolsText.section}>
+      <TitanToolsCard installed={settings.titanTools} />
     </Section>
     {/* At the very bottom of Settings (owner, 2026-11-19), opening the support page, the bundled HTML page. F's words. */}
     <SupportCard title="Support TitanKeys" lines={["Buy me a sip of coffee?"]}

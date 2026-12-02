@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { flickPickNote } from "../../lib/setting-names";
 
 // The gestures in every language (owner, 2026-11-16): double space, three Space taps and the delete flick. The JVM checks run the
 // rules (tests/delete-hold, tests/cursor, tests/autocorrect, tests/languages); these keep the keyboard wired to them.
@@ -68,8 +69,12 @@ test("page-only overlays take over from Space gestures already underway", () => 
   expect(cancel).toContain("finishHeldTaps(type = typeHeldTaps)");
 });
 
-test("flick up to pick a word is its own setting, off by default, and picks only the bar's three words (#118)", () => {
-  expect(ime).toContain("contact.pickFlicks = field.words && TypingSettings.flickPick(this)");
+test("flick up to pick a word is its own setting, on by default, never with swiping on, and picks only the bar's three words (#118)", () => {
+  // #118 final (owner, 2026-12-02): unreliable with swiping on, so with swiping on there's no pick flick at all; a stored "on"
+  // with swiping on behaves as off.
+  expect(ime).toContain("contact.pickFlicks = field.words && TypingSettings.flickPickOn(this)");
+  const typing = read("android/kotlin/com/titankeys/engine/TypingSettings.java");
+  expect(typing).toMatch(/public static boolean flickPickOn\(Context context\) \{\s*return flickPick\(context\) && !swipeTyping\(context\);\s*\}/);
   // A pick that took a word plays the delete flick's feel (owner, 2026-12-02) and counts for Sharing.
   expect(ime).toMatch(/if \(outcome\.picks >= 0\) \{\s*if \(!altOrPanel && openPicker\(\) == null && showSuggestions\(\) && strip\?\.pickByFlick\(outcome\.picks\) == true\) \{\s*haptics\.play\(Haptic\.PickFlick\)\s*tally\("gesture\.flickPick"\)\s*\}\s*return\s*\}/);
   // While a stroke may be a flick up, it glows under its word, crunches, and shows no word swipe's trail.
@@ -79,13 +84,18 @@ test("flick up to pick a word is its own setting, off by default, and picks only
   expect(ime).toContain("|| pickFeel.showing) {");
   // Before the engine's paging, so a pick never turns a page.
   expect(ime.indexOf("if (outcome.picks >= 0) {")).toBeLessThan(ime.indexOf("pageChoices(outcome.points)) return"));
-  expect(read("android/kotlin/com/titankeys/engine/TypingSettings.java")).toContain('return preferences(context).getBoolean("flick_pick", false);');
+  expect(typing).toContain('return preferences(context).getBoolean("flick_pick", true);');
   expect(read("android/kotlin/com/titankeys/keyboard/SettingsReset.kt")).toContain('"flick_pick"');
   expect(read("android/kotlin/com/titankeys/keyboard/RawLog.kt")).toContain('"flickPick" to TypingSettings.flickPick(context),');
   const adapters = read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt");
   expect(adapters).toContain('.put("flickPick", TypingSettings.flickPick(activity))');
   expect(adapters).toContain('"flickPick" -> TypingSettings.flickPick(activity, value as Boolean)');
-  expect(read("app/settings/gestures.tsx")).toContain("<Toggle label={flickPickLabel} badge={badge(settings, \"flickPick\")} subtitle={flickPickNote(settings.swipeTyping)} value={settings.flickPick}");
+  // The switch shows off and can't be turned on while swipe typing is on, with a line saying why.
+  const gestures = read("app/settings/gestures.tsx");
+  expect(gestures).toContain("<Toggle label={flickPickLabel} badge={badge(settings, \"flickPick\")} subtitle={flickPickNote(settings.swipeTyping)}");
+  expect(gestures).toContain("value={settings.flickPick && !settings.swipeTyping} disabled={settings.swipeTyping}");
+  expect(flickPickNote(true)).toContain("swipe typing is on");
+  expect(flickPickNote(false)).not.toContain("swipe");
   // A pick is never part of a word.
   expect(read("android/kotlin/com/titankeys/keyboard/SwipePieces.kt")).toMatch(/if \(outcome\.picks >= 0\) \{\s*last = null\s*return outcome\s*\}/);
 });

@@ -1,6 +1,6 @@
 <!-- Earlier versions' notes, newest first. Preparing a release moves release-notes.txt here (#121). -->
 
-# 3.0.3
+# 3.0.3 (2026-11-25)
 
 > Sym can stay open, pick your accent colour, and a switch for each gesture.
 
@@ -64,7 +64,7 @@
 - The Buy button stays one size while it works out your place.
 - With the phone held sideways, Custom scrolls so the slider and quick amounts are in reach.
 
-# 3.0.2
+# 3.0.2 (2026-11-24)
 
 ## Languages
 
@@ -108,7 +108,7 @@
 - Custom shows the amount you'll actually pay a moment after you type, in whole coffees.
 - Picking a different monthly coffee switches the one you have, through Play. You never pay for two.
 
-# 3.0.1
+# 3.0.1 (2026-11-24)
 
 ## Languages
 

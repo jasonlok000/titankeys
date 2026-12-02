@@ -7,31 +7,30 @@
  */
 export const newsText = {
   title: "News",
-  /** Settings > Notices' section for the feed's own settings, below every notice (#174, owner 2026-12-02). */
-  settings: "News settings",
+  /** Settings > Notices' section for the feed's own settings, below every notice (#174; "News settings" until the owner's round 2
+   * review, 2026-12-02). */
+  settings: "Notify me",
   subtitle: "New versions and anything else worth knowing.",
   toggle: "Show news",
   toggleNote: "TitanKeys checks for news once a day, and when you open it. It doesn't send anything about you.",
-  allow: "Allow notifications",
+  /** Android's own notification permission, apart from TitanKeys notifications (owner, 2026-12-02: "Phone notifications"). */
+  allow: "Phone notifications",
   allowReason: "News shows up as a silent notification, and never while you're typing.",
 };
 
 /**
- * Settings > Notices (#174): every current notice and news entry as a notification card, then Earlier (what you dismissed), then
- * the News settings, so a notice is always findable even after Dismiss was tapped in a rush. Since 2026-12-02 (owner) it's the
- * only place warnings show in Settings, and it reads like notifications. F: draft.
+ * Settings > Notices (#174): every current notice and news entry as a notification card, then Notify me (the News settings).
+ * Since 2026-12-02 (owner) it's the only place warnings show in Settings, and it works like a phone's notifications: tap a card
+ * to do its action, Dismiss and it's gone. F: draft.
  */
 export const noticesText = {
-  title: "Notices",
+  /** The page's name, everywhere it's named in the app (the owner may rename it: change it here). */
+  title: "TitanKeys notifications",
   subtitle: "What needs a look, and news from us.",
   /** The row near the top of Settings counts what's there: "1 notice", "2 notices" (owner, 2026-12-02, #182). */
   rowNote: (count: number) => count === 0 ? "All clear" : count === 1 ? "1 notice" : `${count} notices`,
   /** With no current notice or news (the owner didn't like a "Needs you" heading, 2026-12-02, #178). */
   nothing: "All clear. Nothing to sort out.",
-  /** Dismissed notices and news, faded (it was "Left alone"; Dismiss was "Leave it", owner 2026-12-02, #174). */
-  earlier: "Earlier",
-  /** An earlier notice's button: it's current again. */
-  bringBack: "Bring back",
   whatsNew: "What's new",
 };
 

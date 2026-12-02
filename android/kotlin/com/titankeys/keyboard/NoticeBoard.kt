@@ -9,7 +9,9 @@ import com.titankeys.connected.Feed
  *
  * This part decides which notice the bubble names, and needs no Android, so tests/notices runs it as it is. The rules (owner,
  * 2026-12-01):
- * - Only ever one bubble, at most once a day in total: the most important notice, plus a count of the others.
+ * - Only ever one bubble, never stacked: the most important notice due, plus a count of the others due. Each notice bubbles
+ *   at most once a day, and different notices each get their own day's showing, one per box opening (owner, 2026-12-02; it was
+ *   one bubble a day in total, so a new notice waited for tomorrow).
  * - It counts as seen only after about 3 seconds up; one cut short comes back the next time a box opens.
  * - A notice drops out of the bubble after being seen on 3 days (some on 1); its row stays until it's fixed or left.
  * - A notice left with "Leave it" never shows in the bubble again.
@@ -64,11 +66,13 @@ internal object NoticeBoard {
 
     /**
      * The bubble for a box opening on [today] (days since 1970), or null. [seenDays] holds, by id, the days each notice counted
-     * as seen in the bubble; [lastDay] is the day a bubble last counted as seen, if any.
+     * as seen in the bubble. A notice is due unless it was left, was seen today, or was seen on its kind's [Kind.bubbleDays].
      */
-    fun bubble(current: List<Notice>, left: Set<String>, seenDays: Map<String, List<Long>>, lastDay: Long?, today: Long): Bubble? {
-        if (lastDay == today) return null
-        val due = sorted(current).filter { it.id !in left && seenDays[it.id].orEmpty().distinct().size < it.kind.bubbleDays }
+    fun bubble(current: List<Notice>, left: Set<String>, seenDays: Map<String, List<Long>>, today: Long): Bubble? {
+        val due = sorted(current).filter { notice ->
+            val days = seenDays[notice.id].orEmpty()
+            notice.id !in left && today !in days && days.distinct().size < notice.kind.bubbleDays
+        }
         val first = due.firstOrNull() ?: return null
         return Bubble(text(first, due.size - 1), first.id)
     }

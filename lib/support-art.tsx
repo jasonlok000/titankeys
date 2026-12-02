@@ -33,7 +33,7 @@ export function SupportCard({ title, lines, onPress }: { title: string; lines: s
   const textWidth = supportWidth - 112 - 64;
   const shown = lines.slice(0, 2), shift = (2 - shown.length) * 14;
   return <Canvas width={supportWidth} height={height}>
-    <RoundedFill x={1} y={1} width={supportWidth - 2} height={height - 2} radius={28} fill={SURFACE} onPress={onPress} />
+    <RoundedFill x={1} y={1} width={supportWidth - 2} height={height - 2} radius={28} fill={SURFACE} onPress={onPress} smooth />
     <RoundedOutline x={1} y={1} width={supportWidth - 2} height={height - 2} radius={28} stroke={accent} strokeWidth={1.5} />
     {cupParts(26, 26, 2.6, "card", accent)}
     {/* Title and lines centred in the card together: one line sits lower than two. */}

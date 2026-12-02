@@ -2140,7 +2140,7 @@ class TitanKeysIme : InputMethodService() {
             deletes -> Contact.Swipes.DeletesOnly
             else -> Contact.Swipes.Off
         }
-        contact.pickFlicks = field.words && TypingSettings.flickPick(this)
+        contact.pickFlicks = field.words && TypingSettings.flickPickOn(this)
         enterApps = EnterKey.apps(TypingSettings.enterApps(this))
         // English's autocorrect and shorthand are English's own. Other input methods with a word list fix slips on their keys,
         // conservatively, with the same corrector on their own list (LanguageCorrections; owner, 2026-11-17).

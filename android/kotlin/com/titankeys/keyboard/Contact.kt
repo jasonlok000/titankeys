@@ -93,7 +93,7 @@ class Contact {
     var swipes = Swipes.WordsAndDeletes
     val wordSwipes get() = (swipes == Swipes.WordsAndDeletes || swipes == Swipes.WordsOnly) && paging == Paging.None
     val deleteFlicks get() = (swipes == Swipes.WordsAndDeletes || swipes == Swipes.DeletesOnly) && paging != Paging.PagesOnly
-    /** Flick up to pick a word, its own setting (#118, off by default): see [PickFlick]. */
+    /** Flick up to pick a word (#118): its own setting, and never while swipe typing is on: see [PickFlick]. */
     var pickFlicks = false
 
     /** Whether the current contact could still type, with how far it has moved in key widths. */

@@ -1,5 +1,6 @@
 import type { Notice, NoticeKind } from "./titankeys";
 import type { Need } from "./system-needs";
+import { versionWithDate } from "./release-notes";
 
 /**
  * The notice rows (#174): the same notices as the keyboard's bubble (Notices.kt), as rows at the top of the front page and on
@@ -85,8 +86,10 @@ function row(group: Notice[], latestUrl: string): NoticeRow {
       const updated = group.find(notice => notice.kind === "updated");
       const fresh = group.find(notice => notice.kind === "newSettings");
       const settings = fresh ? (fresh.count === 1 ? "1 new setting" : `${fresh.count} new settings`) : "";
-      const line = updated ? `Updated to ${updated.subject}: what's new${settings ? `, ${settings}` : ""}.` : `${settings[0].toUpperCase()}${settings.slice(1)}.`;
-      const title = updated ? `Updated to ${updated.subject}` : `${settings[0].toUpperCase()}${settings.slice(1)}`;
+      // The version with its release date, as everywhere a version shows (owner, 2026-12-02).
+      const to = updated ? versionWithDate(updated.subject) : "";
+      const line = updated ? `Updated to ${to}: what's new${settings ? `, ${settings}` : ""}.` : `${settings[0].toUpperCase()}${settings.slice(1)}.`;
+      const title = updated ? `Updated to ${to}` : `${settings[0].toUpperCase()}${settings.slice(1)}`;
       const text = updated ? (settings ? `See what's new, and ${settings}.` : "See what's new.") : "See what they are.";
       return make("good", title, text, line,
         [{ label: updated ? "What's new" : "See them", action: { kind: "page", path: "/settings/whats-new" } }, leave(ids)]);

@@ -16,7 +16,6 @@ internal object Notices {
     private const val PREFERENCES = "notices"
     private const val LEFT = "left"
     private const val SEEN = "seen_"
-    private const val LAST_DAY = "bubble_day"
     /** A box opened in a language without swiping, with swiping on (#142): the notice that swiping is English only, once. */
     private const val ENGLISH_ONLY = "english_only"
 
@@ -46,30 +45,26 @@ internal object Notices {
         return NoticeBoard.sorted(notices)
     }
 
-    /** The bubble for a box that just opened, or null: none today yet, and one is due. */
+    /** The bubble for a box that just opened, or null: a notice is due that hasn't bubbled today ([NoticeBoard.bubble]). */
     fun bubble(context: Context): NoticeBoard.Bubble? {
         val preferences = preferences(context)
-        val today = today()
-        val lastDay = preferences.getLong(LAST_DAY, -1L).takeIf { it >= 0 }
-        // The cheap checks first: most boxes open on a day that already had its bubble, or just after one that had none due.
-        if (lastDay == today) return null
+        // The cheap check first: most boxes open just after one that had nothing due.
         val now = android.os.SystemClock.uptimeMillis()
         if (now < quietUntil) return null
         val current = current(context)
         val seen = current.associate { it.id to NoticeBoard.readDays(preferences.getString(SEEN + it.id, null)) }
-        return NoticeBoard.bubble(current, left(context), seen, lastDay, today).also { if (it == null) quietUntil = now + QUIET_MILLIS }
+        return NoticeBoard.bubble(current, left(context), seen, today()).also { if (it == null) quietUntil = now + QUIET_MILLIS }
     }
 
     /** Nothing was due: boxes opening before this ([android.os.SystemClock.uptimeMillis]) don't look again. */
     private var quietUntil = 0L
     private const val QUIET_MILLIS = 5 * 60 * 1000L
 
-    /** The bubble naming [id] stayed up long enough to count: seen today, and no other bubble today. */
+    /** The bubble naming [id] stayed up long enough to count: seen today, so it doesn't bubble again today. */
     fun seen(context: Context, id: String) {
         val preferences = preferences(context)
-        val today = today()
-        val days = NoticeBoard.seen(NoticeBoard.readDays(preferences.getString(SEEN + id, null)), today)
-        preferences.edit().putString(SEEN + id, NoticeBoard.writeDays(days)).putLong(LAST_DAY, today).apply()
+        val days = NoticeBoard.seen(NoticeBoard.readDays(preferences.getString(SEEN + id, null)), today())
+        preferences.edit().putString(SEEN + id, NoticeBoard.writeDays(days)).apply()
     }
 
     fun left(context: Context): Set<String> = preferences(context).getStringSet(LEFT, emptySet()).orEmpty().toSet()

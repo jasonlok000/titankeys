@@ -5,6 +5,7 @@ import { FEEDBACK_ADDRESS, copyText } from "../../lib/titankeys";
 import { Note } from "../../lib/note";
 import { type ReportKind, emailReport, reportKinds, reportState, sendReport } from "../../lib/report";
 import { behindLine } from "../../lib/notices";
+import { versionWithDate } from "../../lib/release-notes";
 import { watchBug } from "../../lib/bug";
 import { bugText } from "../../lib/bug-text";
 
@@ -87,7 +88,7 @@ function ReportForm({ start, recording: hasRecording, video: hasVideo, crash: ha
 
   return <Screen title={idea ? "Suggest an idea" : "Report a bug"}
     subtitle="It comes straight to us, sealed so only we can read it. Nothing goes until you press Send.">
-    {latest !== "" && <Note>{behindLine(version, latest)}</Note>}
+    {latest !== "" && <Note>{behindLine(versionWithDate(version), latest)}</Note>}
     <Section title="What's it about?">
       <SettingsChoices value={kind ?? ""} options={[...reportKinds]} onChange={value => {
         playHaptic("app_picked");
@@ -103,7 +104,7 @@ function ReportForm({ start, recording: hasRecording, video: hasVideo, crash: ha
       {!emailOk && <Note>That email doesn't look right.</Note>}
     </Stack>
     <Section title="Sent with it">
-      <Note>{`TitanKeys ${version}, ${phone}, Android ${android}`}</Note>
+      <Note>{`TitanKeys ${versionWithDate(version)}, ${phone}, Android ${android}`}</Note>
       {hasRecording && <Toggle label="The recording" value={recording} onChange={setRecording} />}
       {hasRecording && recording && <Note>{fromRecording
         ? "From Record a bug. It has your touches and keys, so it can show what you typed while it ran."

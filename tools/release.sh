@@ -20,5 +20,7 @@ if [[ -f "$patch" ]] && ! git -C ../ink apply --reverse --check "$patch" 2>/dev/
   exit 1
 fi
 
-bun run notes
+# The notes' version heading gets its release date, the day this is built, unless it has one (owner, 2026-12-02: every version
+# shown comes with its release date). A real release commits the dated line; tools/debug.sh puts the file back afterwards.
+bun run notes --stamp
 exec bun run build "$@"

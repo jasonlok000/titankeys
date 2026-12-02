@@ -807,18 +807,19 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              } => {
                  let size = font_size.unwrap_or(DEFAULT_TEXT_SIZE);
                  let font_size = self.scaled_font(size);
-@@ -3586,8 +3697,8 @@ impl Engine {
+@@ -3586,8 +3697,9 @@ impl Engine {
                      height: self.scaled(BUTTON_HEIGHT).min(available.height),
                  }
              }
 -            NodeKind::RowSubtitle { text } => {
 -                let text = Node::text(text.clone(), Some(self.toggle_subtitle_size()), TextAlign::Start, Some(1), true);
 +            NodeKind::RowSubtitle { text, wrap } => {
-+                let text = Node::text(text.clone(), Some(self.toggle_subtitle_size()), TextAlign::Start, (!*wrap).then_some(1), !*wrap);
++                let line = if *wrap { text.clone() } else { self.whole_words(text, available.width).into() };
++                let text = Node::text(line, Some(self.toggle_subtitle_size()), TextAlign::Start, (!*wrap).then_some(1), !*wrap);
                  self.measure(&text, available)
              }
              // The rest of the content gap sits above the title, so titles group with their rows.
-@@ -3596,11 +3707,12 @@ impl Engine {
+@@ -3596,11 +3708,12 @@ impl Engine {
                  height: (self.scaled((self.content_gap() - self.section_gap()).max(0.0)) + self.text_line_height(self.section_size()))
                      .min(available.height),
              },
@@ -834,7 +835,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                  }
              }
              NodeKind::Field { label, value, .. } => {
-@@ -3671,13 +3783,17 @@ impl Engine {
+@@ -3671,13 +3784,17 @@ impl Engine {
                      (self.viewport.height as f32 - available.y).max(0.0)
                  },
              },
@@ -855,7 +856,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                          .max(self.scaled(TOGGLE_HEIGHT))
                          .min(available.height),
                  }
-@@ -3702,6 +3818,7 @@ impl Engine {
+@@ -3702,6 +3819,7 @@ impl Engine {
  
      fn layout_node(&mut self, node: &Node, rect: Rect, screen_bottom_inset: bool) {
          let previous = std::mem::replace(&mut self.layout_owner, node.identity);
@@ -863,7 +864,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          self.layout_node_inner(node, rect, screen_bottom_inset);
          self.layout_owner = previous;
      }
-@@ -3867,10 +3984,12 @@ impl Engine {
+@@ -3867,10 +3985,12 @@ impl Engine {
                      }
                  }
              }
@@ -879,7 +880,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                  if let Some(icon) = children.first() {
                      let size = self.scaled(*size);
                      self.layout(icon, Rect { y: rect.y + (line_height - size) / 2.0, width: size, height: size, ..rect });
-@@ -3879,9 +3998,14 @@ impl Engine {
+@@ -3879,9 +3999,14 @@ impl Engine {
                      let inset = if index == 0 { inset } else { 0.0 };
                      self.layout_text_lines(std::slice::from_ref(line), *size, TextAlign::Start, false, Rect {
                          x: rect.x + inset, y: rect.y + index as f32 * line_height,
@@ -895,7 +896,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              }
              NodeKind::PlayingLabel { text, size } => {
                  let font_size = self.scaled_font(*size);
-@@ -4003,7 +4127,7 @@ impl Engine {
+@@ -4003,7 +4128,7 @@ impl Engine {
                      self.push_hit_region(Rect { y: bar.y - self.scaled(15.0), height: self.scaled(36.0), ..bar }, Action::Seek { id: node.identity.0, left: rect.x, width: rect.width, duration: *duration });
                  }
              }
@@ -904,7 +905,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                  let image_width = if *has_image { self.scaled(65.0).min(rect.width) } else { 0.0 };
                  let end_width = if end.is_some() { self.scaled(ROW_END_ICON_SIZE + BUTTON_ICON_GAP) } else { 0.0 };
                  if *has_image {
-@@ -4100,6 +4224,7 @@ impl Engine {
+@@ -4100,6 +4225,7 @@ impl Engine {
                  theme_gap,
                  align,
                  justify,
@@ -912,7 +913,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              } => self.layout_stack(
                  children,
                  *axis,
-@@ -4114,7 +4239,7 @@ impl Engine {
+@@ -4114,7 +4240,7 @@ impl Engine {
                  align,
                  max_lines,
                  tabular_numbers,
@@ -921,7 +922,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              } => {
                  let size = font_size.unwrap_or(DEFAULT_TEXT_SIZE);
                  let font = self.scaled_font(size);
-@@ -4149,6 +4274,12 @@ impl Engine {
+@@ -4149,6 +4275,12 @@ impl Engine {
                  }
                  let run = self.scene.text.len();
                  self.layout_text_lines(&lines, size, *align, *tabular_numbers, rect);
@@ -934,7 +935,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                  if node.identity.0 != 0 && *max_lines == Some(1) && links.is_empty() && self.scene.text.len() == run + 1 {
                      if let Some(width) = width { self.fixed_text_runs.insert(node.identity, FixedTextRun {
                          run, width: *width, font_size: *font_size, align: *align, tabular_numbers: *tabular_numbers,
-@@ -4178,7 +4309,8 @@ impl Engine {
+@@ -4178,7 +4310,8 @@ impl Engine {
                  value,
                  action,
                  disabled,
@@ -944,7 +945,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              NodeKind::Icon { mask, tone, bounds, .. } => self.scene.masks.push(MaskRun {
                  mask: mask.clone(),
                  rect: bounds.map_or(rect, |bounds| {
-@@ -4248,11 +4380,13 @@ impl Engine {
+@@ -4248,11 +4381,13 @@ impl Engine {
                  action,
                  off,
                  on,
@@ -958,7 +959,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                      enabled,
                      action.as_ref(),
                      off.clone(),
-@@ -4261,9 +4395,9 @@ impl Engine {
+@@ -4261,9 +4396,10 @@ impl Engine {
                  );
              }
              NodeKind::Tabs { value, tabs } => self.layout_tabs(value, tabs, rect),
@@ -966,11 +967,12 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
 +            NodeKind::RowSubtitle { text, wrap } => {
                  let start = self.scene.text.len();
 -                let text = Node::text(text.clone(), Some(self.toggle_subtitle_size()), TextAlign::Start, Some(1), true);
-+                let text = Node::text(text.clone(), Some(self.toggle_subtitle_size()), TextAlign::Start, (!*wrap).then_some(1), !*wrap);
++                let line = if *wrap { text.clone() } else { self.whole_words(text, rect.width).into() };
++                let text = Node::text(line, Some(self.toggle_subtitle_size()), TextAlign::Start, (!*wrap).then_some(1), !*wrap);
                  self.layout(&text, rect);
                  if self.theme.subtitle_muted == Some(true) {
                      let muted = self.scene.colour(Colour::MUTED);
-@@ -4278,7 +4412,7 @@ impl Engine {
+@@ -4278,7 +4414,7 @@ impl Engine {
                  let top = self.scaled((self.content_gap() - self.section_gap()).max(0.0));
                  let start = self.scene.text.len();
                  self.layout_text(text, Some(size), TextAlign::Start, Some(1), false, Rect { y: rect.y + top, height: (rect.height - top).max(0.0), ..rect });
@@ -979,7 +981,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                  for run in &mut self.scene.text[start..] {
                      run.colour = colour;
                  }
-@@ -4319,8 +4453,8 @@ impl Engine {
+@@ -4319,8 +4455,8 @@ impl Engine {
          pinned_header: bool,
          pinned_footer: bool,
          wide: bool,
@@ -990,7 +992,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          media_picker: bool,
          bottom_inset: bool,
          rect: Rect,
-@@ -4367,7 +4501,7 @@ impl Engine {
+@@ -4367,7 +4503,7 @@ impl Engine {
              header_inset
          };
          let has_left = (back_visible && !back_at_end) || left_action.is_some();
@@ -999,7 +1001,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              let header = self.unobstructed_header(Rect { height: header_height, ..rect });
              let back_x = if back_at_end { header.x + header.width - end_inset - header_button_size } else { header.x + header_inset };
              // An end back button takes the end slot; the screen's end action moves in beside it.
-@@ -4378,35 +4512,38 @@ impl Engine {
+@@ -4378,35 +4514,38 @@ impl Engine {
                  else { header.x + header.width - self.scaled(self.content_inset()) };
              let width = (end - x).max(0.0);
              let lines = subtitle.map(|text| self.wrap_text(text, subtitle_font_size, width, None, false));
@@ -1051,7 +1053,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              self.push_hit_region(action_rect, action.clone());
              let size = self.scaled(header_icon);
              // In large headers, the outermost end icon's drawn edge meets the content edge.
-@@ -4419,21 +4556,24 @@ impl Engine {
+@@ -4419,21 +4558,24 @@ impl Engine {
                  scrolling: false,
              });
          }
@@ -1088,7 +1090,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                  let colour = self.scene.colour(if self.theme.subtitle_muted == Some(false) { Colour::WHITE } else { Colour::MUTED });
                  for (index, line) in lines.iter().enumerate() {
                      self.scene.text.push(TextRun { font: self.theme.body_font,
-@@ -4469,7 +4609,7 @@ impl Engine {
+@@ -4469,7 +4611,7 @@ impl Engine {
                  rect: title_rect,
                  clip: self.clip,
                  font_size,
@@ -1097,7 +1099,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                  align: TextAlign::Centre,
                  scrolling: self.scrolling,
              });
-@@ -4547,13 +4687,14 @@ impl Engine {
+@@ -4547,13 +4689,14 @@ impl Engine {
          let rect = if let Some(note) = note {
              let inset = self.scaled(self.content_inset());
              let width = (rect.width - inset * 2.0).max(0.0);
@@ -1115,7 +1117,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              let colour = self.scene.colour(Colour::MUTED);
              for run in &mut self.scene.text[start..] {
                  run.colour = colour;
-@@ -4675,6 +4816,12 @@ impl Engine {
+@@ -4675,6 +4818,12 @@ impl Engine {
              height: content.height,
          };
          self.scene.scroll_clip = Some(scroll_clip);
@@ -1128,7 +1130,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          let previous_clip = self.clip;
          self.clip = Rect {
              y: scroll_clip.y - scroll_clip.height * SCROLL_OVERSCAN,
-@@ -5043,9 +5190,9 @@ impl Engine {
+@@ -5043,9 +5192,9 @@ impl Engine {
          }
      }
  
@@ -1140,7 +1142,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          }
          let start = self.scene.text.len();
          let label_height = self.scaled(FIELD_LABEL_HEIGHT).min(rect.height);
-@@ -5090,17 +5237,31 @@ impl Engine {
+@@ -5090,17 +5239,31 @@ impl Engine {
          if pressable { self.scaled(BUTTON_ICON_SIZE * 0.6 + BUTTON_ICON_GAP) } else { 0.0 }
      }
  
@@ -1177,7 +1179,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          let font_size = self.scaled_font(DEFAULT_TEXT_SIZE);
          let chevron_space = self.inline_field_chevron(action.is_some());
          let available = (rect.width - chevron_space).max(0.0);
-@@ -5108,17 +5269,24 @@ impl Engine {
+@@ -5108,17 +5271,24 @@ impl Engine {
          let first = Rect { y: rect.y + self.scaled(1.0), height: (line_height - self.scaled(1.0)).max(0.0), width: available, ..rect };
          let primary = self.scene.colour(if disabled { Colour::MUTED } else { Colour::WHITE });
          let muted = self.scene.colour(Colour::MUTED);
@@ -1210,7 +1212,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          }
          for (text, run_rect, colour, align) in runs {
              self.scene.text.push(TextRun { font: self.theme.body_font, text: text.into(), rect: run_rect, clip: self.clip, font_size, colour, align, tabular_numbers: false, scrolling: self.scrolling });
-@@ -5142,6 +5310,7 @@ impl Engine {
+@@ -5142,6 +5312,7 @@ impl Engine {
          &mut self,
          label: &str,
          subtitle: Option<&str>,
@@ -1218,7 +1220,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          enabled: bool,
          action: Option<&Action>,
          off: Mask,
-@@ -5153,7 +5322,7 @@ impl Engine {
+@@ -5153,7 +5324,7 @@ impl Engine {
              let control = self.scaled(self.toggle_control_width());
              self.layout_toggle_control(enabled, action.is_some(), Rect { x: rect.x + rect.width - control, width: control, ..rect });
              let label_rect = Rect { width: (rect.width - control - self.scaled(TOGGLE_LABEL_GAP)).max(0.0), ..rect };
@@ -1227,7 +1229,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          }
          let icon_size = self.scaled(TOGGLE_ICON_SIZE);
          let mask_padding = self.scaled(TOGGLE_MASK_PADDING);
-@@ -5223,7 +5392,7 @@ impl Engine {
+@@ -5223,7 +5394,7 @@ impl Engine {
              width: (rect.x + rect.width - label_x).max(0.0),
              height: rect.height,
          };
@@ -1236,7 +1238,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
      }
  
      /// Reference width of the toggle control, excluding the gap before the label.
-@@ -5245,6 +5414,42 @@ impl Engine {
+@@ -5245,6 +5416,42 @@ impl Engine {
          let alpha = if enabled { 1.0 } else { 0.5 };
          match &self.theme.toggle {
              ToggleStyle::Line => {}
@@ -1279,7 +1281,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              ToggleStyle::Custom { height, images, .. } => {
                  let height = self.scaled(*height);
                  self.scene.images.push(ImageRun {
-@@ -5295,12 +5500,15 @@ impl Engine {
+@@ -5295,12 +5502,15 @@ impl Engine {
          }
      }
  
@@ -1298,7 +1300,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          let text_y = rect.y + (rect.height - text_height - subtitle_height).max(0.0) / 2.0;
          let start = self.scene.text.len();
          self.layout_text(
-@@ -5308,12 +5516,13 @@ impl Engine {
+@@ -5308,12 +5518,13 @@ impl Engine {
              Rect {
                  y: text_y,
                  height: text_height.min(rect.height),
@@ -1313,7 +1315,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                  Rect { y: text_y + text_height, height: subtitle_height, ..label_rect });
          }
          for run in &mut self.scene.text[start..] {
-@@ -5325,11 +5534,44 @@ impl Engine {
+@@ -5325,11 +5536,59 @@ impl Engine {
                  run.colour = muted;
              }
          }
@@ -1326,6 +1328,21 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          }
      }
  
++    /// A one-line row subtitle that fits [width]: all of it, or up to its last whole word that fits, with "…", so a line is
++    /// never cut inside a word (TitanKeys, owner 2026-12-02). A first word too long for the line is left to the usual cut.
++    fn whole_words(&self, text: &str, width: f32) -> String {
++        let font_size = self.scaled_font(self.toggle_subtitle_size());
++        let fits = |line: &str| text_width_in(line, font_size, true, self.theme.body_font) <= width;
++        if fits(text) { return text.to_owned(); }
++        let mut end = text.len();
++        while let Some(space) = text[..end].trim_end().rfind(' ') {
++            let line = format!("{}…", text[..space].trim_end_matches([',', ';', ':', '.', ' ']));
++            if fits(&line) { return line; }
++            end = space;
++        }
++        text.to_owned()
++    }
++
 +    /// The room a badge takes after a label, its gap included, or none without one.
 +    fn badge_space(&self, badge: Option<&str>) -> f32 {
 +        badge.map_or(0.0, |badge| self.badge_width(badge) + self.scaled(BADGE_GAP))
@@ -1358,7 +1375,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
      fn layout_tabs(&mut self, value: &usize, tabs: &[Tab], rect: Rect) {
          let keyboard_visible = self.keyboard_inset > 0;
          let nav_height = if keyboard_visible {
-@@ -5661,7 +5903,7 @@ impl Engine {
+@@ -5661,7 +5920,7 @@ impl Engine {
                  continue;
              }
  
@@ -1367,7 +1384,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
              let protected = unbroken_links.iter().copied().filter(|range| {
                  range.start >= offset && range.end <= offset + paragraph.len()
              }).collect::<Vec<_>>();
-@@ -5684,7 +5926,7 @@ impl Engine {
+@@ -5684,7 +5943,7 @@ impl Engine {
                  let mut measure = fonts::TextWidth::new_in(font_size, tabular_numbers, role);
                  for end in breakpoints.iter().copied().filter(|end| *end > start) {
                      let display_end = trim_whitespace_end(paragraph, start, end);
@@ -1376,7 +1393,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                          text_width_in(&paragraph[start..display_end], font_size, tabular_numbers, role)
                      } else { measure.push(&paragraph[measured_end..display_end]) };
                      measured_end = display_end;
-@@ -5729,11 +5971,11 @@ impl Engine {
+@@ -5729,11 +5988,11 @@ impl Engine {
          role: FontRole,
      ) -> usize {
          let mut best = start;
@@ -1390,7 +1407,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
                  text_width_in(&text[start..end], font_size, tabular_numbers, role)
              } else { measure.push(grapheme) };
              if best > start && width > available_width {
-@@ -5757,6 +5999,15 @@ impl Engine {
+@@ -5757,6 +6016,15 @@ impl Engine {
      }
  
      fn text_cursor_for_offset(&self, text: &str, font_size: f32, offset: f32, role: FontRole) -> usize {
@@ -1406,7 +1423,7 @@ index 3999e452d6064d1fa0ea4514160ba8d9048ca3ce..fc42a87da53ae70b2f0790ce2589a77b
          let mut previous = None;
          let mut width = 0.0;
          for (index, grapheme) in text.grapheme_indices(true) {
-@@ -6052,7 +6303,7 @@ fn invert_colour(colour: Colour) -> Colour {
+@@ -6052,7 +6320,7 @@ fn invert_colour(colour: Colour) -> Colour {
  
  fn tone_colour(tone: Tone) -> Colour {
      match tone {
@@ -1585,18 +1602,21 @@ diff --git a/crates/ink-core/src/react/row.rs b/crates/ink-core/src/react/row.rs
 index 30adcfd334405086f53f677b2ca4314818435b3e..0df26fce18c0a10ea48a06fe16d8c6310874dab8 100644
 --- a/crates/ink-core/src/react/row.rs
 +++ b/crates/ink-core/src/react/row.rs
-@@ -9,13 +9,16 @@ impl ReactTree {
+@@ -9,13 +9,17 @@ impl ReactTree {
          let icon = |name: &str, size| -> Result<Node> {
              Ok(Node { identity: NodeIdentity(0), kind: NodeKind::Icon { mask: self.icon(name)?, size, tone: Tone::Primary, bounds: None } })
          };
 -        let mut content = vec![if let Some(name) = string(props, "titleIcon") {
+-            Node { identity: NodeIdentity(0), kind: NodeKind::RowTitle { text: title.into(), size: 26.0, max_lines,
+-                children: vec![icon(name, 26.0)?] } }
+-        } else { Node::text(title.into(), Some(26.0), TextAlign::Start, max_lines, false) }];
 +        let badge = string(props, "titleBadge").filter(|badge| !badge.is_empty()).map(str::to_owned);
 +        let title_icon = string(props, "titleIcon");
++        // A row's title is the size of a switch's or a field's label, with a line under it or not (TitanKeys, owner 2026-12-02).
 +        let mut content = vec![if title_icon.is_some() || badge.is_some() {
-             Node { identity: NodeIdentity(0), kind: NodeKind::RowTitle { text: title.into(), size: 26.0, max_lines,
--                children: vec![icon(name, 26.0)?] } }
++            Node { identity: NodeIdentity(0), kind: NodeKind::RowTitle { text: title.into(), size: crate::DEFAULT_TEXT_SIZE, max_lines,
 +                children: title_icon.map(|name| icon(name, 26.0)).transpose()?.into_iter().collect(), badge } }
-         } else { Node::text(title.into(), Some(26.0), TextAlign::Start, max_lines, false) }];
++        } else { Node::text(title.into(), None, TextAlign::Start, max_lines, false) }];
          let mut subtitle = Vec::new();
          if let Some(name) = string(props, "subtitleIcon") { subtitle.push(icon(name, 16.0)?); }
 -        if let Some(text) = string(props, "subtitle") { subtitle.push(Node { identity: NodeIdentity(0), kind: NodeKind::RowSubtitle { text: text.into() } }); }
@@ -1605,7 +1625,7 @@ index 30adcfd334405086f53f677b2ca4314818435b3e..0df26fce18c0a10ea48a06fe16d8c631
          if !subtitle.is_empty() { content.push(Node::stack(subtitle, Axis::Horizontal, Some(6.0), Alignment::Centre, Justification::Start)); }
          let mut children = Vec::new();
          let image = string(props, "image");
-@@ -24,6 +27,7 @@ impl ReactTree {
+@@ -24,6 +28,7 @@ impl ReactTree {
          let end_action = (props.get("onEndPress") == Some(&Json::Bool(true))).then(|| event(id, "onEndPress", vec![]));
          let end = string(props, "endIcon").map(|name| Ok::<_, anyhow::Error>((self.icon(name)?, end_action))).transpose()?;
          Ok(Node { identity: NodeIdentity(id), kind: NodeKind::Row { children, has_image: image.is_some(), end,

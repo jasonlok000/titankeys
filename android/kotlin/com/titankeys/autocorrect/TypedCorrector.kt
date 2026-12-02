@@ -429,17 +429,6 @@ class TypedCorrector(
             ?.takeIf { lexicon.earlierWords() != EarlierWords.SMALL || EarlierWords.apostropheOnly(word, it) }
 
     /**
-     * The missing apostrophe of a contraction nobody means without it ("im" as "I'm", "dont" as "don't") alone, with its capital,
-     * or null to keep [word]: the fix for an Enter that sends, where the app may act at once, so only this sure fix goes in
-     * before it, as "i" gets its capital (#105).
-     */
-    fun contractionFix(word: String, before: String): Fix? {
-        if (!spaceFixes || contractionSkipped(word, before) != null) return null
-        val fix = Fix(word, recased(data.contractions[lowered(word)] ?: return null, word))
-        return fixedCapitals(fix.word)?.let { Fix(word, it) } ?: fix
-    }
-
-    /**
      * Why [word] after [before] doesn't get a contraction's missing apostrophe ("im" as "I'm"), also for the debug log (#105), or
      * null when it does.
      */

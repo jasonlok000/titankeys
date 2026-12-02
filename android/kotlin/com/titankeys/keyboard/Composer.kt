@@ -1114,14 +1114,12 @@ class Composer(
         val ending = endingWord(anchor, correction)
         val completed = completeManualWord(anchor)
         correcting = null
-        // "i" gets its capital before the Enter, which may send it: a chat app sends "I", not "i". So does a contraction nobody
-        // means without its apostrophe: "ok im" sends "ok I'm" (#105).
-        val capital = ending?.let { word -> anchor.before?.let { before ->
-            capitalI(word, before.dropLast(word.length)) ?: sendFix(word, before.dropLast(word.length)) } }
+        // An Enter that sends, or moves to another field, sends exactly what's typed: no fix, not even "i" -> "I" (owner,
+        // 2026-12-01: "if it's sending it should not auto correct"). Only a new line, which stays in this field, fixes the last
+        // word, below.
+        val capital = ending?.let { word -> anchor.before?.let { before -> capitalI(word, before.dropLast(word.length)) } }
             ?.takeIf { anchor.before?.endsWith(it.typed) == true && allowedFix(it) && it.word.lowercase() !in hidden }
-        if (correction == null) noteEnded(ending, capital, anchor, "Enter")
-        if (capital != null && !edit(EditCause.Autocorrect, capital.typed.length, capital.word)) return
-        if (capital == null && automaticSpace == anchor && anchor.before?.endsWith(" ") == true && !edit(EditCause.DropSpace, 1, "")) return
+        if (automaticSpace == anchor && anchor.before?.endsWith(" ") == true && !edit(EditCause.DropSpace, 1, "")) return
         automaticSpace = null
         val owner = editor.identity()
         if (!sameIdentity(identity, owner)) {
@@ -1135,7 +1133,8 @@ class Composer(
             Editor.Enter.Newline -> {
                 // Only a new line stays in this field. An app may act on any other Enter before a fix could land.
                 val fix = capital ?: ending?.let { findFix(it, anchor) }
-                if (fix != null && capital == null && !edit(EditCause.Autocorrect, fix.typed.length, fix.word)) return
+                if (correction == null) noteEnded(ending, fix, anchor, "Enter")
+                if (fix != null && !edit(EditCause.Autocorrect, fix.typed.length, fix.word)) return
                 if (!edit(EditCause.Newline, 0, "\n")) return
                 val ended = wordEnded(ending, fix, "\n", completed) ?: return
                 val learned = ended.learn
@@ -1751,10 +1750,6 @@ class Composer(
         if (!capitalsOn() || !fixOn(FixKind.CAPITAL_I) || TypedCorrector.isInsideAddress(before + word) || keptLowercase(word, before)) return null
         return TypedCorrector.capitalI(word)?.let { TypedCorrector.Fix(word, it) }
     }
-
-    /** A contraction's missing apostrophe ("im" as "I'm") for an Enter that sends, see [TypedCorrector.contractionFix]. */
-    private fun sendFix(word: String, before: String): TypedCorrector.Fix? =
-        if (intended(before) != null) null else corrector()?.contractionFix(word, before)
 
     /**
      * For the debug log (#105): why the typed [word] after [before], which can only be right with an apostrophe ("im") or may

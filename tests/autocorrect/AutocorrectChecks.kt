@@ -2265,7 +2265,8 @@ private fun singleLetters(world: Realistic) {
 
 /**
  * The owner's report, Nov 12: "i" stayed lowercase in a chat app. It gets its capital wherever words are typed in plain text, even
- * where typo fixes are off ("teh" stays) or before the word data has loaded, and an Enter that sends takes "I" with it.
+ * where typo fixes are off ("teh" stays) or before the word data has loaded. An Enter that sends sends exactly what's typed
+ * (owner, 2026-12-01): only a new line fixes the word before it.
  * Passwords, addresses and exact typing keep "i". Backspace straight after puts "i" back, and it stays for that field.
  */
 private fun capitalI(world: Realistic) {
@@ -2287,8 +2288,8 @@ private fun capitalI(world: Realistic) {
         same(typist().type("so i'm ").text, "so I'm ", "\"i'm\" in $name")
         same(typist().type("so i’ll ").text, "so I’ll ", "\"i’ll\" with a curly apostrophe in $name")
         same(typist().type("so i\n").text, "so I\n", "\"i\" before a new line in $name")
-        same(typist().also { it.editor.enters = Editor.Enter.Action }.type("so i\n").text, "so I",
-            "\"i\" before an Enter that sends, in $name")
+        same(typist().also { it.editor.enters = Editor.Enter.Action }.type("so i\n").text, "so i",
+            "\"i\" stays before an Enter that sends, in $name")
         same(typist().type("so i ").backspace().text, "so i", "Backspace puts \"i\" back in $name")
         // Backspace takes back only that one capital: a chat app keeps its field for the whole conversation (owner, 2026-11-12).
         same(typist().type("so i ").backspace().type(" i ").text, "so i I ", "Only the undone \"i\" stays small in $name")
@@ -2681,9 +2682,10 @@ private fun apostropheFixes(world: Realistic) {
     same(typist().type("so im ").text, "so I'm ", "#105 im + Space")
     for (mark in listOf(",", ".", "?", "!", ";", ":", ")")) same(typist().type("so im$mark").text, "so I'm$mark", "#105 im + \"$mark\"")
     same(typist().type("so im\n").text, "so I'm\n", "#105 im + Enter for a new line")
-    same(typist().also { it.editor.enters = Editor.Enter.Action }.type("so im\n").text, "so I'm", "#105 im + Enter that sends")
-    same(typist().also { it.editor.enters = Editor.Enter.Action }.type("i dont\n").text, "I don't", "#105 dont + Enter that sends")
-    same(typist().also { it.editor.enters = Editor.Enter.Next }.type("so im\n").text, "so I'm", "#105 im + Enter to the next field")
+    // An Enter that sends, or moves on, sends exactly what's typed (owner, 2026-12-01).
+    same(typist().also { it.editor.enters = Editor.Enter.Action }.type("so im\n").text, "so im", "#105 im stays on an Enter that sends")
+    same(typist().also { it.editor.enters = Editor.Enter.Action }.type("i dont\n").text, "I dont", "#105 dont stays on an Enter that sends")
+    same(typist().also { it.editor.enters = Editor.Enter.Next }.type("so im\n").text, "so im", "#105 im stays on an Enter to the next field")
     same(typist().also { it.editor.enters = Editor.Enter.Action }.type("so ill\n").text, "so ill",
         "#105 Enter that sends changes no word the model decides")
     same(typist().also { it.editor.enters = Editor.Enter.Action }.type("so its\n").text, "so its", "#105 nor a real word")
@@ -2704,8 +2706,7 @@ private fun apostropheFixes(world: Realistic) {
     same(CantoneseSyllables.keptAsTyped("ja"), true, "#105 and other syllables stay as typed")
     same(typist(lexicon = cantonese()).type("im not sure ").text, "I'm not sure ", "#105 Cantonese on: im becomes I'm")
     same(typist(lexicon = cantonese()).type("so ja ").text, "so ja ", "#105 Cantonese on: ja stays")
-    same(typist(lexicon = cantonese()).also { it.editor.enters = Editor.Enter.Action }.type("so im\n").text, "so I'm",
-        "#105 Cantonese on: im + Enter that sends")
+    same(typist(lexicon = cantonese()).type("so im\n").text, "so I'm\n", "#105 Cantonese on: im + Enter for a new line")
     for (contraction in NoisyChannel.unambiguousContractions()) {
         val bare = contraction.replace("'", "")
         must(!CantoneseSyllables.keptAsTyped(bare), "#105 no Cantonese syllable keeps \"$bare\" from its apostrophe")

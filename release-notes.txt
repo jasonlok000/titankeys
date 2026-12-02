@@ -16,7 +16,7 @@
 
 ## Fixes in 3.0.4
 
-- "im" becomes "I'm" again with Cantonese on, and contractions are fixed before Enter sends.
+- "im" becomes "I'm" again with Cantonese on. Enter that sends now sends exactly what you typed, with no fixes.
 - A swiped word after a full stop gets its capital.
 - The bar no longer flashes in-between words while you type.
 - Tapping an accent in the accent row closes the row.

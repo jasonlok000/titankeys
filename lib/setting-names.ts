@@ -44,6 +44,11 @@ export const cursorLabel = "Space taps move and select";
 export const doubleSpaceLabel = "Double Space moves the cursor";
 export const tripleSpaceLabel = "Triple Space selects";
 export const deleteFlickLabel = "Flick from Backspace deletes a word";
+/** Flick up to pick one of the bar's three words (#118); with swipe typing on, the flick starts on the bottom row. */
+export const flickPickLabel = "Flick up to pick a word";
+export const flickPickNote = (swipeTyping: boolean) => swipeTyping
+  ? "Flick up from the bottom row, under the word you want. Swipe typing has the rest of the keys."
+  : "Flick up on the keys, under the word you want.";
 export const swipeTrailLabel = "Swipe trail on the bar";
 
 /** The Sym panel stays open after a pick, until Sym or Back (#110). */

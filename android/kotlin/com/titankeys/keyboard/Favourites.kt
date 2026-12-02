@@ -8,10 +8,19 @@ object Favourites {
     /** How far down a list of similar words a favourite still counts as tied with the first: the bar shows three. */
     const val REACH = 3
 
-    /** [words] with the first favourite among the top [REACH] moved to the front, unless the first is a favourite already. */
-    fun first(words: List<String>, favourite: (String) -> Boolean): List<String> {
-        if (words.size < 2 || favourite(words[0])) return words
-        val index = (1 until minOf(REACH, words.size)).firstOrNull { favourite(words[it]) } ?: return words
+    /**
+     * [words] with the first favourite among the top [REACH] moved to the front, unless the first is a favourite already. A
+     * favourite counts in any case ([favourite]); its own spelling ([exact]) beats a case-only twin (#136: "May" favourited
+     * puts "May" before "may", and a first "may" doesn't block it).
+     */
+    fun first(words: List<String>, favourite: (String) -> Boolean, exact: (String) -> Boolean = { false }): List<String> {
+        if (words.size < 2 || exact(words[0])) return words
+        val reach = 1 until minOf(REACH, words.size)
+        val index = if (favourite(words[0])) {
+            reach.firstOrNull { exact(words[it]) && words[it].lowercase() == words[0].lowercase() } ?: return words
+        } else {
+            reach.firstOrNull { exact(words[it]) } ?: reach.firstOrNull { favourite(words[it]) } ?: return words
+        }
         return listOf(words[index]) + words.filterIndexed { other, _ -> other != index }
     }
 }

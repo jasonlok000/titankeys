@@ -67,6 +67,11 @@ internal class SwipePieces(
         val before = held
         held = null
         if (outcome is Contact.Outcome.Swipe) {
+            // A flick up that picks a bar word (#118) is never part of a word.
+            if (outcome.picks >= 0) {
+                last = null
+                return outcome
+            }
             if (outcome.deletesWord && canDelete(outcome.startedAt)) {
                 last = null
                 return outcome

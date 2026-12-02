@@ -18,6 +18,20 @@ public final class WordCaseChecks {
         same(WordCase.kept("I", "so ", false), "I", "One capital letter alone isn't all capitals");
         same(WordCase.kept("Zorbly", null, false), "zorbly", "With nothing known before it, a first capital counts as the start's");
 
+        // A favourite keeps its capitals only when they belong to the word (owner, 2026-12-01, #136).
+        same(WordCase.favourite("Hello", "", null), "hello", "#136: a sentence start's capital is saved lowercase");
+        same(WordCase.favourite("Abcd", WordCase.before("Abcd", "Abcd", 4), null), "abcd", "#136: \"Abcd\" typed at the start is saved as \"abcd\"");
+        same(WordCase.favourite("Hello", "It works. ", null), "hello", "#136: and after a full stop");
+        same(WordCase.favourite("Zorbly", null, null), "zorbly", "#136: with nothing known before it, a first capital counts as the start's");
+        same(WordCase.favourite("Sarah", "I met ", null), "Sarah", "#136: a capital mid-sentence is saved as typed");
+        same(WordCase.favourite("iPhone", "", null), "iPhone", "#136: capitals inside the word stay, even at a sentence start");
+        same(WordCase.favourite("NASA", "", null), "NASA", "#136: all capitals stay, even at a sentence start");
+        same(WordCase.favourite("TitanKeys", "", null), "TitanKeys", "#136: and \"TitanKeys\"");
+        same(WordCase.favourite("monday", "see you ", "Monday"), "Monday", "#136: a word the dictionary only knows capitalised is kept so");
+        same(WordCase.favourite("Monday", "", "Monday"), "Monday", "#136: even at a sentence start");
+        same(WordCase.favourite("hello", "", null), "hello", "#136: a lowercase word stays lowercase");
+        same(WordCase.favourite("Don't", "", null), "don't", "#136: an apostrophe changes nothing");
+
         // The text before the held word (bug hunt #11): a swiped or spaced word is already in the text, so it's what comes before it.
         same(WordCase.kept("Yeet", WordCase.before("Yeet", "Yeet", 0), false), "yeet", "#11: a swiped \"Yeet\" at a field's start is kept as \"yeet\"");
         same(WordCase.kept("Yeet", WordCase.before("Yeet ", "Yeet", 4), false), "yeet", "#11: and one typed and followed by Space");

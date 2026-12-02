@@ -8,9 +8,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * [Words] backed by the FUTO swipe engine and its learned habits. A [favourite] word comes first among the swipe's candidates and a
- * typed word's completions, as far as [Favourites.REACH]: see [Favourites].
+ * typed word's completions, as far as [Favourites.REACH]: see [Favourites]. A favourite in its own spelling ([exact]) beats its
+ * case-only twin (#136).
  */
-class EngineWords(private val typing: SwipeTyping, private val favourite: (String) -> Boolean = { false }) : Words {
+class EngineWords(private val typing: SwipeTyping, private val favourite: (String) -> Boolean = { false },
+                  private val exact: (String) -> Boolean = { false }) : Words {
     override fun allowed(word: String) = typing.wordAllowed(word)
     override fun fixAllowed(typed: String, fix: String) = typing.fixAllowed(typed, fix)
     override fun known(word: String) = typing.knownWord(word)
@@ -23,10 +25,10 @@ class EngineWords(private val typing: SwipeTyping, private val favourite: (Strin
         val generation = typing.learningGeneration()
         typing.recognise(swipe, context, personalise, object : SwipeTyping.Callback {
             override fun result(words: Array<String>, elapsed: Long, error: String?) =
-                result(Words.Recognition(Favourites.first(words.toList(), favourite), null))
+                result(Words.Recognition(Favourites.first(words.toList(), favourite, exact), null))
 
             override fun result(words: Array<String>, elapsed: Long, error: String?, prediction: SwipeTyping.Prediction) =
-                result(Words.Recognition(Favourites.first(words.toList(), favourite),
+                result(Words.Recognition(Favourites.first(words.toList(), favourite, exact),
                     if (personalise) Learning(prediction, generation) else null, prediction))
         })
     }
@@ -35,7 +37,7 @@ class EngineWords(private val typing: SwipeTyping, private val favourite: (Strin
         // Only the completions of a word being typed are similar words. The next words after a space are not.
         val inWord = TypedPredictions.prefix(before).isNotEmpty()
         typing.complete(before, cancelled, sentenceCapitalisation) { words, _, _ ->
-            if (!cancelled.get()) result(if (inWord) Favourites.first(words.toList(), favourite) else words.toList())
+            if (!cancelled.get()) result(if (inWord) Favourites.first(words.toList(), favourite, exact) else words.toList())
         }
     }
 

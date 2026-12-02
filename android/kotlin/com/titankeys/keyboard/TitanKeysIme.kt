@@ -985,7 +985,7 @@ class TitanKeysIme : InputMethodService() {
         touchpad = Touchpad(getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
         editor = ConnectionEditor(::getCurrentInputConnection, ::getCurrentInputEditorInfo,
             { delay, action -> main.postDelayed(action, delay) }, { enterApps })
-        languages = Languages(this, EngineWords(SwipeTyping.get(this), FavouriteWords.get(this)::contains),
+        languages = Languages(this, EngineWords(SwipeTyping.get(this), FavouriteWords.get(this)::contains, FavouriteWords.get(this)::isSpelling),
             { InputMethodList.idOf(currentInputMethodSubtypeOrNull()) }) { inputMethodChanged(it) }
         languages.preparing = { showPreparing(it) }
         languages.warmAtStart()
@@ -2037,6 +2037,7 @@ class TitanKeysIme : InputMethodService() {
             deletes -> Contact.Swipes.DeletesOnly
             else -> Contact.Swipes.Off
         }
+        contact.pickFlicks = field.words && TypingSettings.flickPick(this)
         enterApps = EnterKey.apps(TypingSettings.enterApps(this))
         // English's autocorrect and shorthand are English's own. Other input methods with a word list fix slips on their keys,
         // conservatively, with the same corrector on their own list (LanguageCorrections; owner, 2026-11-17).
@@ -2167,7 +2168,8 @@ class TitanKeysIme : InputMethodService() {
     // so that Shift, Alt and Ctrl show on it and the gestures draw there (issue 45).
     // In an app where the user hid the bar, the strip draws nothing and keeps one pixel, so the keyboard's window stays up: keys,
     // holds, Alt and the panel work as before, and the app never sees the keyboard go away. The panel opens over it as usual.
-    private fun showSuggestions() = barAllowed() && !field.exact
+    // While an engine's code is being built, its row shows wherever the bar is hidden (#135): see [CodeRow].
+    private fun showSuggestions() = CodeRow.barShown(barAllowed(), codeOnBar(), field.exact)
 
     /** The bar may show here: the setting, the empty home search and the apps where the user hid it. */
     private fun barAllowed() = TypingSettings.suggestionBar(this) && (!inLauncher || launcherFieldHasText) && !barHidden
@@ -2528,7 +2530,7 @@ class TitanKeysIme : InputMethodService() {
         // The guide's menu is only for show, but it is the real menu: a word starts not saved, and a word it just saved opens saved
         // again, never back at Save (owner, v5.3).
         val menu = if (inGuide) guideMenus[held.word.lowercase()]?.copy(word = held.word, pressed = null) ?: Strip.Notice.Menu(held.word)
-            else menuFor(held.word)
+            else inStoredCase(held, menuFor(held.word))
         menuWord = held
         strip?.menuMark = -1
         haptics.play(Haptic.MenuOpen)
@@ -2567,6 +2569,18 @@ class TitanKeysIme : InputMethodService() {
         return Strip.Notice.Menu(word, step)
     }
 
+    /**
+     * [menu] with [held]'s word in the case it's kept in at the menu's step (owner, 2026-12-01, #136: "make sure that the underlined
+     * word or the selected word in the menu has the right capitalization of what's gonna be stored"): not saved shows what Save
+     * keeps ([keptCase]), saved what Favourite keeps ([favouriteCase]), and a favourite its kept spelling.
+     */
+    private fun inStoredCase(held: HeldWord, menu: Strip.Notice.Menu): Strip.Notice.Menu = menu.copy(word = when (menu.step) {
+        MenuKeys.Step.New -> keptCase(held)
+        MenuKeys.Step.Saved -> favouriteCase(held)
+        MenuKeys.Step.Favourite -> FavouriteWords.get(this).spelling(held.word) ?: held.word
+        MenuKeys.Step.Blocked -> held.word
+    })
+
     /** Where the menu last moved each word, in lowercase, until the engine has done it too. See [menuFor]. */
     private val pendingWords = HashMap<String, MenuKeys.Step>()
 
@@ -2584,7 +2598,7 @@ class TitanKeysIme : InputMethodService() {
         main.post {
             pendingWords.remove(held.word.lowercase())
             haptics.play(Haptic.WordNotSaved)
-            if (menuWord === held) strip?.notice = menuFor(held.word)
+            if (menuWord === held) strip?.notice = inStoredCase(held, menuFor(held.word))
         }
     }
 
@@ -2593,7 +2607,7 @@ class TitanKeysIme : InputMethodService() {
         val menu = strip?.notice as? Strip.Notice.Menu ?: return
         if (menuWord !== held) return
         val next = MenuKeys.press(menu.step, button)
-        val pressed = Strip.Notice.Menu(held.word, next, button)
+        val pressed = Strip.Notice.Menu(held.word, next, button).let { if (inGuide) it else inStoredCase(held, it) }
         strip?.notice = pressed
         if (inGuide) guideMenus[held.word.lowercase()] = pressed
     }
@@ -2843,7 +2857,7 @@ class TitanKeysIme : InputMethodService() {
 
     /** Makes the word a favourite: first among similar words. The menu stays open, with I spent. */
     private fun favouriteWord(held: HeldWord) {
-        if (!FavouriteWords.get(this).add(held.word)) {
+        if (!FavouriteWords.get(this).add(favouriteCase(held))) {
             haptics.play(Haptic.WordNotSaved)
             return
         }
@@ -2891,6 +2905,16 @@ class TitanKeysIme : InputMethodService() {
     private fun keptCase(held: HeldWord): String {
         val text = currentInputConnection?.getTextBeforeCursor(SENTENCE_REACH + held.word.length + held.typed.length + 2, 0)
         return WordCase.kept(held.word, WordCase.before(text, held.word, held.typed.length), modifiers.shift != Modifiers.Level.Off)
+    }
+
+    /**
+     * [held]'s word in the case a favourite keeps it in (owner, 2026-12-01, #136): its capitals only when they belong to the word,
+     * a dictionary name as the dictionary has it. See [WordCase.favourite].
+     */
+    private fun favouriteCase(held: HeldWord): String {
+        val text = currentInputConnection?.getTextBeforeCursor(SENTENCE_REACH + held.word.length + held.typed.length + 2, 0)
+        val name = if (otherLearning() == null) SwipeTyping.get(this).properName(held.word.lowercase()) else null
+        return WordCase.favourite(held.word, WordCase.before(text, held.word, held.typed.length), name)
     }
 
     /**
@@ -4078,6 +4102,11 @@ class TitanKeysIme : InputMethodService() {
         when (outcome) {
             is Contact.Outcome.Swipe -> {
                 showStripAfterBack()
+                // A flick up picks the bar's word above it (#118): only the three words, never a picker's row or a panel.
+                if (outcome.picks >= 0) {
+                    if (!altOrPanel && openPicker() == null && showSuggestions()) strip?.pickByFlick(outcome.picks)
+                    return
+                }
                 if (!altOrPanel && !outcome.deletesWord && pageChoices(outcome.points)) return
                 // The switcher, the accents or the bigger menu is open: a swipe there types and deletes nothing.
                 if (Overlays.stopsSwipes(openOverlay)) return
@@ -4383,6 +4412,7 @@ class TitanKeysIme : InputMethodService() {
         }
         strip?.pickerMark = -1
         strip?.notice = open.notice
+        strip?.showSuggestions = showSuggestions()
         updateKeyWatch()
         setPaging()
     }
@@ -4417,6 +4447,7 @@ class TitanKeysIme : InputMethodService() {
             reofferingBar = true
             try { offerBarWords(barWords) } finally { reofferingBar = false }
         }
+        strip?.showSuggestions = showSuggestions()
     }
 
     /** [closePicker] is giving the bar's words back to the engine's row: a row that closes again meanwhile doesn't ask twice. */
@@ -4468,12 +4499,22 @@ class TitanKeysIme : InputMethodService() {
         val printed = printedLetter(letter.keyCode)
         val choices = languages.current.accentsOf(printed, heldShift)
         if (choices.isEmpty()) return
-        val row = HeldRow(choices, HeldRow.symbol(letter.getUnicodeChar(KeyEvent.META_ALT_ON)), printed.uppercase())
+        val plain = languages.current.letter(printed, heldShift) ?: printed.toString().let { if (heldShift) it.uppercase(languages.current.javaLocale) else it }
+        val row = HeldRow(choices, HeldRow.symbol(letter.getUnicodeChar(KeyEvent.META_ALT_ON)), printed.uppercase(), plain)
         haptics.play(Haptic.HeldSymbol)
         val first = row.first
-        if (pendingInput.isNotEmpty()) enqueue { composer.replaceLetter(first, keep = true) } else composer.replaceLetter(first, keep = true)
+        // A swap that didn't happen marks nothing: the row never claims a choice the field hasn't got (#140).
+        val swap = { composer.replaceLetter(first, keep = true) { swapped -> if (!swapped) heldRowUnswapped(row) } }
+        if (pendingInput.isNotEmpty()) enqueue { swap() } else swap()
         showPicker(LanguagePicker.Accents(row))
         heldRowKey = letter.keyCode
+    }
+
+    /** The hold's swap to [row]'s first choice didn't happen: the row, if it's still open, shows nothing marked (#140). */
+    private fun heldRowUnswapped(row: HeldRow) {
+        row.unmark()
+        val open = openPicker() as? LanguagePicker.Accents ?: return
+        if (open.row === row) showPicker(LanguagePicker.Accents(row))
     }
 
     /** The held letter whose row is open, until its release; -1 when none is held. */
@@ -4568,13 +4609,22 @@ class TitanKeysIme : InputMethodService() {
         return false
     }
 
-    /** An item of a held letter's row, by a touch or a key under it while held: it takes the place of the one in the field. */
+    /**
+     * An item of a held letter's row, by a touch or a key under it while held: it takes the place of the one in the field, and
+     * the row closes (owner, 2026-12-01, #140). The one already in the field stays, typed now if it went missing.
+     */
     private fun pickHeld(open: LanguagePicker.Accents, choice: Int) {
         haptics.play(Haptic.MenuPress)
-        if (choice == open.row.current) return
-        val item = open.row.pick(choice) ?: return
-        if (pendingInput.isNotEmpty()) enqueue { composer.replaceLetter(item, keep = true) } else composer.replaceLetter(item, keep = true)
-        open.row.picked = true
+        val row = open.row
+        val already = row.inField(choice)
+        // What the field should end with now: the marked item, or the plain letter when the hold's swap didn't happen.
+        val was = row.items.getOrNull(row.current) ?: row.plain
+        val item = row.pick(choice) ?: return
+        val put = {
+            if (already) composer.ensureLetter(item, row.plain)
+            else composer.replaceLetter(item, keep = true) { swapped -> if (!swapped) composer.ensureLetter(item, was) }
+        }
+        if (pendingInput.isNotEmpty()) enqueue { put() } else put()
         // A pick closes the row: at once after the lift, or at the lift while the letter is still held.
         if (open.row.held) showPicker(LanguagePicker.Accents(open.row)) else closePicker()
     }
@@ -4590,7 +4640,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     private fun pick(open: LanguagePicker, choice: Int) {
-        // A held letter's row stays open for another change of mind, until the next key (#107).
+        // A held letter's row closes on any pick (#140).
         if (open is LanguagePicker.Accents) {
             pickHeld(open, choice)
             return

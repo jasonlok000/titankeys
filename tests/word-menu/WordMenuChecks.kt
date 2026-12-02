@@ -878,6 +878,14 @@ private fun theKeyboardMakesTheseCalls() {
         // The case a saved word is kept in is its own, not the sentence start's, Shift's or Caps Lock's (owner, 2026-11-13).
         "typing.addWord(keptCase(held)) { error ->",
         "return WordCase.kept(held.word, WordCase.before(text, held.word, held.typed.length), modifiers.shift != Modifiers.Level.Off)",
+        // A favourite keeps its own capitals only when they belong to the word, and the menu shows the case each step keeps (#136).
+        "if (!FavouriteWords.get(this).add(favouriteCase(held))) {",
+        "return WordCase.favourite(held.word, WordCase.before(text, held.word, held.typed.length), name)",
+        "MenuKeys.Step.New -> keptCase(held)",
+        "MenuKeys.Step.Saved -> favouriteCase(held)",
+        "MenuKeys.Step.Favourite -> FavouriteWords.get(this).spelling(held.word) ?: held.word",
+        "else inStoredCase(held, menuFor(held.word))",
+        "val pressed = Strip.Notice.Menu(held.word, next, button).let { if (inGuide) it else inStoredCase(held, it) }",
         "SwipeTyping.get(this).unsaveWord(held.word) { error ->",
         "SwipeTyping.get(this).blockWord(held.word, held.typed) { error ->",
         "SwipeTyping.get(this).unblockWord(held.word) { error ->",

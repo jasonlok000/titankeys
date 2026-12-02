@@ -1,7 +1,7 @@
 import { Screen, useAction, useSnapshot } from "ink";
 import { Toggle } from "../../lib/app-haptics";
 import { state, update } from "../../lib/titankeys";
-import { deleteFlickLabel, doubleSpaceLabel, tripleSpaceLabel } from "../../lib/setting-names";
+import { deleteFlickLabel, doubleSpaceLabel, flickPickLabel, flickPickNote, tripleSpaceLabel } from "../../lib/setting-names";
 import { useOpened } from "../../lib/notice-rows";
 import { withNew } from "../../lib/new-settings";
 
@@ -23,5 +23,8 @@ export default function Gestures() {
       onChange={tripleSpaceSelect => save.run({ tripleSpaceSelect })} />
     <Toggle label={deleteFlickLabel} subtitle={fresh("deleteFlick")} value={settings.deleteFlick}
       onChange={deleteFlick => save.run({ deleteFlick })} />
+    {/* Off to start (#118): a quick flick up picks a bar word; with swipe typing on it starts on the bottom row. */}
+    <Toggle label={flickPickLabel} subtitle={flickPickNote(settings.swipeTyping)} value={settings.flickPick}
+      onChange={flickPick => save.run({ flickPick })} />
   </Screen>;
 }

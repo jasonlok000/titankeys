@@ -338,11 +338,15 @@ enum class HoldKind {
 /**
  * A held letter's row on the bar (owner, 2026-11-22, #107: "yea i think abc"). At the hold time the letter it typed becomes
  * [items]' first, the commonest, whether the key has one choice or several. The row shows the key's choices, then the key's
- * own printed [symbol], the one hold for symbols types; never the plain letter. It stays after the lift, with no timeout: a
- * touch on the screen on an item puts it in place of the one typed, and the row stays for another change of mind. The next
- * key closes it and does what it always does. While the letter is still held, a key under an item picks it too.
+ * own printed [symbol], the one hold for symbols types; never the plain letter. It stays after the lift, with no timeout. Any
+ * touch on an item closes it (owner, 2026-12-01, #140): another item takes the place of the one typed, the one already typed
+ * stays (and is typed if it went missing). The next key closes it and does what it always does. While the letter is still
+ * held, a key under an item picks it too, and the row closes when the letter comes up.
+ *
+ * [plain] is what the key typed before the hold, which the hold's swap replaces: when that swap didn't happen, a pick takes
+ * its place instead.
  */
-class HeldRow(choices: List<String>, symbol: String?, held: String) {
+class HeldRow(choices: List<String>, symbol: String?, held: String, val plain: String? = null) {
     /**
      * The choices, most common first, then the key's symbol, never one twice. An `im.json` never holds a key's own letter
      * (tests/languages), so the plain letter is never here.
@@ -354,7 +358,10 @@ class HeldRow(choices: List<String>, symbol: String?, held: String) {
     }
     /** Each item's key column, centred over the held key, between W and O. */
     val columns: List<Int> = Picker.accentColumns(items.size, Picker.anyColumn(held))
-    /** The item in the field now: the hold types the first. */
+    /**
+     * The item in the field now: the hold types the first. -1 when the hold's swap didn't happen, so the row never marks an
+     * item the field hasn't got (#140).
+     */
     var current = 0
         private set
     /** Whether the held letter is still down. Only then does a key under an item pick it. */
@@ -372,13 +379,22 @@ class HeldRow(choices: List<String>, symbol: String?, held: String) {
         held = false
     }
 
+    /** The hold's swap didn't happen (the app hadn't caught up, or the letter wasn't last): the field has the plain letter. */
+    fun unmark() {
+        current = -1
+    }
+
+    /** Whether item [index] is the one the field already has: a pick of it only closes the row (#140). */
+    fun inField(index: Int) = index >= 0 && index == current
+
     /**
      * A touch on the screen on item [index] (or a key under it while the letter is held): the text that takes the place of
-     * the one in the field, or null for no item. The row stays open.
+     * the one in the field, or null for no item. Any pick closes the row (#140): at once after the lift, or at the lift.
      */
     fun pick(index: Int): String? {
         val item = items.getOrNull(index) ?: return null
         current = index
+        picked = true
         return item
     }
 

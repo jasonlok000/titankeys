@@ -37,6 +37,20 @@ test("the code floats over the app, above the bar's left edge, only while a code
   expect(strip).not.toContain("CODE_TAB");
 });
 
+test("the key preview reads clearly on black, in light grey with its dotted underline (#153)", () => {
+  const line = body(strip, "drawCodeLine");
+  expect(line).toContain("codeText.color = NEXT_KEY_COLOUR");
+  expect(line).toContain("nextKeyLine.color = codeText.color");
+  expect(line).toContain("DashPathEffect");
+  const hex = strip.match(/const val NEXT_KEY_COLOUR = 0xFF([0-9A-F]{6})\.toInt\(\)/)![1];
+  const level = parseInt(hex.slice(0, 2), 16);
+  expect(hex).toBe(hex.slice(0, 2).repeat(3));
+  // Contrast against black at least 7 to 1, and still darker than the typed code's white.
+  const linear = (c: number) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  expect((linear(level) + 0.05) / 0.05).toBeGreaterThan(7);
+  expect(level).toBeLessThan(0xE0);
+});
+
 test("the mark sits over Q and the more cue over P", () => {
   const picker = body(strip, "drawPicker");
   expect(picker).toContain("drawOnKey(canvas, inputMark, ChineseRow.MARK, baseline + StripFit.markOffset(width))");
@@ -255,4 +269,14 @@ test("the mark over Q takes a tap over the choices row too, not only on the idle
   const tap = touch.indexOf("hitsMark(event.x, event.y)");
   expect(tap).toBeGreaterThan(-1);
   expect(tap).toBeLessThan(touch.indexOf("notice is Notice.Picker && pickerTap != null"));
+});
+
+test("while a code is being built, its row shows wherever the bar is hidden (#135, option B)", () => {
+  expect(ime).toContain("private fun showSuggestions() = CodeRow.barShown(barAllowed(), codeOnBar(), field.exact)");
+  // The bar is worked out again as the engine's row changes and as it closes, so it hides again once the code is gone.
+  expect(body(ime, "showPicker")).toContain("strip?.showSuggestions = showSuggestions()");
+  expect(body(ime, "closePicker")).toContain("strip?.showSuggestions = showSuggestions()");
+  // Only the row: a notice takes the whole bar, so no words, starters, chips or clip show with it.
+  expect(strip).toContain("val confirm = (if (demo != null) demoNotice else notice).takeIf { showSuggestions }");
+  expect(strip).toContain("val offer = clip.takeIf { showSuggestions && confirm == null");
 });

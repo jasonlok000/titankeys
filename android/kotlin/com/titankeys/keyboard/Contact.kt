@@ -29,8 +29,9 @@ import kotlin.math.min
 class Contact {
     sealed interface Outcome {
         data class Tap(val key: String, val endedAt: Long) : Outcome
+        /** [picks] is the bar place, 0 the left, that a flick up picks ([PickFlick], #118), or -1 for any other swipe. */
         data class Swipe(val points: List<Sample>, val startedAt: Long, val endedAt: Long,
-                         val deletesWord: Boolean = false, val forPaging: Boolean = false) : Outcome
+                         val deletesWord: Boolean = false, val forPaging: Boolean = false, val picks: Int = -1) : Outcome
     }
 
     private sealed interface State {
@@ -90,6 +91,8 @@ class Contact {
     var swipes = Swipes.WordsAndDeletes
     val wordSwipes get() = (swipes == Swipes.WordsAndDeletes || swipes == Swipes.WordsOnly) && paging == Paging.None
     val deleteFlicks get() = (swipes == Swipes.WordsAndDeletes || swipes == Swipes.DeletesOnly) && paging != Paging.PagesOnly
+    /** Flick up to pick a word, its own setting (#118, off by default): see [PickFlick]. */
+    var pickFlicks = false
 
     /** Whether the current contact could still type, with how far it has moved in key widths. */
     val travel: Float? get() = (state as? State.Touching)?.takeIf { it.counts }?.travel
@@ -267,6 +270,11 @@ class Contact {
                 if (swiped) "a swipe" else if (touching.travel < PAGE_KEYS) "too short (under %.2f keys)".format(PAGE_KEYS) else "too slow"))
             return if (swiped) Outcome.Swipe(points.toList(), first.time, last.time, forPaging = true) else null
         }
+        // A quick straight flick up picks a word on the bar (#118): from the bottom row while swipe typing is on, from anywhere
+        // on the keys while it's off.
+        if (swipe && pickFlicks && !deletes) PickFlick.place(points, anywhere = !wordSwipes)?.let {
+            return Outcome.Swipe(points.toList(), first.time, last.time, picks = it)
+        }
         if (swipe) {
             if (!wordSwipes) return null
             touching.pickup.finish()
@@ -389,5 +397,43 @@ class Contact {
             "restingMillis" to RESTING_MILLIS, "restingKeys" to RESTING_KEYS, "returnMillis" to RETURN_MILLIS, "returnKeys" to RETURN_KEYS,
             "swapMillis" to SWAP_MILLIS, "swapKeys" to SWAP_KEYS, "burstSwaps" to BURST_SWAPS, "burstContactMillis" to BURST_CONTACT_MILLIS,
         )
+    }
+}
+
+/**
+ * Flick up to pick a word (#118, asked for by many, like the phone's stock keyboard): a quick straight flick up on the keys
+ * picks one of the bar's three words, the one above where it started: the left third of the keys picks the left word, the
+ * middle the middle, the right the right.
+ *
+ * With swipe typing it coexists only from the bottom row (Shift, Space, fn...), where word swipes almost never start. Replayed
+ * on the owner's raw logs (6,291 swipes, 3,418 kept words), these rules would have taken 2 kept words as picks from the bottom
+ * row, against 22 (1 in 155) from anywhere on the keys, which is too many. So with swipe typing on, the flick starts on the
+ * bottom row; with it off (and in languages with no swipe typing), it can start anywhere on the keys.
+ */
+object PickFlick {
+    /** The top of the bottom row, in touchpad space. */
+    const val BOTTOM_ROW_TOP = .75f
+    /** At least this far up, in rows. */
+    const val MIN_ROWS = .8f
+    /** At most this far across for each row up, in keys: close to straight up. */
+    const val SLOPE = .4f
+    /** At most this long a path, in keys and rows: a flick, not a word. */
+    const val MAX_PATH_KEYS = 2f
+    /** It gets where it ends within this time. */
+    const val MAX_MILLIS = 200L
+    /** How much longer than a straight line its path may be. */
+    const val WANDER = 1.15f
+
+    /** The bar place (0 the left, 1 the middle, 2 the right, as drawn) that [points] pick, or null when they're no pick flick. */
+    fun place(points: List<Sample>, anywhere: Boolean): Int? {
+        val first = points.firstOrNull() ?: return null
+        val last = points.last()
+        if (!anywhere && first.y < BOTTOM_ROW_TOP) return null
+        val up = (first.y - last.y) * 4
+        val across = (last.x - first.x) * 10
+        if (up < MIN_ROWS || kotlin.math.abs(across) > SLOPE * up) return null
+        val path = points.zipWithNext { a, b -> hypot((b.x - a.x) * 10, (b.y - a.y) * 4) }.sum()
+        if (path > MAX_PATH_KEYS || path > WANDER * hypot(across, up) || flickMillis(points) > MAX_MILLIS) return null
+        return (first.x * 3).toInt().coerceIn(0, 2)
     }
 }

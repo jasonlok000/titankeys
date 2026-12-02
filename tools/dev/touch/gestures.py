@@ -351,8 +351,8 @@ class Script:
         self.lift()
 
     def flick(self, keys=3.2, ms=90.0, hold=0.0):
-        # DeleteSwipe.kt's GUIDE_FLICK_START: on Backspace, in the middle of the delete zone, on the middle row.
-        x0, y = (.875 + .95) / 2, (.25 + .56) / 2
+        # DeleteSwipe.kt's GUIDE_FLICK_START (GUIDE_FLICK_Y): on Backspace, on the middle row's middle.
+        x0, y = (.875 + .95) / 2, .405
         x1 = x0 - keys / 10
         self.touch(x0, y, MOVING_MAJOR[0])
         self.move([(x0, y), (x1, y)], keys / ms)

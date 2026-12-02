@@ -247,7 +247,7 @@ internal object V2 {
             // The held delete's zones, as GuideKeyboardView's drawDeleteZone and drawHoldZones (owner, 2026-11-13): only START is a
             // filled patch; FASTER is an arrow out to the top-speed line; PAUSE is a dashed column the touchpad's full height.
             val corner = dp(8).toFloat()
-            val start = keys.area(.76f, .175f, .95f, .62f)
+            val start = keys.area(.7f, .175f, .95f, .62f)
             g.color = alpha(ORANGE, .2f)
             g.fill(RoundRectangle2D.Float(start.left, top + start.top, start.width, start.height, corner, corner))
             val line = alpha(ORANGE, .7f)
@@ -257,7 +257,7 @@ internal object V2 {
             g.draw(RoundRectangle2D.Float(pause.left, top + pause.top, pause.width, pause.height, corner, corner))
             g.stroke = java.awt.BasicStroke(2f * D, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
             val y = top + keys.y(.5f)
-            val from = keys.x(.76f) - 4f * D
+            val from = keys.x(.7f) - 4f * D
             val to = keys.x(.95f - 5.5f / 10f)
             val head = 7f * D
             g.draw(java.awt.geom.Line2D.Float(from, y, to, y))
@@ -276,7 +276,7 @@ internal object V2 {
                 g.color = ORANGE
                 g.drawString(word, x - g.fontMetrics.stringWidth(word) / 2f, cy + 13f * D * .36f)
             }
-            pill("START", (keys.x(.76f) + keys.x(.87f)) / 2, top + keys.y(.25f))
+            pill("START", (keys.x(.7f) + keys.x(.87f)) / 2, top + keys.y(.25f))
             pill("FASTER", (from + to) / 2, y)
             pill("PAUSE", pause.centreX, top + keys.y(.75f))
         }

@@ -89,13 +89,29 @@ private fun theGuideZoneIsWhereFlicksStart() {
     same(Layout.keyAt(x, y), Layout.BACKSPACE, "The ghost's flick starts on Backspace")
     val ghost = (0..10).map { at(x + (GUIDE_FLICK_END_X - x) * it / 10, y, it * 15L) }
     same(isDeleteWordSwipe(ghost), true, "The ghost's flick is a real delete flick")
-    // Each corner of each box, just inside, starts a flick that deletes; just outside the zone, a flick does not.
+    // Each corner of each box, just inside, starts a flick that deletes; just outside the zone, a flick does not. From above the
+    // middle row, the flick comes down onto it, as a flick from I or O must (#136).
     for ((left, top, right, bottom) in deleteStartBoxes) for ((cx, cy) in listOf(left + .01f to top + .01f, minOf(right, 1f) - .01f to bottom - .01f)) {
-        val stroke = (0..10).map { at(cx - .3f * it / 10, cy, it * 15L) }
+        val end = maxOf(cy, .26f)
+        val stroke = (0..10).map { at(cx - .3f * it / 10, cy + (end - cy) * it / 10, it * 15L) }
         same(startsDeleteFlick(cx, cy), true, "A point just inside the zone can start a flick")
         same(isDeleteWordSwipe(stroke), true, "A flick from just inside the zone at $cx, $cy deletes")
     }
-    same(startsDeleteFlick(.7f, .375f), false, "Left of K is outside the zone")
+    same(startsDeleteFlick(.69f, .375f), false, "Left of K is outside the zone")
+    // The zone is exactly the guide's rectangle (owner, 2026-12-01, #136): K fully, the lower part of I and O, M and Sym.
+    same(deleteStartBoxes.map { it[0] }.min(), guideDeleteBox[0], "The real zone starts as far left as the guide's patch")
+    same(deleteStartBoxes.map { it[1] }.min(), guideDeleteBox[1], "and as high")
+    same(deleteStartBoxes.map { it[3] }.max(), guideDeleteBox[3], "and as low")
+    for ((cx, cy) in listOf(.71f to .3f, .71f to .45f, .72f to .2f, .8f to .2f, .72f to .6f, .85f to .6f))
+        same(startsDeleteFlick(cx, cy), true, "A point of the guide's patch at $cx, $cy starts a flick")
+    same(isDeleteWordSwipe((0..10).map { at(.71f - .3f * it / 10, .375f, it * 15L) }), true, "#136: a flick from K's left part deletes")
+    same(isDeleteWordSwipe((0..10).map { at(.72f - .3f * it / 10, .2f + .06f * it / 10, it * 15L) }), true,
+        "#136: a flick from I's lower part that comes onto the middle row deletes")
+    same(isDeleteWordSwipe((0..10).map { at(.72f - .3f * it / 10, .2f, it * 15L) }), false,
+        "#136: a level stroke along the top row from I stays a word")
+    same(isDeleteWordSwipe((0..10).map { at(.75f - .3f * it / 10, .6f, it * 15L) }), true, "#136: a level flick from M's strip deletes")
+    same(isDeleteWordSwipe((0..10).map { at(.75f - .3f * it / 10, .45f + .2f * it / 10, it * 15L) }), false,
+        "#136: from the inner box a tilted stroke stays a word")
     // The guide always shades the rectangle, and its ghost flick starts where a real flick deletes.
     val (left, top, right, bottom) = guideDeleteBox
     for ((cx, cy, key) in listOf(Triple(.78f, .2f, "I"), Triple(.85f, .2f, "O"), Triple(.78f, .58f, "M"), Triple(.85f, .58f, Layout.SYM)))
@@ -103,7 +119,7 @@ private fun theGuideZoneIsWhereFlicksStart() {
     same(startsDeleteFlick(x, y) && x >= left && y >= top, true, "The ghost's flick starts in both the patch and the real zone")
     // A replay of real swipes said no to the rectangle for the real gesture, so it is off.
     same(DELETE_RECTANGLE, false, "The real delete zone is today's L shape")
-    same(deleteStartBoxes.size, 2, "Two boxes: the right edge and the middle row from K")
+    same(deleteStartBoxes.size, 2, "Two boxes: the right edge and the inner box from K")
     same(isDeleteWordSwipe((0..10).map { at(.85f - .3f * it / 10, .2f, it * 15L) }), false, "A flick from O does not delete")
     if (DELETE_RECTANGLE) {
         // One rectangle as wide and as tall as the old L shape: it takes in the edges of I, O, M and Sym too.
@@ -113,7 +129,7 @@ private fun theGuideZoneIsWhereFlicksStart() {
             same(isDeleteWordSwipe((0..10).map { at(cx - .3f * it / 10, cy, it * 15L) }), true, "A flick from $key deletes")
         }
     }
-    same(isDeleteWordSwipe((0..10).map { at(.7f - .3f * it / 10, .375f, it * 15L) }), false, "A flick from outside the zone does not delete")
+    same(isDeleteWordSwipe((0..10).map { at(.69f - .3f * it / 10, .375f, it * 15L) }), false, "A flick from outside the zone does not delete")
 }
 
 private fun same(actual: Any?, expected: Any?, message: String) {

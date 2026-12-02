@@ -1942,8 +1942,8 @@ private fun noFragmentIsOffered(folder: File) {
 
 /**
  * A held letter with choices (owner, 2026-11-22, #107): the hold types its first choice, whether it has one or several, and
- * the row shows its choices, then the key's own symbol, never the plain letter. The row stays after the lift; a touch on an
- * item swaps it in and the row stays; after the lift every key closes the row and types as itself. Keys with no choices hold
+ * the row shows its choices, then the key's own symbol, never the plain letter. The row stays after the lift; a touch on any
+ * item closes it (#140); after the lift every key closes the row and types as itself. Keys with no choices hold
  * for their symbol, as in English.
  */
 private fun aHeldLetterTypesItsFirstChoice() {
@@ -1962,12 +1962,28 @@ private fun aHeldLetterTypesItsFirstChoice() {
     same("while held, the key under the second item picks it", u.key(Layout.rows[0][u.columns[1]]), 1)
     u.lift()
     check("the row stays after the lift", !u.held && u.items.size == 3)
-    // A touch on the screen swaps the typed item, and the row stays for another change of mind.
+    // A touch on the screen swaps the typed item, and the row closes (owner, 2026-12-01, #140).
+    check("the typed item is in the field", u.inField(0) && !u.inField(1))
+    check("nothing is picked yet", !u.picked)
     same("a touch on ü swaps it in", u.pick(1), "ü")
+    check("any pick closes the row", u.picked)
     same("ü is now the one marked", u.current, 1)
     same("a touch on the symbol swaps that in", u.pick(2), "_")
     same("a touch past the items swaps nothing", u.pick(3), null)
     same("the last swap stays marked", u.current, 2)
+    // A tap on the item already typed closes the row too: it's in the field, so it's only confirmed (#140).
+    val again = HeldRow(es.accentsOf('u', false), "_", "U", "u")
+    check("the default is the one in the field", again.inField(0))
+    same("a tap on the default picks it", again.pick(0), "ú")
+    check("and closes the row", again.picked)
+    same("the plain letter is kept for a swap that didn't happen", again.plain, "u")
+    // The hold's swap didn't happen: nothing is marked, so the row never claims what the field hasn't got.
+    val unswapped = HeldRow(es.accentsOf('u', false), "_", "U", "u")
+    unswapped.unmark()
+    same("a failed swap marks nothing", unswapped.current, -1)
+    check("no item is in the field", unswapped.items.indices.none(unswapped::inField))
+    same("a tap on the default then types it", unswapped.pick(0), "ú")
+    same("and it's marked", unswapped.current, 0)
     // The next key closes the row and types as itself: no key picks after the lift, the ones under the items neither.
     for (column in u.columns) same("after the lift, ${Layout.rows[0][column]} types as itself", u.key(Layout.rows[0][column]), -1)
     same("after the lift, Backspace and every other key close the row", u.key(null), -1)

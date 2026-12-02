@@ -126,6 +126,7 @@ fun main() {
     aLetterThatHasMovedStays()
     exactTyping()
     aClosedFieldIsLetGo()
+    accentRowPicks()
     println("PASS: hold letter checks")
 }
 
@@ -295,4 +296,45 @@ private fun aClosedFieldIsLetGo() {
         System.runFinalization()
     }
     same(closed.get() == null, true, "A field that closed isn't held by the keyboard")
+}
+
+/**
+ * #140, through a real Composer: the hold's swap says whether it happened, and a pick of the accent already in the field leaves
+ * it (types it, in place of the plain letter, if it went missing).
+ */
+private fun accentRowPicks() {
+    val typist = Typist().type("caf")
+    typist.type("e")
+    var swapped: Boolean? = null
+    typist.composer.replaceLetter("é", keep = true) { swapped = it }
+    typist.settle()
+    same(swapped, true, "The hold's swap says it happened")
+    same(typist.text, "café", "The hold typed the first accent")
+    typist.composer.ensureLetter("é", "e")
+    typist.settle()
+    same(typist.text, "café", "A pick of the accent in the field leaves it as it is")
+    typist.composer.replaceLetter("è", keep = true)
+    typist.settle()
+    same(typist.text, "cafè", "A pick of another accent swaps it in")
+
+    // The swap can't happen when the letter isn't the last thing typed: it says so, and nothing changes.
+    val moved = Typist().type("ne")
+    moved.editor.cursor = 1
+    var failed: Boolean? = null
+    moved.composer.replaceLetter("é", keep = true) { failed = it }
+    moved.settle()
+    same(failed, false, "A swap that can't happen says so")
+    same(moved.text, "ne", "and changes nothing")
+
+    // The hold's swap didn't happen: the field still ends with the plain letter, and a pick types the accent in its place.
+    val missing = Typist().type("caf")
+    missing.type("e")
+    missing.composer.ensureLetter("é", "e")
+    missing.settle()
+    same(missing.text, "café", "A missing accent is typed in place of the plain letter")
+    // Nothing to swap and no plain letter at the end: the accent is typed.
+    val bare = Typist().type("ab ")
+    bare.composer.ensureLetter("é", "e")
+    bare.settle()
+    same(bare.text.trimEnd().endsWith("é"), true, "A missing accent with no plain letter before it is typed")
 }

@@ -4,30 +4,45 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * The words made favourites in the word menu, kept in lowercase, so a favourite counts in any case. They are kept beside Blocked
- * words, and go in Back up everything, and come back from Export words' old files: see BackupActivity. See [Favourites].
+ * The words made favourites in the word menu, each in its own spelling (owner, 2026-12-01, #136: "keep the favourites own
+ * spelling"), as [com.titankeys.engine.WordCase.favourite] decides it. A favourite still counts in any case: "may" typed at a
+ * sentence start finds "may". Favourites kept before 3.0.4 are all lowercase. One spelling per word: favouriting another case
+ * of it replaces the one kept. They are kept beside Blocked words, and go in Back up everything, and come back from Export
+ * words' old files: see BackupActivity. See [Favourites].
  */
 class FavouriteWords private constructor(private val preferences: SharedPreferences) {
     @Volatile
-    private var words: Set<String> = preferences.getStringSet(KEY, emptySet()).orEmpty().toSet()
+    private var state = State(preferences.getStringSet(KEY, emptySet()).orEmpty().toSet())
 
-    fun contains(word: String) = word.lowercase() in words
+    /** The spellings, and the same in lowercase, for a match in any case. */
+    private class State(val words: Set<String>) {
+        val keys: Set<String> = words.mapTo(HashSet()) { it.lowercase() }
+    }
 
-    fun all(): Set<String> = words
+    fun contains(word: String) = word.lowercase() in state.keys
+
+    /** Whether [word] is a favourite in exactly this spelling: it beats a case-only twin ([Favourites.first]). */
+    fun isSpelling(word: String) = word in state.words
+
+    /** The spelling [word] is kept in as a favourite, or null when it isn't one. */
+    fun spelling(word: String): String? = state.words.firstOrNull { it.lowercase() == word.lowercase() }
+
+    fun all(): Set<String> = state.words
 
     /** Each of these returns false if the change could not be kept. */
-    fun add(word: String) = change(words + word.lowercase())
+    fun add(word: String) = change(state.words.filterNot { it.lowercase() == word.lowercase() }.toSet() + word)
 
-    fun remove(word: String) = change(words - word.lowercase())
+    fun remove(word: String) = change(state.words.filterNot { it.lowercase() == word.lowercase() }.toSet())
 
-    /** Favourites from an imported file join the ones here. */
-    fun merge(more: Collection<String>) = change(words + more.map { it.trim().lowercase() }.filter { it.isNotEmpty() })
+    /** Favourites from an imported file join the ones here; a word that's here already keeps its spelling. */
+    fun merge(more: Collection<String>) = change(state.words + more.map { it.trim() }.filter { it.isNotEmpty() }
+        .filter { it.lowercase() !in state.keys }.distinctBy { it.lowercase() })
 
     @Synchronized
     private fun change(next: Set<String>): Boolean {
-        if (next == words) return true
+        if (next == state.words) return true
         if (!preferences.edit().putStringSet(KEY, next).commit()) return false
-        words = next
+        state = State(next)
         return true
     }
 

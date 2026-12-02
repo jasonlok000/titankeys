@@ -171,6 +171,7 @@ object RawLog {
         "doubleSpaceCursor" to TypingSettings.doubleSpaceCursor(context),
         "tripleSpaceSelect" to TypingSettings.tripleSpaceSelect(context),
         "deleteFlick" to TypingSettings.deleteFlick(context),
+        "flickPick" to TypingSettings.flickPick(context),
         "swipeTrail" to TypingSettings.swipeTrail(context),
         "symbolsStay" to TypingSettings.symbolsStay(context),
         "emojiStays" to TypingSettings.emojiStays(context),

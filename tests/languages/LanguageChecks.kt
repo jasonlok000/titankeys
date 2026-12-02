@@ -1945,6 +1945,21 @@ private fun practiceOnlyUsesEnabledMethods(folder: File) {
         listOf("en", "ko"))
     same("normal field uses the saved method after practice",
         InputMethodChoice.atFieldStart(index, "en,zh-pinyin", "en", null).id, "en")
+    // Try it with Chinese and Japanese (owner, 2026-12-02): the tried engine's method is on for its box, so Rime keeps its files and
+    // its engine warms and starts; with no variant picked yet the box gets the method's usual one, and the user's choice wins.
+    for (id in listOf("yue-yale", "yue-jyutping", "zh-pinyin", "zh-cangjie", "zh-quick", "zh-zhuyin", "ja")) {
+        val tried = PracticeInputMethod.method(id, index)
+        same("$id can be tried", tried?.id, id)
+        val on = PracticeInputMethod.onWhileTrying(index.on("en"), tried)
+        check("$id's engine warms for its box", WarmEngines.wanted(on).values.any { it.id == id })
+    }
+    same("Cantonese tries in Hong Kong characters", PracticeInputMethod.chineseVariant("yue-yale", ""), "zh_hk")
+    same("Cangjie too", PracticeInputMethod.chineseVariant("zh-cangjie", ""), "zh_hk")
+    same("Quick too", PracticeInputMethod.chineseVariant("zh-quick", ""), "zh_hk")
+    same("Zhuyin in Taiwan's", PracticeInputMethod.chineseVariant("zh-zhuyin", ""), "zh_tw")
+    same("Pinyin in Simplified", PracticeInputMethod.chineseVariant("zh-pinyin", ""), "zh_hans")
+    same("the user's own choice wins", PracticeInputMethod.chineseVariant("zh-pinyin", "zh_tw"), "zh_tw")
+    check("and nothing is tried outside a Try it box until a field says so", PracticeInputMethod.trying == null)
 }
 
 /**

@@ -705,4 +705,24 @@ internal object PracticeInputMethod {
     /** The input methods on while a Try it editor types [tried]: the user's own ([enabled]), and [tried] with them for now. */
     fun onWhileTrying(enabled: List<InputMethodIndex.Entry>, tried: InputMethodIndex.Entry?): List<InputMethodIndex.Entry> =
         if (tried == null || enabled.any { it.id == tried.id }) enabled else enabled + tried
+
+    /**
+     * The input method the Try it editor typing now asks for, or null in any other field. Rime's data copy keeps its files while
+     * it's tried (InputMethodList.rimeSchemasOn): an engine's input method that's off had none, so Rime didn't start and the box
+     * typed English (owner, 2026-12-02). The next field clears it, and Rime's next start lets the files go again.
+     */
+    @Volatile var trying: String? = null
+
+    /**
+     * How Chinese characters come out in a Try it box: the user's choice ([setting]), or, with none picked yet, the usual one
+     * for the tried input method, so the box types characters at once instead of asking for a choice in Settings first:
+     * Hong Kong for Cantonese, Cangjie and Quick, Taiwan for Zhuyin, Simplified for Pinyin. Only for that box: nothing is saved.
+     */
+    fun chineseVariant(tried: String, setting: String): String = setting.ifEmpty {
+        when {
+            tried.startsWith("yue-") || tried == "zh-cangjie" || tried == "zh-quick" -> "zh_hk"
+            tried == "zh-zhuyin" -> "zh_tw"
+            else -> "zh_hans"
+        }
+    }
 }

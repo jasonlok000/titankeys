@@ -5,6 +5,11 @@ the 2.1 milestone is closed. The 2.1 list is [todo-2.1.md](todo-2.1.md), kept as
 [owner-decisions-2.1.md](owner-decisions-2.1.md), under "3.0". The orchestrating session keeps this list up to date, checked
 against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 
+## Launch prep (owner, 2026-12-03: "mark it as all verified ... then prep for launch")
+- **Verified (owner, 2026-12-03):** TitanKeys 3.0.4 and TitanTools 1.2.0 as on the phone, the hands-only checks included (real keys on step 2, Back and Square, volume, side button, the backlight switch no longer stuck on Starting…).
+- TitanKeys 3.0.4: rc-304 adds 65e579b1 (Swiping is English only stays on TitanKeys notifications after its one bubble). The signed normal build is back on the phone; the earlier full build (81) predates 65e579b1, so final304.sh runs again before play304i.sh. The Play internal upload waits for the owner's go; signing and publishing stay with the owner. The site's manifest removal (6a9e765a) is live only once rc-304 reaches main.
+- TitanTools 1.2.0 (versionCode 49): tt-round2 through 093436c, fast-forwarded into local main (not pushed). Hold a key redesigned (Home switch, its own settings page, one step 1 list, step 2 per mockup D with F's words, Confirm, pick from a list, Trigger it with other apps, "Set it up natively instead"), helpers renamed (TT - Close app, TT - Widget button N, 1.0.1), the backlight's lost refresh and stop race fixed. GitHub release per docs/releasing.md is the owner's.
+
 ## 3.0.4 candidate (overnight 2026-12-02, branch `rc-304`, not pushed)
 - All 3.0.4 issues built by six workers (W1 typing, W2 keys/fields, W3 bar/pickers, W4 notices/settings, W5 reports/site/French, W6 lag/Sharing/Back), merged into `rc-304`, verify PASS (Debug build + 59 suites). Version 3.0.4 (79, Play 80), notes written (drafts for F).
 - Signed release APK built (NightKeys key) and hand-installed on the owner's phone (3.0.4, 79). Play bundle 80 built; **upload to internal refused: Play needs the foreground-service declaration** (screen recording, #139) in Play Console: owner's step, then rerun `.dev/phone-tools/play304i.sh`.

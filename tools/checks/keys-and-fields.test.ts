@@ -158,7 +158,23 @@ test("#185: the same box started again a moment after TitanKeys was up in it doe
 });
 
 test("#177: a key press takes a lifted swipe's trail off the bar at once", () => {
-  expect(body("private fun keyDown(keyCode: Int, event: KeyEvent): Boolean")).toContain("if (!touchpad.isGestureKey(event)) strip?.gesture?.keyPressed()");
+  const down = body("private fun keyDown(keyCode: Int, event: KeyEvent): Boolean");
+  const pressed = down.indexOf("if (!touchpad.isGestureKey(event) && strip?.gesture?.keyPressed() == true) {");
+  expect(pressed).toBeGreaterThan(-1);
+  // Every key clears it: the call comes before the first path that takes a key and returns.
+  expect(pressed).toBeLessThan(down.indexOf("return"));
+  // The touch that carried the trail on and pressed the key draws no more of it, until the next touch lands.
+  expect(down.slice(pressed)).toMatch(/^[^}]*swipeCarried = false\s+touchPressedKey = true/);
+  expect(body("private fun showSwipe()")).toContain("if (touchPressedKey || inPractice ||");
+  const motion = body("private fun motion(event: MotionEvent)");
+  expect(motion.indexOf("touchPressedKey = false")).toBeGreaterThan(motion.indexOf("MotionEvent.ACTION_DOWN -> {"));
+  expect(motion.indexOf("touchPressedKey = false")).toBeLessThan(motion.indexOf("cursor.resume(first"));
+  // Every key reaches keyDown: the Back service's watch hands the keys it takes to onKeyDown, which always goes through keyDown.
+  expect(body("private fun timedKeyDown(keyCode: Int, event: KeyEvent): Boolean")).toContain("return keyDown(keyCode, event)");
+  const display = read("android/kotlin/com/titankeys/keyboard/GestureDisplay.kt");
+  // A carried touch is a press by how far it went from its landing, not by how many points it added.
+  expect(display).toContain("val press = !leaving && carried && carryReach < PRESS_REACH");
+  expect(display).not.toContain("drawnSinceCarry");
 });
 
 test("#134 and #148: the settings, their defaults and where they show", () => {

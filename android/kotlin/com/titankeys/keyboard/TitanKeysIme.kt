@@ -3552,6 +3552,7 @@ class TitanKeysIme : InputMethodService() {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val first = samples.firstOrNull() ?: Sample(Float.NaN, Float.NaN, event.eventTime)
+                touchPressedKey = false
                 haptics.begin(samples.firstOrNull())
                 // Each stroke hits its own wall.
                 deleteWall.left()
@@ -3693,6 +3694,8 @@ class TitanKeysIme : InputMethodService() {
     private var swipeShown = 0
     /** This touch carries on the last swipe, so its points add to that swipe's path from the start. */
     private var swipeCarried = false
+    /** This touch had carried on the last swipe, then pressed a key, which took the path away: it draws none again (#177). */
+    private var touchPressedKey = false
 
     /**
      * The strip shows a word swipe's path as it goes. A touch that hasn't gone far enough to be a swipe shows nothing, and neither
@@ -3705,7 +3708,7 @@ class TitanKeysIme : InputMethodService() {
         val travel = contact.travel
         val first = points.firstOrNull()
         val far = swipeCarried && gesture.swiping || travel != null && travel >= Contact.SWIPE_KEYS
-        if (inPractice || !swipeTrail || !contact.wordSwipes || altOrPanel || travel == null || !far || first == null
+        if (touchPressedKey || inPractice || !swipeTrail || !contact.wordSwipes || altOrPanel || travel == null || !far || first == null
             || startsDeleteFlick(first.x, first.y) && (isDeleteWordSwipe(points) || flickCrunch.mayBeFlick) || pickFeel.showing) {
             gesture.swipeCancelled()
             swipeShown = 0
@@ -5718,8 +5721,12 @@ class TitanKeysIme : InputMethodService() {
         if (event.repeatCount == 0 && !touchpad.isGestureKey(event)) closeLiftedRow()
         interruptGesture()
         strip?.gesture?.glowOff()
-        // A key press takes a lifted swipe's trail off the bar at once, no fade (#177).
-        if (!touchpad.isGestureKey(event)) strip?.gesture?.keyPressed()
+        // A key press takes a lifted swipe's trail off the bar at once, no fade (#177): every key from the keyboard, as this runs
+        // before any path below takes the key. A touch that carried the trail on and pressed this key draws nothing more.
+        if (!touchpad.isGestureKey(event) && strip?.gesture?.keyPressed() == true) {
+            swipeCarried = false
+            touchPressedKey = true
+        }
         wakeIdleBar()
         // A guide slide that doesn't teach this key yet: it does nothing at all, and its release is kept too.
         // With the word menu open, the keys press its buttons, never type: the menu's own handling below decides.

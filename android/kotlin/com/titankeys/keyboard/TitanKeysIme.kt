@@ -1711,7 +1711,9 @@ class TitanKeysIme : InputMethodService() {
 
     /** With no field, a hide takes only the window away. Android's own would also turn the status off. See [TouchpadHold]. */
     override fun hideWindow() {
-        if (!TouchpadHold.keepsStatus(holdWanted(), inputViewShown)) {
+        val keeps = TouchpadHold.keepsStatus(holdWanted(), inputViewShown)
+        hideAsked()
+        if (!keeps) {
             // A window that Android took away underneath, as when Android Auto connects, can't be resized as it hides (#141).
             try {
                 super.hideWindow()
@@ -1724,6 +1726,37 @@ class TitanKeysIme : InputMethodService() {
         closePanel()
         holdWindow()
     }
+
+    /**
+     * Android hides the keyboard: an app asked (Google Maps' HIDE_SOFT_INPUT), or the keyboard itself did. Any show still on its way
+     * goes, the fallback that shows the window 300 ms after a show included: Maps hid the keyboard before its window was even up,
+     * so no window hid, nothing cancelled that fallback, and 0.3 s later TitanKeys showed itself over Maps' hide (#189, the show/hide
+     * watch at 14:20: HIDE_SOFT_INPUT from Maps, then SHOW_SOFT_INPUT_FROM_IME 0.33 s later). An app's own hide keeps its box
+     * hidden ([AppHide]); only a late hide from the app before, just after a box of another app started, is shown over as before.
+     */
+    private fun hideAsked() {
+        if (!editing || field.exact) return
+        cancelShowStrip()
+        if (staleHide()) {
+            main.post(showStrip)
+            return
+        }
+        if (AppHide.isAppsOwn(editing, field.exact, hiddenByBack || waitingToType, recycling || recycleAwaitsHide, stale = false)) {
+            currentInputEditorInfo?.let { appHide.hid(it.packageName, it.fieldId, SystemClock.uptimeMillis()) }
+            hiddenByBack = true
+            keyAudit("The app hid the keyboard itself: it stays hidden in this box until a key or a tap")
+            // With Scroll assistant off the hold comes, with no bar (#191); posted, as the hide is still under way.
+            main.post { updateHold() }
+        }
+    }
+
+    /** A hide just after a box of another app started, with nothing typed: the app before's late hide, not this box's. */
+    private fun staleHide() = editing && !typedInField && SystemClock.uptimeMillis() - fieldStartedAt < STALE_HIDE_MILLIS &&
+        startedFrom != currentInputEditorInfo?.packageName
+
+    /** The app of the box before this one, as this box started: see [staleHide]. */
+    private var startedFrom: String? = null
+    private var lastBoxApp: String? = null
 
     /** Ends the held status and Android's back handler with it. A hide from Android keeps them, so this does not go through [hideWindow]. */
     private fun hideHeldWindow() {
@@ -2079,6 +2112,8 @@ class TitanKeysIme : InputMethodService() {
         if (!restarting) {
             typedInField = false
             fieldStartedAt = SystemClock.uptimeMillis()
+            startedFrom = lastBoxApp
+            if (editing) lastBoxApp = info.packageName
             if (editing && fieldStartedAt - keyToAppAt < KEY_TWICE_MILLIS)
                 keyAudit("A field started ${fieldStartedAt - keyToAppAt} ms after a key went to the app with no field (${info.packageName})")
             // Apps also restart input on the field that stays, so only a new start ends what Back did; not one of the box the app
@@ -2482,7 +2517,7 @@ class TitanKeysIme : InputMethodService() {
         // A delayed hide from the previous app arrives just after this field starts. A later hide, or one
         // after you have typed, is the app's own, such as a tap outside the field or a Done key.
         cancelShowStrip()
-        val stale = editing && !typedInField && SystemClock.uptimeMillis() - fieldStartedAt < STALE_HIDE_MILLIS
+        val stale = staleHide()
         if (stale) {
             main.post(showStrip)
         } else if (AppHide.isAppsOwn(editing, field.exact, hiddenByBack || waitingToType, recycled, stale)) {

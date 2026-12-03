@@ -247,12 +247,20 @@ class Composer(
     /** A word that Backspace put back, until the next word shows whether the user kept it. */
     private var restoredWord: String? = null
     /** A typed or swiped word that only the words after it can give its apostrophe ("its" for "it's"), from [start] in the field. */
-    private class ApostropheTarget(val word: String, var start: Int) {
+    private class ApostropheTarget(val word: String, var start: Int, var context: String, var whole: Boolean) {
         /** The model is working on this word now. */
         var asking = false
-        /** How many of the model's answers came too late, after the next key (#105). */
+        /** How many times the words after it changed before its answer could go in (#105). */
         var late = 0
+        /** The model's answer, kept until the text allows it to go in ([checkApostrophes]). */
+        var answer: ApostropheAnswer? = null
     }
+    /** The model's [fixed] form for a waiting word, or null to keep it, asked with the words [after] it. */
+    private class ApostropheAnswer(val after: String, val fixed: String?)
+    /** Waiting words decided or let go, by the text before them and the word, so [catchUpApostrophes] doesn't ask again. */
+    private val decidedTargets = ArrayDeque<String>()
+    /** An edit went to an app whose text hadn't changed yet when it was read back (Compose): looked at again once it has. */
+    private var appBehind = false
     /** Typed and swiped words waiting for the words after them, oldest first. */
     private val apostropheTargets = ArrayList<ApostropheTarget>()
     /** An unknown typed word. The next word can still change it, so it is learned after that. */
@@ -418,6 +426,9 @@ class Composer(
         reset(predicts = false)
         lookAlikeChangedAt = -1
         movableMark = null
+        apostropheTargets.clear()
+        decidedTargets.clear()
+        appBehind = false
         identity = next
         // Another field, or a password, starts with nothing remembered.
         val owner = next?.let { it.packageName to it.fieldId }
@@ -511,7 +522,7 @@ class Composer(
         awaitingNextWord = null
         expectedSelections.clear()
         settleTypedWords()
-        apostropheTargets.clear()
+        // Waiting words stay: each is found again by its text ([locate]), and let go only when a text up to date no longer has it.
         if (predicts) predict()
         notifyInputIdle()
     }
@@ -550,6 +561,8 @@ class Composer(
         if (ours >= 0 && updated == selection && anchor != null && snapshot() == anchor) {
             repeat(ours + 1) { expectedSelections.removeFirst() }
             selectionConfirmed = true
+            // The app has every edit now: a waiting word can be decided, or its answer go in, at once (owner, 2026-12-02).
+            if (expectedSelections.isEmpty() && apostropheTargets.isNotEmpty()) later(0) { checkApostrophes() }
             return false
         }
         if (updated == selection && expectedSelections.isEmpty() && (anchor == null || snapshot() == anchor)) return false
@@ -1345,6 +1358,11 @@ class Composer(
             }
             editSnapshot = actual
             expectedSelections.clear()
+            if (appBehind) {
+                appBehind = false
+                catchUpApostrophes(actual)
+            }
+            checkApostrophes()
             result(true)
             recogniseNext()
             if (predictNow) predict() else predictLater()
@@ -1661,6 +1679,9 @@ class Composer(
             if ((anchor.after?.length ?: 0) < AFTER_CONTEXT_LENGTH) actualAfter == requestedAfter
             else actualAfter.startsWith(requestedAfter)
         if (!beforeMatches || !afterMatches) {
+            // The text read back is the one before the edit: an app that shows edits later (Compose). Once its state is read,
+            // the words that may want an apostrophe are looked at again ([catchUpApostrophes]).
+            if (actualBefore == anchor.before && actualAfter == anchor.after) appBehind = true
             // Filters may have accepted only part of the requested text. Retain the actual edit,
             // discard its evidence and dependent input, and recover the app's real cursor.
             remembered.clear()
@@ -2051,6 +2072,8 @@ class Composer(
         val anchor = snapshot()
         val before = anchor.before ?: return
         if (before.endsWith(mark)) awaitApostropheAt(word, before.length - mark.length - word.length, anchor)
+        // An app that hasn't shown the mark yet (Compose): the word ends the text read.
+        else if ((expectedSelections.isNotEmpty() || appBehind) && before.endsWith(word)) awaitApostropheAt(word, before.length - word.length, anchor)
     }
 
     /**
@@ -2067,12 +2090,16 @@ class Composer(
     private fun awaitApostropheAt(word: String, start: Int, anchor: Snapshot) {
         val corrector = corrector() ?: return
         val before = anchor.before ?: return
-        if (!anchor.available || anchor.selected || !anchor.knownSelection) return
+        if (!anchor.available || anchor.selected) return
         if (start < 0 || !before.regionMatches(start, word, 0, word.length) || start > 0 && !before[start - 1].isWhitespace()) return
         val textBefore = before.substring(0, start)
         protectAt(anchor, before.length - start)
         if (intended(textBefore) != null || !corrector.awaitsApostrophe(word, textBefore)) return
-        apostropheTargets += ApostropheTarget(word, anchor.selection.end - (before.length - start))
+        val (context, whole) = contextOf(textBefore)
+        if (apostropheTargets.any { it.word == word && it.context == context }) return
+        // Its place, where the cursor is known: only to tell which waiting words an edit before them changes.
+        val at = if (anchor.knownSelection) anchor.selection.end - (before.length - start) else -1
+        apostropheTargets += ApostropheTarget(word, at, context, whole)
         if (apostropheTargets.size > MAX_APOSTROPHE_TARGETS) apostropheTargets.removeAt(0)
     }
 
@@ -2083,80 +2110,127 @@ class Composer(
      */
     private fun checkApostrophes() {
         if (apostropheTargets.isEmpty()) return
-        val corrector = corrector()
+        val corrector = corrector() ?: return
         val anchor = snapshot()
         val before = anchor.before
-        if (corrector == null || before == null || !anchor.available || anchor.selected || !anchor.knownSelection) {
-            apostropheTargets.clear()
-            return
-        }
+        // A read that failed is no reason to let the words go: they're looked at again with the next text (Compose boxes, as
+        // Claude's and ChatGPT's, answer late and sometimes not at all).
+        if (before == null || !anchor.available || anchor.selected) return
+        // Every edit the keyboard made is in the app's text: what it reads now is what the field holds.
+        val settled = !hasPendingInput && expectedSelections.isEmpty()
         for (target in apostropheTargets.toList()) {
-            val offset = anchor.selection.end - target.start
-            val tail = if (offset > target.word.length && offset <= before.length) before.takeLast(offset) else null
-            if (tail == null || !tail.startsWith(target.word) || tail.length < before.length && !before[before.length - offset - 1].isWhitespace()) {
-                apostropheTargets.remove(target)
+            val offset = locate(target, before)
+            if (offset == null) {
+                // Not found in a text that is up to date: the word changed or went. In one still catching up, wait.
+                if (settled) forget(target)
                 continue
             }
+            val tail = before.takeLast(offset)
             val following = corrector.apostropheFollowing(tail.substring(target.word.length))
             if (following == ApostropheContext.Following.Wait) continue
             if (following !is ApostropheContext.Following.Ready) {
-                apostropheTargets.remove(target)
+                if (settled) forget(target)
                 continue
+            }
+            val answer = target.answer
+            if (answer != null && answer.after != following.after) {
+                // The words it was asked with changed: ask again, a few times at most (#105).
+                target.answer = null
+                if (++target.late > MAX_LATE_ANSWERS) {
+                    forget(target)
+                    fixLog?.invoke("\"${target.word}\" kept: the words after it kept changing")
+                    continue
+                }
+            } else if (answer != null) {
+                // The answer goes in only once the app has every edit the keyboard sent, so the text read is the field's own: a
+                // letter typed while the model worked was lost when an answer went in over a text that didn't have it yet
+                // (owner's phone, ChatGPT, 2026-12-02: "it ate my w"). Until then it waits, and goes in at the app's next report.
+                if (!settled) return
+                forget(target)
+                val fixed = answer.fixed
+                if (fixed != null && fixed != target.word && words.allowed(fixed) && words.fixAllowed(target.word, fixed))
+                    addApostrophe(target, fixed, tail, anchor)
+                else fixLog?.invoke("\"${target.word}\" kept: the model wasn't sure enough, had too few words, or the fix is refused")
+                checkApostrophes()
+                return
             }
             // Its answer is on its way.
             if (target.asking) return
             target.asking = true
             val textBefore = before.dropLast(offset)
-            val current = epoch
             words.background({ corrector.contextApostrophe(textBefore, target.word, following.after, following.marked) }) { fixed ->
                 target.asking = false
-                // Keys came before the answer, but the words it was asked with are still there as they were: the answer holds,
-                // and goes in now. Before, each key made it late again, and a fast word after them let it go: "its not doing well."
-                // kept "its" (owner, 2026-12-02).
-                if ((current != epoch || snapshot() != anchor) && !hasPendingInput && target in apostropheTargets
-                    && corrector() != null) {
-                    val now = snapshot()
-                    val text = now.before
-                    val at = now.selection.end - target.start
-                    val nowTail = if (text != null && now.available && !now.selected && now.knownSelection && at in 1..text.length)
-                        text.takeLast(at) else null
-                    val asked = target.word + following.after
-                    if (nowTail != null && text!!.dropLast(at) == textBefore && nowTail.startsWith(asked)
-                        && (nowTail.length == asked.length || !nowTail[asked.length].isLetterOrDigit())) {
-                        apostropheTargets.remove(target)
-                        if (fixed != null && fixed != target.word && words.allowed(fixed) && words.fixAllowed(target.word, fixed))
-                            addApostrophe(target, fixed, nowTail, now)
-                        else fixLog?.invoke("\"${target.word}\" kept: the model wasn't sure enough, had too few words, or the fix is refused")
-                        checkApostrophes()
-                        return@background
-                    }
-                }
-                if (current != epoch || hasPendingInput || snapshot() != anchor) {
-                    // A key came before the model answered (fast typing): the word keeps waiting and is asked again with the text
-                    // as it is now, not let go (#105). A word the text no longer holds is let go by the next check.
-                    if (target !in apostropheTargets) return@background
-                    if (++target.late > MAX_LATE_ANSWERS) {
-                        apostropheTargets.remove(target)
-                        fixLog?.invoke("\"${target.word}\" kept: the model answered late ${target.late} times")
-                        return@background
-                    }
-                    fixLog?.invoke("\"${target.word}\" answer came after the next key: asked again")
-                    if (!hasPendingInput) checkApostrophes()
-                    return@background
-                }
-                apostropheTargets.remove(target)
-                if (fixed != null && fixed != target.word && words.allowed(fixed) && words.fixAllowed(target.word, fixed)
-                    && corrector() != null) addApostrophe(target, fixed, tail, anchor)
-                else fixLog?.invoke("\"${target.word}\" kept: the model wasn't sure enough, had too few words, or the fix is refused")
-                checkApostrophes()
+                if (target !in apostropheTargets) return@background
+                // Kept with the words it was asked with, and put in as soon as the text allows: at once if nothing was typed
+                // meanwhile, else as the app reports the keys typed since. Never left for the next key (owner, 2026-12-02).
+                target.answer = ApostropheAnswer(following.after, fixed)
+                if (!hasPendingInput) checkApostrophes()
             }
             return
         }
     }
 
+    /**
+     * Where [target]'s word is in [before], the text up to the cursor, as how far from its end: found by the word and the text
+     * just before it, not by a cursor position, as Compose boxes report their cursor late. Null when it isn't there.
+     */
+    private fun locate(target: ApostropheTarget, before: String): Int? {
+        val word = target.word
+        var from = before.length - word.length - 1
+        while (from >= 0) {
+            val at = before.lastIndexOf(word, from)
+            if (at < 0) return null
+            val next = before[at + word.length]
+            val ends = !next.isLetterOrDigit() && next != '\'' && next != '’'
+            val starts = at == 0 || before[at - 1].isWhitespace()
+            val context = before.substring(0, at)
+            if (ends && starts && if (target.whole) context == target.context else context.endsWith(target.context))
+                return before.length - at
+            from = at - 1
+        }
+        return null
+    }
+
+    /** [target] is decided or let go: it no longer waits, and the same word isn't picked up again later ([catchUpApostrophes]). */
+    private fun forget(target: ApostropheTarget) {
+        apostropheTargets.remove(target)
+        decidedTargets.addLast(target.context + "\u0000" + target.word)
+        if (decidedTargets.size > MAX_DECIDED) decidedTargets.removeFirst()
+    }
+
+    /**
+     * The app's text has caught up after edits it hadn't shown when the keyboard read it ([appBehind]): a Space or a mark that
+     * ended a waiting word ("its") then found the word missing, and the word never waited (owner's phone, the Claude app,
+     * 2026-12-02: no fix at all). The last few words are looked at again now, and a word that may want its apostrophe waits.
+     */
+    private fun catchUpApostrophes(anchor: Snapshot) {
+        val before = anchor.before ?: return
+        if (corrector() == null || !anchor.available || anchor.selected) return
+        var end = before.length
+        repeat(CATCH_UP_WORDS) {
+            while (end > 0 && !before[end - 1].isLetterOrDigit()) end--
+            var start = end
+            while (start > 0 && (before[start - 1].isLetterOrDigit() || before[start - 1] == '\'' || before[start - 1] == '’')) start--
+            if (start == end) return
+            // Only a word that has ended: something follows it.
+            if (end < before.length) {
+                val word = before.substring(start, end)
+                val context = before.substring(0, start)
+                val key = contextOf(context).first + "\u0000" + word
+                if (ApostropheContext.isTarget(word) && key !in decidedTargets && apostropheTargets.none { it.word == word && it.context == contextOf(context).first })
+                    awaitApostropheAt(word, start, anchor)
+            }
+            end = start
+        }
+    }
+
+    /** The text before a waiting word that finds it again ([locate]): its last few characters, or all of it when short. */
+    private fun contextOf(textBefore: String) = textBefore.takeLast(CONTEXT_CHARS) to (textBefore.length <= CONTEXT_CHARS)
+
     /** Puts [fixed] in place of [target]'s word at the start of [tail], the text up to the cursor. Backspace straight after puts it back. */
     private fun addApostrophe(target: ApostropheTarget, fixed: String, tail: String, anchor: Snapshot) {
         val replaced = fixed + tail.substring(target.word.length)
+        val laterOffsets = anchor.before?.let { old -> apostropheTargets.map { it to locate(it, old) } }.orEmpty()
         invalidate(false)
         if (!replaceBehind(composition, anchor, EditCause.Autocorrect, tail.length, replaced)) return
         onAutocorrect?.invoke()
@@ -2164,6 +2238,12 @@ class Composer(
         if (field.learning) words.typed(fixed, false)
         val change = fixed.length - target.word.length
         for (later in apostropheTargets) if (later.start > target.start) later.start += change
+        // A waiting word after this one has it in the text it's found by: that text is read again, at the same distance from the
+        // cursor, which the change before it didn't move.
+        snapshot().before?.let { now ->
+            for ((later, offset) in laterOffsets) if (offset != null && offset < tail.length && offset <= now.length)
+                contextOf(now.dropLast(offset)).let { (context, whole) -> later.context = context; later.whole = whole }
+        }
         confirmState(snapshot())
     }
 
@@ -2776,6 +2856,12 @@ class Composer(
         private const val REVIEW_LENGTH = 96
         /** Typed words that wait for their apostrophe at once: "if its your turn" has two. */
         private const val MAX_APOSTROPHE_TARGETS = 3
+        /** Waiting words remembered as decided ([decidedTargets]). */
+        private const val MAX_DECIDED = 16
+        /** How many words back [catchUpApostrophes] looks. */
+        private const val CATCH_UP_WORDS = 3
+        /** How much of the text before a waiting word finds it again ([locate]). */
+        private const val CONTEXT_CHARS = 24
     }
 }
 

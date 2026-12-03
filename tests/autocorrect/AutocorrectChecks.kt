@@ -115,6 +115,19 @@ private class FakeEditor : Editor {
     var unreadable = false
     /** The app refuses each edit. */
     var refuses = false
+    /**
+     * A Compose box, as the Claude app's and ChatGPT's: edits reach its text only later ([flush], at each settle), so what the
+     * keyboard reads right after an edit is the text before it, and its state answers once the edits are in.
+     */
+    var lag = false
+    private val queued = ArrayDeque<() -> Unit>()
+    private val waitingStates = ArrayDeque<() -> Unit>()
+
+    /** The app takes the edits sent so far, and answers the state questions that waited for them. */
+    fun flush() {
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        while (waitingStates.isNotEmpty()) waitingStates.removeFirst()()
+    }
     private val start get() = cursor?.first ?: text.length
     private val end get() = cursor?.second ?: text.length
 
@@ -124,7 +137,10 @@ private class FakeEditor : Editor {
     }
 
     override fun identity() = Editor.Identity(owner, "test", fieldId)
-    override fun state(result: (Editor.State?) -> Unit) = result(if (unreadable) null else Editor.State(before()!!, after()!!, start, end))
+    override fun state(result: (Editor.State?) -> Unit) {
+        val answer = { result(if (unreadable) null else Editor.State(before()!!, after()!!, start, end)) }
+        if (lag && queued.isNotEmpty()) waitingStates += answer else answer()
+    }
     override fun before() = if (unreadable) null else text.take(start).takeLast(Editor.CONTEXT_LENGTH)
     override fun after() = if (unreadable) null else text.drop(end).take(32)
     override fun enter(press: EnterKey.Press): Editor.Enter {
@@ -134,14 +150,30 @@ private class FakeEditor : Editor {
 
     override fun replace(count: Int, text: String, after: Int): Boolean {
         if (refuses) return false
+        if (lag) {
+            queued += { apply(count, text, after) }
+            return true
+        }
+        apply(count, text, after)
+        return true
+    }
+
+    private fun apply(count: Int, text: String, after: Int) {
         val kept = start - count
         this.text = this.text.take(kept) + text + this.text.drop(end + after)
         cursor = cursor?.let { (kept + text.length).let { at -> at to at } }
         report()
-        return true
     }
 
     override fun delete(word: Boolean, selectionStart: Int, selectionEnd: Int): Int {
+        if (lag) {
+            queued += { deleteNow(word) }
+            return if (word) 0 else minOf(1, text.length)
+        }
+        return deleteNow(word)
+    }
+
+    private fun deleteNow(word: Boolean): Int {
         val removed = if (word) {
             val trimmed = text.trimEnd()
             text.length - trimmed.dropLastWhile { !it.isWhitespace() }.length
@@ -247,6 +279,7 @@ private class Typist(world: Realistic, val autocorrect: Autocorrect? = world.aut
     fun settle() {
         var budget = 1000
         while (budget-- > 0) {
+            editor.flush()
             val report = if (lateReports) null else editor.reports.removeFirstOrNull()
             if (report != null) {
                 if (composer.selectionChanged(report, report)) externalChanges++
@@ -3465,6 +3498,7 @@ fun main() {
     heldBackspaceRepeats(world)
     capitalI(world)
     apostrophes(world)
+    composeBoxes(world)
     apostropheFixes(world)
     swipedCapitals(world)
     barGoesStraight(world)
@@ -3637,4 +3671,63 @@ private fun startsUseTheActiveRowWidth(world: Realistic) {
         typist.settle()
         same(typist.bar, method.starters.take(width), "$id uses the active row in a field that hides its text")
     }
+}
+
+/**
+ * The owner's phone (2026-12-02): "its not doing well." got no apostrophe in the Claude app, and in ChatGPT it came only at the next
+ * key and "ate my w". Both are Compose boxes, whose text shows each edit only a moment later ([FakeEditor.lag]).
+ */
+private fun composeBoxes(world: Realistic) {
+    // Sure of "it's" and "I'll" only: "well" stays "well".
+    val keen = ContinuationScorer { _, texts ->
+        DoubleArray(texts.size) { if (it > 0 && listOf("it's", "It's", "I'll").any { form -> texts[it].trimStart().startsWith(form) }) 5.0 else 0.0 }
+    }
+    fun typist(lag: Boolean) = Typist(world, world.autocorrect(world.lists, keen), lists = world.lists).also { it.editor.lag = lag }
+
+    // The Claude app: every read straight after an edit is the text before it.
+    for (lag in listOf(false, true)) {
+        val name = if (lag) "in a Compose box" else "in a plain box"
+        same(typist(lag).type("its not doing well.").text, "it's not doing well.", "\"its not doing well.\" $name")
+        same(typist(lag).type("so its fine. ").text, "so it's fine. ", "\"so its fine.\" $name")
+        same(typist(lag).type("so ill call you soon ").text, "so I'll call you soon ", "\"so ill call you\" $name")
+    }
+
+    // Decided at the Space that makes it decidable: an answer that comes after it goes in then, not at the next key.
+    for (lag in listOf(false, true)) {
+        val name = if (lag) "in a Compose box" else "in a plain box"
+        val spaced = typist(lag)
+        spaced.words.holdAnswers = true
+        spaced.type("its not doing ")
+        must(spaced.words.heldAnswers.isNotEmpty(), "The model is asked at the Space after the second word $name")
+        while (spaced.words.heldAnswers.isNotEmpty()) spaced.words.heldAnswers.removeFirst()()
+        spaced.settle()
+        same(spaced.text, "it's not doing ", "and its answer goes in as it comes, with no key after it, $name")
+    }
+
+    // ChatGPT: the answer comes after the next letter was sent but before the box shows it. That letter must stay.
+    for (lag in listOf(false, true)) {
+        val name = if (lag) "in a Compose box" else "in a plain box"
+        val fast = typist(lag)
+        fast.words.holdAnswers = true
+        fast.type("its not doing ")
+        fast.composer.type("w")
+        while (fast.words.heldAnswers.isNotEmpty()) fast.words.heldAnswers.removeFirst()()
+        fast.settle()
+        same(fast.text, "it's not doing w", "A letter typed while the model worked is kept $name")
+        same(fast.type("ell.").text, "it's not doing well.", "and typing goes on $name")
+    }
+    val many = typist(true)
+    many.words.holdAnswers = true
+    many.type("its not doing ")
+    // Each answer comes after the next key went out and before the box shows it, key after key.
+    for (key in "well and") {
+        if (key == ' ') many.composer.space(false, 0) else many.composer.type(key.toString())
+        if (many.words.heldAnswers.isNotEmpty()) many.words.heldAnswers.removeFirst()()
+        many.settle()
+    }
+    while (many.words.heldAnswers.isNotEmpty()) {
+        many.words.heldAnswers.removeFirst()()
+        many.settle()
+    }
+    must(many.text.startsWith("it's not doing well") && many.text.endsWith(" and"), "Fast typing loses no letter: ${many.text}")
 }

@@ -50,6 +50,14 @@ test("#141: a window Android took away doesn't crash the keyboard as it hides or
   expect(callback).toMatch(/override fun onWindowAttributesChanged[\s\S]*catch \(error: IllegalArgumentException\)/);
 });
 
+test("#189: an app's own hide cancels every show on its way, the 300 ms fallback included, and keeps its box hidden", () => {
+  expect(body("override fun hideWindow()")).toContain("hideAsked()");
+  const asked = body("private fun hideAsked()");
+  expect(asked).toContain("cancelShowStrip()");
+  expect(asked).toContain("hiddenByBack = true");
+  expect(body("private fun cancelShowStrip()")).toContain("main.removeCallbacks(forceStrip)");
+});
+
 test("#168: a field that closes, or a keyboard that hides, takes the swipe's trail with it", () => {
   expect(body("override fun onFinishInput()")).toContain("strip?.gesture?.swipeCancelled()");
   expect(body("override fun onWindowHidden()")).toContain("strip?.gesture?.swipeCancelled()");

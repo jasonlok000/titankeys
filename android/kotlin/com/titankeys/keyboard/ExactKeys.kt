@@ -108,26 +108,11 @@ internal object ExactKeys {
         else -> if (down < 0) Move.PageNext else Move.Close
     }
 
-    /** The header over the rows: the two pages' tabs, and the ✕. */
-    enum class Header { Symbols, Keys, Close }
+    /** The header over the rows: the two pages' tabs. No ✕ on either page: Sym, Back or a swipe down closes (owner, 2026-12-02). */
+    enum class Header { Symbols, Keys }
 
-    /** The Sym key's column on the phone's keyboard, the third column from the right: the ✕ sits over it (owner, 2026-12-02). */
-    val SYM_COLUMN = Layout.rows[2].indexOf(Layout.SYM)
-
-    /** The tabs' columns: the symbols' over the first three keys, the special keys' over the next three. */
-    const val TAB_COLUMNS = 3
-
-    /**
-     * What the header has over key column [column], counted as [KeyGeometry] does from 0 at the left: the symbols' tab over
-     * Q to E, the special keys' over R to Y, and on the special keys the ✕ over Sym and Enter, so it is easy to hit at the edge.
-     * The symbols have no ✕ (owner, 2026-12-02): Sym, Back or a swipe down closes them.
-     */
-    fun headerAt(column: Int, shown: Shown): Header? = when (column) {
-        in 0 until TAB_COLUMNS -> Header.Symbols
-        in TAB_COLUMNS until 2 * TAB_COLUMNS -> Header.Keys
-        in SYM_COLUMN..SYM_COLUMN + 1 -> Header.Close.takeIf { shown == Shown.Keys }
-        else -> null
-    }
+    /** The tab at [x] across a header [width] wide: the symbols' over the left half, the special keys' over the right (owner, 2026-12-02). */
+    fun headerAt(x: Float, width: Float): Header = if (x < width / 2) Header.Symbols else Header.Keys
 
     /**
      * A long press on a key of the panel locks it, as a long press locks a chip (owner, 2026-12-02): the key goes down and stays

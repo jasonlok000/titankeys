@@ -207,14 +207,12 @@ private fun touchpadContacts() {
 
 /** The header over the rows: the tabs on the left, the ✕ over the Sym key, the third column from the right. */
 private fun header() {
-    same(ExactKeys.SYM_COLUMN, 8, "Sym is the ninth key of the bottom letter row")
-    same(Layout.rows[2][ExactKeys.SYM_COLUMN], Layout.SYM, "which the ✕ sits over")
-    val tabs = listOf(ExactKeys.Header.Symbols, ExactKeys.Header.Symbols, ExactKeys.Header.Symbols,
-        ExactKeys.Header.Keys, ExactKeys.Header.Keys, ExactKeys.Header.Keys, null, null)
-    same((0..9).map { ExactKeys.headerAt(it, ExactKeys.Shown.Keys) }, tabs + listOf(ExactKeys.Header.Close, ExactKeys.Header.Close),
-        "on the special keys: Symbols over Q to E, Keys over R to Y, nothing over U and I, the ✕ over Sym and Enter's column")
-    same((0..9).map { ExactKeys.headerAt(it, ExactKeys.Shown.Symbols) }, tabs + listOf(null, null),
-        "on the symbols the same tabs, and no ✕ (owner, 2026-12-02)")
+    // Two equal halves across the panel, and no ✕ on either page (owner, 2026-12-02).
+    same(ExactKeys.Header.entries.toList(), listOf(ExactKeys.Header.Symbols, ExactKeys.Header.Keys), "only the two tabs, no ✕")
+    same(ExactKeys.headerAt(0f, 1080f), ExactKeys.Header.Symbols, "the left edge is Symbols")
+    same(ExactKeys.headerAt(539f, 1080f), ExactKeys.Header.Symbols, "up to the middle")
+    same(ExactKeys.headerAt(540f, 1080f), ExactKeys.Header.Keys, "the right half is Keys")
+    same(ExactKeys.headerAt(1079f, 1080f), ExactKeys.Header.Keys, "to the right edge")
 }
 
 /** A long press on a key of the panel locks it down; a tap lets it go (owner, 2026-12-02). No key repeats any more. */

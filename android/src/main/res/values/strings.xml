@@ -27,7 +27,7 @@
     <!-- Exact typing's panel (#176): its two pages' tabs, over the rows, and what a screen reader says for them. -->
     <string name="exact_panel_symbols">Symbols</string>
     <string name="exact_panel_keys">Keys</string>
-    <string name="exact_panel_header">Symbols or keys. The cross closes the panel.</string>
+    <string name="exact_panel_header">Symbols or keys. Sym, Back or a swipe down closes the panel.</string>
 
     <!-- The clipboard page of the Sym panel, and the newest clip on the strip. -->
     <string name="clipboard_open">Open the clipboard</string>

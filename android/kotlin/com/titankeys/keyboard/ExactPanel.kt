@@ -16,8 +16,8 @@ import android.widget.LinearLayout
 
 /**
  * Exact typing's panel (#176), worked like the Sym panel ([ExactKeys] has the rules). From the top:
- * - A header over the rows: the tabs "Symbols" and "Keys", the open one washed, and on the special keys the ✕ over the Sym key's
- *   column, the third from the right. A tap on a tab shows its page; the ✕ closes the panel.
+ * - A header over the rows: the tabs "Symbols" and "Keys", each over half the width, the open one washed. A tap on a tab shows
+ *   its page. There's no ✕: Sym, Back or a swipe down closes the panel (owner, 2026-12-02).
  * - The symbols, thirty to a page over the whole width, one over each key at the Sym panel's key size, above the Sym panel's own
  *   band of groups ([SymPanel] with `exact`), in the same places, so a finger on the touchpad's bottom row picks a group just as
  *   on the Sym panel. Or the special keys.
@@ -235,7 +235,7 @@ internal class ExactPanel(
     private fun dp(value: Int) = Math.round(value * resources.displayMetrics.density)
     private fun sp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 
-    /** The tabs, and on the special keys the ✕, over the rows. */
+    /** The tabs over the rows: Symbols on the left half, Keys on the right, the open one washed. */
     private inner class Header : View(context) {
         private val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = resources.getFont(R.font.inter_regular) }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -254,14 +254,13 @@ internal class ExactPanel(
         override fun onDraw(canvas: Canvas) {
             val look = Look.of(context)
             canvas.drawColor(look.paper)
-            val columns = geometry()
-            // The tabs keep in from the screen's sides and its rounded top corners.
+            // Two equal halves across the panel, kept in from the screen's sides and its rounded top corners.
             val side = dp(SIDE).toFloat()
+            val half = width / 2f
             label.textSize = minOf(sp(TAB_SIZE), dp(TAB_LARGEST).toFloat())
             for ((tab, page) in listOf(ExactKeys.Header.Symbols to ExactKeys.Shown.Symbols, ExactKeys.Header.Keys to ExactKeys.Shown.Keys)) {
-                val first = if (tab == ExactKeys.Header.Symbols) 0 else ExactKeys.TAB_COLUMNS
-                val left = maxOf(side, columns.cell(first).first + dp(TAB_GAP))
-                val right = columns.cell(first + ExactKeys.TAB_COLUMNS - 1).second - dp(TAB_GAP)
+                val left = if (tab == ExactKeys.Header.Symbols) side else half + dp(TAB_GAP)
+                val right = if (tab == ExactKeys.Header.Symbols) half - dp(TAB_GAP) else width - side
                 if (page == shown || pressed == tab) {
                     box.set(left, dp(TAB_INSET).toFloat(), right, height - dp(TAB_INSET).toFloat())
                     paint.color = look.wash
@@ -277,23 +276,9 @@ internal class ExactPanel(
                 canvas.drawText(name, (left + right) / 2 - width / 2, baseline, label)
                 canvas.restore()
             }
-            // The ✕ over the Sym key, on the special keys only (owner, 2026-12-02: none on the symbols).
-            if (shown != ExactKeys.Shown.Keys) return
-            val drawable = context.getDrawable(R.drawable.panel_close)?.mutate() ?: return
-            drawable.setTint(if (pressed == ExactKeys.Header.Close) look.accent else look.ink)
-            val (left, right) = columns.cell(ExactKeys.SYM_COLUMN)
-            val size = dp(ICON)
-            val x = Math.round((left + right) / 2 - size / 2f)
-            val y = Math.round(height / 2f - size / 2f)
-            drawable.setBounds(x, y, x + size, y + size)
-            drawable.draw(canvas)
         }
 
-        private fun at(x: Float): ExactKeys.Header? {
-            val columns = geometry()
-            val column = Math.floor(((x - columns.left) / columns.pitch).toDouble()).toInt().coerceIn(0, KeyGeometry.COLUMNS - 1)
-            return ExactKeys.headerAt(column, shown)
-        }
+        private fun at(x: Float) = ExactKeys.headerAt(x, width.toFloat())
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -303,7 +288,6 @@ internal class ExactPanel(
                     val target = pressed
                     pressed = null
                     if (target != null && at(event.x) == target && event.y in 0f..height.toFloat()) when (target) {
-                        ExactKeys.Header.Close -> close()
                         // A tab shows its page; the open one's tab does nothing.
                         ExactKeys.Header.Symbols -> if (shown != ExactKeys.Shown.Symbols &&
                             turnTo(ExactKeys.Place(ExactKeys.Shown.Symbols, 0), 1f)) pageTurned()
@@ -453,7 +437,6 @@ internal class ExactPanel(
         /** How far a tab's wash keeps from the header's top and bottom, and from the next tab. */
         const val TAB_INSET = 3
         const val TAB_GAP = 4
-        const val ICON = 22
         const val PRESSED_ALPHA = .35f
         /** The Sym panel's: how far a finger swipes on the screen to move the panel, in dp, and how a new page slides in. */
         const val SCREEN_SWIPE = 40

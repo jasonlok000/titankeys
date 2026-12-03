@@ -433,7 +433,7 @@ class TitanKeysIme : InputMethodService() {
      * Asks Android to show the strip, so that the app hears that the keyboard is back and makes room for it. An app that has
      * already handled a hide, such as Microsoft Teams, otherwise leaves its message box under the strip.
      */
-    private val showStrip = Runnable {
+    private val showStrip: Runnable = Runnable {
         // In a remote desktop the app's own hide isn't answered, and the user's show waits for its hides to go quiet (#176).
         if (remoteApp) {
             val wait = remoteShows.ask(SystemClock.uptimeMillis())
@@ -463,7 +463,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     /** A remote desktop's show, once its hides have gone quiet: see [RemoteShows]. */
-    private val remoteShowLater = Runnable { showStrip.run() }
+    private val remoteShowLater: Runnable = Runnable { showStrip.run() }
     private val remoteShows = RemoteShows()
     private val remoteApp get() = field.exact && ExactTyping.remote(currentInputEditorInfo?.packageName)
 

@@ -1859,6 +1859,8 @@ class TitanKeysIme : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
+        // The old view's panel goes: the keys it locked go up first (#176).
+        dropExactKeys()
         // The bar, the panels and exact typing's bar are the same size at any display size or font size (FixedScale). Android
         // makes this view again when those settings change, so each time takes the screen as it is now.
         viewSize = FixedScale.size(this)
@@ -2516,8 +2518,10 @@ class TitanKeysIme : InputMethodService() {
         inputRoot?.setPadding(0, 0, 0, 0)
         // Android's hide also turned the status off.
         hold.hidden()
-        // A panel that nobody can see must not take the next key, nor a word menu.
+        // A panel that nobody can see must not take the next key, nor a word menu. Exact typing's too: its locked keys go up, and
+        // Sym starts again from the symbols (#176).
         closePanel()
+        closeExactPanel()
         if (MenuKeys.closes(altOrPanel, hidden = true, guideShowOnly = inGuide)) closeMenu()
         // Nor the switcher or the accents: left open unseen, they took the next Back, and the switcher the next letter too (key
         // audit, 2026-11-20). An engine's choices stay with its code, which the field still shows.
@@ -3238,6 +3242,8 @@ class TitanKeysIme : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        // Before anything else, while the old field's connection is still the current one (#176).
+        dropExactKeys()
         clearBarForNextBox()
         backKept = false
         engineEditor = null
@@ -6281,6 +6287,17 @@ class TitanKeysIme : InputMethodService() {
         logExact("panel key ${ExactKeys.lockId(cell)} let go")
     }
 
+    /**
+     * The field or the view went: every key the panel locked goes up to the app it went down in, while its connection is still
+     * the current one, and no modifier press carries on into the next field (code review, 2026-12-02).
+     */
+    private fun dropExactKeys() {
+        releaseExactHolds()
+        exactPanel?.unlocked()
+        exactLocks.clear()
+        main.removeCallbacks(exactLockDue)
+    }
+
     /** The panel closed: every key it locked goes up, so none stays down in the app. */
     private fun releaseExactHolds() {
         for ((id, ups) in exactHolds) {
@@ -6317,7 +6334,9 @@ class TitanKeysIme : InputMethodService() {
     /** The modifier whose hold time is running, and what locks it when it passes. */
     private var exactLockCode = 0
     private val exactLockDue = Runnable {
-        val key = exactLocks.fire(exactLockCode, SystemClock.uptimeMillis(), ExactTyping.exactHold(this)) ?: return@Runnable
+        val code = exactLockCode
+        val before = ExactTyping.barKeyOf(code)?.let(sticky::level) ?: ExactTyping.Level.Off
+        val key = exactLocks.fire(code, SystemClock.uptimeMillis(), ExactTyping.exactHold(this), before) ?: return@Runnable
         // The bar's own lock, which every key takes and only that modifier's next press lets go. Its press so far typed nothing,
         // so the one-key Shift or Alt it turned on goes with its release.
         sticky.lock(key)
@@ -6329,7 +6348,14 @@ class TitanKeysIme : InputMethodService() {
 
     /** A key down in exact typing. True if it was the press that lets a locked modifier go, which then does nothing else. */
     private fun exactModifierDown(event: KeyEvent): Boolean {
-        when (exactLocks.down(event.keyCode, event.eventTime, event.repeatCount) { sticky.level(it) == ExactTyping.Level.Locked }) {
+        val down = exactLocks.down(event.keyCode, event.eventTime, event.repeatCount) { sticky.level(it) == ExactTyping.Level.Locked }
+        // A modifier that locked while held, and then had a key pressed with it, was a chord: its lock goes back.
+        exactLocks.takeUndone()?.let { (key, level) ->
+            sticky.set(key, level)
+            logExact("$key's lock taken back: a key came during its press")
+            updateExactBar()
+        }
+        when (down) {
             ExactTyping.LongLock.Down.Arm -> {
                 exactLockCode = event.keyCode
                 main.removeCallbacks(exactLockDue)
@@ -6593,6 +6619,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     override fun onDestroy() {
+        dropExactKeys()
         destroyed = true
         editing = false
         // It holds this keyboard, which must go with it (#85).

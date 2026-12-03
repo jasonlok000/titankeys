@@ -89,8 +89,10 @@ object ExactTyping {
      * and locks nothing.
      */
     class LongLock {
-        private class Press(val time: Long, var alone: Boolean, var fired: Boolean = false)
+        private class Press(val time: Long, var alone: Boolean, var fired: Boolean = false, var before: Level = Level.Off)
         private val presses = HashMap<Int, Press>()
+        /** A lock that a chord took back: see [takeUndone]. */
+        private var undone: Pair<BarKey, Level>? = null
 
         /** What a key going down does. */
         enum class Down {
@@ -106,9 +108,17 @@ object ExactTyping {
         fun down(code: Int, time: Long, repeat: Int, locked: (BarKey) -> Boolean): Down {
             if (repeat > 0 && code in presses) return Down.Nothing
             presses.remove(code)
-            // Any other key makes every modifier down now a chord, and a modifier pressed while another is down is one too.
+            // Any other key makes every modifier down now a chord, and a modifier pressed while another is down is one too. A
+            // modifier that already locked in this press was held for a chord after all, as fn held a while before C: its lock goes
+            // back, or later keys went as Ctrl + L and Ctrl + S (code review, 2026-12-02).
             val alone = presses.isEmpty()
-            for (press in presses.values) press.alone = false
+            for ((held, press) in presses) {
+                press.alone = false
+                if (press.fired) {
+                    press.fired = false
+                    barKeyOf(held)?.let { undone = it to press.before }
+                }
+            }
             val key = barKeyOf(code) ?: return Down.Nothing
             if (locked(key)) {
                 presses[code] = Press(time, alone = false)
@@ -120,14 +130,18 @@ object ExactTyping {
 
         /**
          * The hold time has passed for [code] at [now]: the modifier to lock, if its key is still down, alone, for [holdMillis] or
-         * more, and not locked by this press already. Null otherwise.
+         * more, and not locked by this press already. Null otherwise. [before] is the modifier's level now, for [takeUndone].
          */
-        fun fire(code: Int, now: Long, holdMillis: Int): BarKey? {
+        fun fire(code: Int, now: Long, holdMillis: Int, before: Level = Level.Off): BarKey? {
             val press = presses[code] ?: return null
             if (!press.alone || press.fired || now - press.time < holdMillis) return null
             press.fired = true
+            press.before = before
             return barKeyOf(code)
         }
+
+        /** A lock that a key during the same press took back, with the level it goes back to, once; null if none. */
+        fun takeUndone(): Pair<BarKey, Level>? = undone.also { undone = null }
 
         /** A key let go: its press is over. A lock stays. */
         fun up(code: Int) {
@@ -135,7 +149,10 @@ object ExactTyping {
         }
 
         /** The field went: the keys down now count for nothing. */
-        fun clear() = presses.clear()
+        fun clear() {
+            presses.clear()
+            undone = null
+        }
     }
 
     /**
@@ -288,6 +305,11 @@ object ExactTyping {
         val meta get() = levels.entries.fold(0) { meta, (key, level) -> if (level != Level.Off) meta or key.meta else meta }
 
         val any get() = levels.values.any { it != Level.Off }
+
+        /** Puts [key] back at [level], as a lock a chord took back was. */
+        fun set(key: BarKey, level: Level) {
+            levels[key] = level
+        }
 
         /** A key went out with these on: the ones that were on once are off now. */
         fun used() {

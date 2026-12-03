@@ -405,6 +405,38 @@ private fun longPressLocks() {
         same(lock.fire(code, 10_000L + 600, 600), key, "key $code held alone locks $key, at exact typing's own hold time")
         lock.up(code)
     }
+    // A lock that fired, then a key during the same press: it was a chord after all, so the lock goes back (code review,
+    // 2026-12-02: fn held 250 ms before C locked Ctrl, and later typing sent Ctrl + L).
+    val fn = KeyEvent.KEYCODE_FUNCTION
+    val chords = ExactTyping.Sticky()
+    val chordLock = ExactTyping.LongLock()
+    chordLock.down(fn, 20_000, 0) { false }
+    same(chordLock.fire(fn, 20_000L + hold, hold, chords.level(ExactTyping.BarKey.Ctrl)), ExactTyping.BarKey.Ctrl, "fn alone past the hold time locks")
+    chords.lock(ExactTyping.BarKey.Ctrl)
+    same(chordLock.takeUndone(), null, "nothing to take back yet")
+    chordLock.down(KeyEvent.KEYCODE_C, 20_400, 0) { chords.level(it) == ExactTyping.Level.Locked }
+    val undone = chordLock.takeUndone()
+    same(undone, ExactTyping.BarKey.Ctrl to ExactTyping.Level.Off, "C during the same press takes the lock back, to Off")
+    undone?.let { (key, level) -> chords.set(key, level) }
+    same(chords.level(ExactTyping.BarKey.Ctrl), ExactTyping.Level.Off, "Ctrl isn't locked")
+    same(chordLock.takeUndone(), null, "only once")
+    chordLock.up(KeyEvent.KEYCODE_C)
+    chordLock.up(fn)
+    check(ExactTyping.meta(0, false, chords.meta) and KeyEvent.META_CTRL_ON == 0, "a later L goes without Ctrl")
+    // A chip on once before the press goes back to once.
+    val once = ExactTyping.Sticky()
+    once.tap(ExactTyping.BarKey.Shift)
+    chordLock.down(KeyEvent.KEYCODE_SHIFT_LEFT, 30_000, 0) { false }
+    chordLock.fire(KeyEvent.KEYCODE_SHIFT_LEFT, 30_000L + hold, hold, once.level(ExactTyping.BarKey.Shift))
+    chordLock.down(KeyEvent.KEYCODE_A, 30_500, 0) { false }
+    same(chordLock.takeUndone(), ExactTyping.BarKey.Shift to ExactTyping.Level.Once, "back to the level it had")
+    // A key after the lift leaves the lock alone.
+    chordLock.clear()
+    chordLock.down(fn, 40_000, 0) { false }
+    chordLock.fire(fn, 40_000L + hold, hold)
+    chordLock.up(fn)
+    chordLock.down(KeyEvent.KEYCODE_C, 40_600, 0) { false }
+    same(chordLock.takeUndone(), null, "a key after the lift keeps the lock")
     // A locked Ctrl goes with keys too, as fn + C sends Ctrl + C.
     val ctrls = ExactTyping.Sticky()
     ctrls.lock(ExactTyping.BarKey.Ctrl)

@@ -201,7 +201,7 @@ test("New badges: the same ids and versions as NewSettings.kt, each on a real pa
   expect(read("lib/notice-rows.tsx")).toContain("useEffect(() => () => void settingsOpened(latest.current), []);");
 });
 
-test("Settings > Notices: Back returns to where a page was opened from, What's new hides once read, no Needs you (#178)", () => {
+test("Settings > Notices: Back returns to where a page was opened from, no What's new row, no Needs you (#178)", () => {
   // Ink's navigation: inside one tree a page opens over the page it came from (What's new from Notices goes back to Notices,
   // not to About), and a page already in the stack is gone back to. Links from outside still get their parents.
   const patch = read("tools/ink/titankeys.patch");
@@ -210,8 +210,9 @@ test("Settings > Notices: Back returns to where a page was opened from, What's n
     "+        if (parents && (action.type === \"open\" || current.at(-1)?.path !== parents.at(-1)?.path)) return [...parents, next];"])
     expect(patch).toContain(line);
   const notices = read("app/settings/notices.tsx");
-  expect(notices).toContain('{settings.whatsNew && (landing');
-  expect(notices).toContain(': <Row title={text.whatsNew} endIcon={chevronRight} href="/settings/whats-new" />)}');
+  // No What's new row beside the Updated card, which already opens it (owner, 2026-12-03); About keeps it.
+  expect(notices).not.toContain("<Row title={text.whatsNew}");
+  expect(read("app/settings/about.tsx")).toContain(`<Row title="What's new" endIcon={chevronRight} href="/settings/whats-new" />`);
   expect(read("app/settings/whats-new.tsx")).toContain("useEffect(() => () => { if (unread) void markNotesSeen(); }, [unread]);");
   expect(JSON.stringify(noticesText)).not.toContain("Needs you");
 });

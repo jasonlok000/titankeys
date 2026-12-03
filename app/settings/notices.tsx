@@ -1,6 +1,5 @@
 import { useEffect } from "react";
-import { type IconAsset, Row, Screen, useSnapshot } from "ink";
-import { chevronRight } from "ink/icons";
+import { type IconAsset, Screen, useSnapshot } from "ink";
 import { checkFeed, settingsOpened, state } from "../../lib/titankeys";
 import { connectedState } from "../../lib/connected";
 import { noticesText as text } from "../../lib/connected-text";
@@ -18,7 +17,7 @@ import { useRecheck } from "../../lib/system-needs";
  *   pill names; Dismiss removes it, and it's gone (no list of dismissed ones, no way back). A notice whose cause comes back,
  *   such as another app with swiping off, shows again by itself as a new notice. What stops typing first, then by importance,
  *   then the News feed's entries, newest first;
- * - What's new, until this release's notes are read (#178);
+ * - no What's new row: the Updated card is the way to the notes, and Help and feedback > About keeps What's new (owner, 2026-12-03);
  * - "Notify me", the News settings, apart, below everything.
  * The page's name is noticesText.title, used everywhere it's named, so a rename is one line.
  */
@@ -28,7 +27,7 @@ export default function Notices() {
 
 /**
  * After an update the app opens on this page, before the playground (owner, 2026-12-02), with [landing]: its × and Back go to
- * the playground, and What's new (the Updated card, or its row) opens in its place, so Back from it comes back here.
+ * the playground, and What's new (the Updated card) opens in its place, so Back from it comes back here.
  */
 export function NoticesPage({ landing }: { landing?: { whatsNew: () => void; closeAction: { icon: IconAsset; onPress: () => void } } }) {
   const result = useSnapshot(state);
@@ -46,9 +45,6 @@ export function NoticesPage({ landing }: { landing?: { whatsNew: () => void; clo
     {rows.length === 0 && current.length === 0 && <Note>{text.nothing}</Note>}
     {rows.map(row => <NoticeCard key={row.key} icon={row.icon} title={row.title} text={row.text} {...cardProps(row, landing?.whatsNew)} />)}
     {current.map(entry => <NewsCard key={entry.id} entry={entry} />)}
-    {settings.whatsNew && (landing
-      ? <Row title={text.whatsNew} endIcon={chevronRight} onPress={landing.whatsNew} />
-      : <Row title={text.whatsNew} endIcon={chevronRight} href="/settings/whats-new" />)}
     {connected.status === "ready" && <NewsSettings state={connected.data} />}
   </Screen>;
 }

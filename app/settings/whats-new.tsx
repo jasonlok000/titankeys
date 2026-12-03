@@ -12,5 +12,5 @@ export default function WhatsNewPage() {
   const unread = result.status === "ready" && result.data.whatsNew;
   useEffect(() => () => { if (unread) void markNotesSeen(); }, [unread]);
   if (result.status !== "ready") return <Screen title="What's new" />;
-  return <WhatsNew version={result.data.version} from={result.data.notesFrom} fresh={result.data.newSettings} />;
+  return <WhatsNew version={result.data.version} from={result.data.notesFrom} fresh={result.data.addedSettings} />;
 }

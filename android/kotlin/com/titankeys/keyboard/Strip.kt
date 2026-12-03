@@ -1321,8 +1321,8 @@ class Strip(
 
     /**
      * The notice bubble (#174), in the code line's place and look: the bar's black with its frame, no glow (nothing is being
-     * typed), the words in the bar's notice size and muted cream, so it reads as a note and not as typing. Long words shrink to
-     * the bar's width.
+     * typed), the words in the bar's notice size and the accent colour, centred over the bar (owner, 2026-12-02), so it reads as
+     * TitanKeys' own note and not as typing. Long words shrink to the bar's width.
      */
     private fun drawBubble(canvas: Canvas, layer: android.view.View, words: String) {
         if (!isShown) return
@@ -1335,16 +1335,16 @@ class Strip(
         val height = dp(CODE_LINE_DP).toFloat()
         val pad = dp(CODE_PAD_DP).toFloat()
         val inset = maxOf(menuColumn(0).first, side.toFloat())
-        val left = x + inset
         val most = width - 2 * inset - 2 * pad
         val textWidth = codeText.measureText(words)
         val scale = if (textWidth > most && textWidth > 0f) most / textWidth else 1f
+        val left = x + (width - (textWidth * scale + 2 * pad)) / 2
         val radius = dp(CODE_RADIUS_DP).toFloat()
         val above = y - height - dp(CODE_GAP_DP)
         codeBox.set(left, above, left + textWidth * scale + 2 * pad, above + height)
         menuPaint.color = look.paper or (0xFF shl 24)
         canvas.drawRoundRect(codeBox, radius, radius, menuPaint)
-        codeText.color = look.muted
+        codeText.color = look.accent
         val baseline = codeBox.top + height / 2 - (codeText.ascent() + codeText.descent()) / 2
         canvas.save()
         canvas.scale(scale, scale, left + pad, baseline)

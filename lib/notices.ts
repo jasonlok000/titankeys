@@ -85,7 +85,9 @@ function row(group: Notice[], latestUrl: string): NoticeRow {
     case "newSettings": {
       const updated = group.find(notice => notice.kind === "updated");
       const fresh = group.find(notice => notice.kind === "newSettings");
-      const settings = fresh ? (fresh.count === 1 ? "1 new setting" : `${fresh.count} new settings`) : "";
+      // One count, the update's own (owner, 2026-12-02); a separate New settings notice is only an older keyboard's.
+      const count = updated?.count || fresh?.count || 0;
+      const settings = count ? (count === 1 ? "1 new setting" : `${count} new settings`) : "";
       // The version with its release date, as everywhere a version shows (owner, 2026-12-02).
       const to = updated ? versionWithDate(updated.subject) : "";
       const line = updated ? `Updated to ${to}: what's new${settings ? `, ${settings}` : ""}.` : `${settings[0].toUpperCase()}${settings.slice(1)}.`;

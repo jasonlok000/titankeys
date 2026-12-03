@@ -9,9 +9,10 @@ import com.titankeys.connected.Feed
  *
  * This part decides which notice the bubble names, and needs no Android, so tests/notices runs it as it is. The rules (owner,
  * 2026-12-01):
- * - Only ever one bubble, never stacked: the most important notice due, plus a count of the others due. Each notice bubbles
- *   at most once a day, and different notices each get their own day's showing, one per box opening (owner, 2026-12-02; it was
- *   one bubble a day in total, so a new notice waited for tomorrow).
+ * - Only ever one bubble, never stacked: with one notice due, its own short words; with more, just how many ("3 TitanKeys
+ *   notifications"), and they all count as seen (owner, 2026-12-02). Each notice bubbles at most once a day (it was one bubble a
+ *   day in total, so a new notice waited for tomorrow).
+ * - An update and its new settings are one notice, "Updated to 3.0.4 with 4 new settings" (owner, 2026-12-02).
  * - It counts as seen only after about 3 seconds up; one cut short comes back the next time a box opens.
  * - A notice drops out of the bubble after being seen on 3 days (some on 1); its row stays until it's fixed or left.
  * - A notice left with "Leave it" never shows in the bubble again.
@@ -39,8 +40,8 @@ internal object NoticeBoard {
     /** A notice that's current now: [id] is stable across days, such as "swiping:com.whatsapp" or "update:3.0.5". */
     data class Notice(val id: String, val kind: Kind, val subject: String = "", val critical: Boolean = false, val count: Int = 0)
 
-    /** What the bubble says, and the notice it names, which is the one that counts as seen. */
-    data class Bubble(val text: String, val named: String)
+    /** What the bubble says, and the notices it stands for, which all count as seen once it was up long enough. */
+    data class Bubble(val text: String, val named: List<String>)
 
     const val OPEN = "Open TitanKeys."
 
@@ -55,14 +56,20 @@ internal object NoticeBoard {
         Kind.Update -> "TitanKeys ${notice.subject} is out"
         Kind.EnterBlocked -> "Enter can't send in ${notice.subject}"
         Kind.EnglishOnly -> "Swiping is English only for now"
-        Kind.Updated -> "Updated to ${notice.subject}"
+        Kind.Updated -> "Updated to ${notice.subject}" + when (notice.count) {
+            0 -> ""
+            1 -> " with 1 new setting"
+            else -> " with ${notice.count} new settings"
+        }
         Kind.NewSettings -> if (notice.count == 1) "1 new setting" else "${notice.count} new settings"
         Kind.Request -> notice.subject
     }
 
-    /** "Swiping is off in WhatsApp, and 2 more. Open TitanKeys." */
-    fun text(notice: Notice, others: Int): String =
-        words(notice) + (if (others > 0) ", and $others more" else "") + ". " + OPEN
+    /** One notice's bubble: "Swiping is off in WhatsApp. Open TitanKeys." */
+    fun text(notice: Notice): String = words(notice) + ". " + OPEN
+
+    /** More than one due: just how many, no names (owner, 2026-12-02): "3 TitanKeys notifications. Open TitanKeys." */
+    fun count(due: Int): String = "$due TitanKeys notifications. " + OPEN
 
     /**
      * The bubble for a box opening on [today] (days since 1970), or null. [seenDays] holds, by id, the days each notice counted
@@ -74,7 +81,7 @@ internal object NoticeBoard {
             notice.id !in left && today !in days && days.distinct().size < notice.kind.bubbleDays
         }
         val first = due.firstOrNull() ?: return null
-        return Bubble(text(first, due.size - 1), first.id)
+        return if (due.size == 1) Bubble(text(first), listOf(first.id)) else Bubble(count(due.size), due.map { it.id })
     }
 
     /** [days] with [today] added, keeping the last three distinct days: all the bubble needs. */

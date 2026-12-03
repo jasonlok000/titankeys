@@ -80,6 +80,11 @@ export type State = {
   noticesLeft: Notice[];
   /** The settings with a New badge now, by id (#146, NewSettings.kt). See lib/new-settings.ts. */
   newSettings: string[];
+  /**
+   * The settings this update added that show in this setup, opened or not (NewSettings.added): What's new lists these, and the
+   * update notice counts them, so the count is the same everywhere (owner, 2026-12-02).
+   */
+  addedSettings: string[];
   /** The newest TitanKeys for this build when this one is behind, from the signed feed (#137), or null. */
   latest: { version: string; critical: boolean; url: string } | null;
   learning: boolean;

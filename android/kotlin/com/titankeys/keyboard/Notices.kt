@@ -36,11 +36,10 @@ internal object Notices {
         Announcements.latest(context)?.let { latest ->
             notices += NoticeBoard.Notice("update:${latest.version}", NoticeBoard.Kind.Update, latest.version, latest.critical)
         }
-        UpdateNote.due(context)?.let { update -> notices += NoticeBoard.Notice("updated:${update.to}", NoticeBoard.Kind.Updated, update.to) }
-        val fresh = NewSettings.fresh(context)
-        if (fresh.isNotEmpty()) {
-            val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-            notices += NoticeBoard.Notice("new-settings:$version", NoticeBoard.Kind.NewSettings, count = fresh.size)
+        // The update and its new settings are one notice (owner, 2026-12-02), counting what What's new lists: the settings this
+        // update added that show in this setup ([NewSettings.added]), one count from one source everywhere.
+        UpdateNote.due(context)?.let { update ->
+            notices += NoticeBoard.Notice("updated:${update.to}", NoticeBoard.Kind.Updated, update.to, count = NewSettings.added(context).size)
         }
         return NoticeBoard.sorted(notices)
     }

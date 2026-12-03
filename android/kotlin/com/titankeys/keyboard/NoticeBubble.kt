@@ -28,7 +28,7 @@ internal class NoticeBubble(
 ) {
     private var shown: NoticeBoard.Bubble? = null
 
-    private val countSeen = Runnable { shown?.let { seen(it.named) } }
+    private val countSeen = Runnable { shown?.named?.forEach(seen) }
     private val end = Runnable { hide() }
     private val open = Runnable {
         if (!visible()) return@Runnable

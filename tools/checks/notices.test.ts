@@ -53,6 +53,20 @@ test("a critical update comes first among updates, and new settings alone say ho
   const fresh = noticeRows([notice("new-settings:3.0.4", "newSettings", "", { count: 1 })])[0];
   expect(fresh.line).toBe("1 new setting.");
   expect(fresh.buttons[0].label).toBe("See them");
+  // The update carries its new settings' count itself, the same list What's new shows (owner, 2026-12-02): one notice, one count.
+  const updated = noticeRows([notice("updated:9.9.9", "updated", "9.9.9", { count: 4 })]);
+  expect(updated.length).toBe(1);
+  expect(updated[0].line).toBe("Updated to 9.9.9: what's new, 4 new settings.");
+  expect(read("app/settings/whats-new.tsx")).toContain("fresh={result.data.addedSettings}");
+  expect(read("app/index.tsx")).toContain("fresh={result.data.addedSettings}");
+  const kotlin = read("android/kotlin/com/titankeys/keyboard/Notices.kt");
+  expect(kotlin).toContain("count = NewSettings.added(context).size");
+  expect(kotlin).not.toContain("Kind.NewSettings");
+  expect(read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt")).toContain('.put("addedSettings", JSONArray(NewSettings.added(activity)))');
+  // The bubble: in the accent colour, centred over the bar (owner, 2026-12-02).
+  const strip = read("android/kotlin/com/titankeys/keyboard/Strip.kt");
+  expect(strip).toContain("val left = x + (width - (textWidth * scale + 2 * pad)) / 2");
+  expect(strip).toContain("codeText.color = look.accent\n        val baseline");
   expect(names(["A", "B", "C"])).toBe("A, B and C");
 });
 
@@ -315,5 +329,5 @@ test("no notice uses the bar any more: the update line went into the bubble (#12
   expect(ime).toContain("noticeBubble.boxClosed()");
   // The bubble is drawn above the bar, outside the keyboard's touchable area, so touches go to the app.
   expect(ime).toContain("outInsets.touchableRegion.set(0, top, decor.width, decor.height)");
-  expect(read("android/kotlin/com/titankeys/keyboard/Strip.kt")).toContain("val above = y - height - dp(CODE_GAP_DP)\n        codeBox.set(left, above, left + textWidth * scale + 2 * pad, above + height)\n        menuPaint.color = look.paper or (0xFF shl 24)\n        canvas.drawRoundRect(codeBox, radius, radius, menuPaint)\n        codeText.color = look.muted");
+  expect(read("android/kotlin/com/titankeys/keyboard/Strip.kt")).toContain("val above = y - height - dp(CODE_GAP_DP)\n        codeBox.set(left, above, left + textWidth * scale + 2 * pad, above + height)\n        menuPaint.color = look.paper or (0xFF shl 24)\n        canvas.drawRoundRect(codeBox, radius, radius, menuPaint)\n        codeText.color = look.accent");
 });

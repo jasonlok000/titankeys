@@ -43,6 +43,18 @@ internal object NewSettings {
             TypingSettings.inputMethods(context).split(',').map(String::trim))
     }
 
+    /**
+     * The settings this update added that show in this setup, opened or not: What's new's list and the update notice's count
+     * (owner, 2026-12-02: one count, from one source, everywhere). Opening one takes its badge away ([fresh]), not its place here.
+     */
+    fun added(context: Context): List<String> {
+        val current = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: return emptyList()
+        val added = NoticeBoard.newSince(ADDED, UpdateNote.notesFrom(context), current, emptySet())
+        if (added.isEmpty()) return added
+        return NoticeBoard.shown(added, TypingSettings.touchpadOnlyInFields(context),
+            TypingSettings.inputMethods(context).split(',').map(String::trim))
+    }
+
     fun opened(context: Context): Set<String> = preferences(context).getStringSet(OPENED, emptySet()).orEmpty().toSet()
 
     /** The page holding [ids] was opened: their badges go. */

@@ -1046,6 +1046,7 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
         state.put("notices", JSONArray(current.filter { it.id !in left }.map(::json)))
             .put("noticesLeft", JSONArray(current.filter { it.id in left }.map(::json)))
             .put("newSettings", JSONArray(NewSettings.fresh(activity)))
+            .put("addedSettings", JSONArray(NewSettings.added(activity)))
             .put("latest", latest?.let { JSONObject().put("version", it.version).put("critical", it.critical)
                 .put("url", Announcements.updateUrl(activity, it)) } ?: JSONObject.NULL)
     }

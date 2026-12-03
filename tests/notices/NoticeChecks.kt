@@ -28,13 +28,15 @@ private val fresh = Notice("new-settings:3.0.4", Kind.NewSettings, count = 3)
 private val english = Notice("english-only", Kind.EnglishOnly)
 
 private fun words() {
-    same(NoticeBoard.text(whatsapp, 2), "Swiping is off in WhatsApp, and 2 more. Open TitanKeys.", "The owner's example")
-    same(NoticeBoard.text(update, 0), "TitanKeys 3.0.5 is out. Open TitanKeys.", "An update")
-    same(NoticeBoard.text(updated, 0), "Updated to 3.0.4. Open TitanKeys.", "#121's line, as a bubble")
-    same(NoticeBoard.text(fresh, 0), "3 new settings. Open TitanKeys.", "New settings")
-    same(NoticeBoard.text(fresh.copy(count = 1), 0), "1 new setting. Open TitanKeys.", "One new setting")
-    same(NoticeBoard.text(english, 0), "Swiping is English only for now. Open TitanKeys.", "Swiping in another language")
-    same(NoticeBoard.text(Notice("enter:com.reddit.frontpage", Kind.EnterBlocked, "Reddit"), 0),
+    same(NoticeBoard.text(whatsapp), "Swiping is off in WhatsApp. Open TitanKeys.", "One notice, its own words")
+    same(NoticeBoard.text(update), "TitanKeys 3.0.5 is out. Open TitanKeys.", "An update")
+    same(NoticeBoard.text(updated), "Updated to 3.0.4. Open TitanKeys.", "#121's line, as a bubble")
+    // The update and its new settings are one notice (owner, 2026-12-02), with What's new's count.
+    same(NoticeBoard.text(updated.copy(count = 4)), "Updated to 3.0.4 with 4 new settings. Open TitanKeys.", "Updated, with its settings")
+    same(NoticeBoard.text(updated.copy(count = 1)), "Updated to 3.0.4 with 1 new setting. Open TitanKeys.", "One new setting")
+    same(NoticeBoard.count(3), "3 TitanKeys notifications. Open TitanKeys.", "More than one: just how many")
+    same(NoticeBoard.text(english), "Swiping is English only for now. Open TitanKeys.", "Swiping in another language")
+    same(NoticeBoard.text(Notice("enter:com.reddit.frontpage", Kind.EnterBlocked, "Reddit")),
         "Enter can't send in Reddit. Open TitanKeys.", "#145's notice")
     // Most important first: typing broken, an update (critical first), a limited feature, good news, requests.
     same(NoticeBoard.sorted(listOf(fresh, english, update, critical, whatsapp)).map { it.id },
@@ -44,28 +46,27 @@ private fun words() {
 private fun eachNoticeOnceADay() {
     val all = listOf(updated, update, whatsapp, line)
     val day = 20_424L
+    // More than one due (owner, 2026-12-02): just how many, no names, and all of them count as seen together.
     val bubble = NoticeBoard.bubble(all, emptySet(), emptyMap(), day)!!
-    same(bubble.named, whatsapp.id, "The most important is named")
-    same(bubble.text, "Swiping is off in WhatsApp, and 3 more. Open TitanKeys.", "With a count of the others")
-    // Each notice at most once a day, and each its own showing (owner, 2026-12-02): once WhatsApp's counted as seen today, the
-    // next box opening names the next notice, and so on, one at a time, never stacked; when all were seen today, none.
-    val today = mapOf(whatsapp.id to listOf(day))
-    same(NoticeBoard.bubble(all, emptySet(), today, day)!!.named, line.id, "Seen today, the next notice gets its own showing")
-    same(NoticeBoard.bubble(all, emptySet(), today, day)!!.text, "Swiping is off in LINE, and 2 more. Open TitanKeys.",
-        "The count is what's still due today")
+    same(bubble.text, "4 TitanKeys notifications. Open TitanKeys.", "More than one: just how many")
+    same(bubble.named, NoticeBoard.sorted(all).map { it.id }, "It stands for every notice due")
+    // Each notice at most once a day: seen today, it's out; one due left, it gets its own words.
+    val today = all.filter { it.id != line.id }.associate { it.id to listOf(day) }
+    same(NoticeBoard.bubble(all, emptySet(), today, day)!!.text, "Swiping is off in LINE. Open TitanKeys.", "One due: its own words")
+    same(NoticeBoard.bubble(all, emptySet(), today, day)!!.named, listOf(line.id), "And only it counts as seen")
     same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day) }, day), null, "Each at most once a day")
-    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day - 1) }, day)!!.named, whatsapp.id,
+    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day - 1) }, day)!!.named.size, 4,
         "A new day, each is due again")
-    // Seen on three days, it drops out of the bubble; the next one is named.
+    // Seen on three days, it drops out of the bubble.
     val seen = mapOf(whatsapp.id to listOf(day - 3, day - 2, day - 1))
-    same(NoticeBoard.bubble(all, emptySet(), seen, day)!!.named, line.id, "Seen on 3 days, it leaves the bubble")
-    same(NoticeBoard.bubble(all, emptySet(), seen, day)!!.text, "Swiping is off in LINE, and 2 more. Open TitanKeys.",
-        "The count leaves out what's done")
+    same(NoticeBoard.bubble(all, emptySet(), seen, day)!!.text, "3 TitanKeys notifications. Open TitanKeys.",
+        "Seen on 3 days, it leaves the count")
     // Two showings on one day count as one day.
-    same(NoticeBoard.bubble(all, emptySet(), mapOf(whatsapp.id to listOf(day - 1, day - 1, day - 1)), day)!!.named, whatsapp.id,
-        "One day seen three times is still one day")
+    same(NoticeBoard.bubble(listOf(whatsapp), emptySet(), mapOf(whatsapp.id to listOf(day - 1, day - 1, day - 1)), day)!!.named,
+        listOf(whatsapp.id), "One day seen three times is still one day")
     // Left alone, never in the bubble again.
-    same(NoticeBoard.bubble(all, setOf(whatsapp.id, line.id), emptyMap(), day)!!.named, update.id, "Leave it takes it out")
+    same(NoticeBoard.bubble(all, setOf(whatsapp.id, line.id, updated.id), emptyMap(), day)!!.named, listOf(update.id),
+        "Leave it takes it out")
     same(NoticeBoard.bubble(listOf(whatsapp), setOf(whatsapp.id), emptyMap(), day), null, "Nothing left, no bubble")
     // Swiping being English only is said once.
     same(NoticeBoard.bubble(listOf(english), emptySet(), mapOf(english.id to listOf(day - 1)), day), null,
@@ -99,7 +100,7 @@ private fun bubbleTiming() {
     val clock = Clock()
     var shown: String? = null
     val seen = mutableListOf<String>()
-    var due: NoticeBoard.Bubble? = NoticeBoard.Bubble("Updated to 3.0.4. Open TitanKeys.", "updated:3.0.4")
+    var due: NoticeBoard.Bubble? = NoticeBoard.Bubble("Updated to 3.0.4. Open TitanKeys.", listOf("updated:3.0.4"))
     var barUp = true
     val bubble = NoticeBubble({ due }, { barUp }, { seen += it }, { shown = it }, clock::post, clock::cancel)
     fun open() {
@@ -173,4 +174,7 @@ private fun newSettings() {
         "Scroll assistant on and no French: only what shows")
     same(NoticeBoard.shown(all, scrollAssistantOff = false, inputMethods = listOf("fr")), listOf("flickPick", "frenchRegion"),
         "French on")
+    // French's region is new only with French on (owner asked, 2026-12-02): "fr" is French's input method id.
+    same(NoticeBoard.shown(listOf("frenchRegion"), scrollAssistantOff = true, inputMethods = listOf("en", "zh-hk")), emptyList<String>(),
+        "No French, no French's region")
 }

@@ -19,6 +19,14 @@ against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 
 - Round 3 (2026-12-02 afternoon), all merged in rc-304 (7d6c6a07): W-UI3 (notifications as cards, smooth cards, TitanTools at the bottom, release dates, flick to pick only with swiping off, Wait for me in The bar), W-KB3 (mark spacing at Space, undo scope, marks decide waiting words, its-bug, #177, Sym where hidden, Try it Chinese, #187, #189 Maps, #191 Back), W-EX2 (#176 panel: Sym cycle, tabs, touchpad, exact hold setting, long-press locks, AnyDesk insets), W-WD (Save keeps meant spelling, option C), Swiss French as France, short top-level subtitles (F). Fast build of 7d6c6a07 built (md5 bd60b6be…), held for install until the owner has seen the no-TitanTools preview (wt-nott, temporary). Not run since: bun check and the full verify (due before the upload). Open: #190 magic key (confirm, then fix), #186 hover lag, TitanTools restructure (waiting on the owner's go), F's strings batch, the Play declaration.
 
+- 2026-12-02 night, owner's phone checks: pass: update flow (notifications page first, What's new, dot), Shift held over auto-cap (#192), Save keeps NAASA (#136), home screen first letter (option C), Back with Scroll assistant off (#191), long-press Sym where hidden, Try it Chinese, ChatGPT "its". Fail / open:
+  - "Its not doing well." not fixed in the Claude app only, and fixes come late after the Space: W-KB3, with release-safe TitanKeysFix stage logs.
+  - #189 Maps: TitanKeys still re-shows ~0.6 s after Maps' own hide (trail 22:05, after a firmware status clear): W-KB3, suspect the status watch / hold path, with a TitanKeysShow caller log.
+  - Exact typing (W-EX2): revert the AnyDesk throttle (bar sometimes missing; wash-out = known AnyDesk bug, accepted), swipe-down haptic, physical long-press locks must lock while held and really apply, released only by the same key, Ctrl chip wrongly filled.
+  - Bubble: 5 characters, never in exact apps (merged c8f157ad).
+  - Waiting on the owner: Play foreground-service declaration; TitanTools settings restructure go (#13); deploys (Worker 48 parts, website, feed latest block); F's strings batch after the code settles.
+  - The phone runs the no-TitanTools preview build (wt-nott, temporary): put the normal build back with the next fast build.
+
 ## Gathering mode (owner, 2026-11-26)
 - **Log now, fix later in one batch.** 3.0 is stable and new issues are mostly small fixes, so the owner gathers everything first and fixes it all at once when free, to keep it from eating their schedule. Until the owner says go: file and log issues, no fixing, no workers.
 - **3.0.4 = fixes**, announced next week as planned. **3.1 = new languages and features**, for the launch.

@@ -8,8 +8,8 @@
         "label": "Open Play",
         "url": "https://play.google.com/store/apps/details?id=com.titankeys"
       },
-      "from": "2026-11-25T12:37:07Z",
-      "until": "2026-12-25T12:37:07Z",
+      "from": "2026-12-03T04:42:45Z",
+      "until": "2027-01-02T04:42:45Z",
       "maxVersion": "3.0.2",
       "builds": [
         "play"
@@ -24,8 +24,8 @@
         "label": "How to get it",
         "url": "https://everyones-niche.com/titankeys/#get"
       },
-      "from": "2026-11-25T12:37:07Z",
-      "until": "2026-12-25T12:37:07Z",
+      "from": "2026-12-03T04:42:45Z",
+      "until": "2027-01-02T04:42:45Z",
       "maxVersion": "3.0.2",
       "builds": [
         "github"
@@ -47,5 +47,14 @@
       ],
       "notify": true
     }
-  ]
+  ],
+  "latest": {
+    "github": {
+      "version": "3.0.3",
+      "url": "https://github.com/jasonlok000/titankeys/releases/tag/v3.0.3"
+    },
+    "play": {
+      "version": "3.0.3"
+    }
+  }
 }

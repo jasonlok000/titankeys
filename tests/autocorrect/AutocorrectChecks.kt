@@ -131,18 +131,24 @@ private class FakeEditor : Editor {
     private val start get() = cursor?.first ?: text.length
     private val end get() = cursor?.second ?: text.length
 
+    /** The app sends no cursor reports at all. */
+    var silent = false
+    /** The app gives no text after the cursor. */
+    var noAfter = false
+
     private fun report() {
+        if (silent) return
         if (start != reported) reports += start
         reported = start
     }
 
     override fun identity() = Editor.Identity(owner, "test", fieldId)
     override fun state(result: (Editor.State?) -> Unit) {
-        val answer = { result(if (unreadable) null else Editor.State(before()!!, after()!!, start, end)) }
+        val answer = { result(if (unreadable || after() == null) null else Editor.State(before()!!, after()!!, start, end)) }
         if (lag && queued.isNotEmpty()) waitingStates += answer else answer()
     }
     override fun before() = if (unreadable) null else text.take(start).takeLast(Editor.CONTEXT_LENGTH)
-    override fun after() = if (unreadable) null else text.drop(end).take(32)
+    override fun after() = if (unreadable || noAfter) null else text.drop(end).take(32)
     override fun enter(press: EnterKey.Press): Editor.Enter {
         enterPresses++
         return enters
@@ -3715,6 +3721,28 @@ private fun composeBoxes(world: Realistic) {
         fast.settle()
         same(fast.text, "it's not doing w", "A letter typed while the model worked is kept $name")
         same(fast.type("ell.").text, "it's not doing well.", "and typing goes on $name")
+    }
+    // The Claude app (owner's phone, 2026-12-02): "Its not doing well." at a message's start, with its automatic capital, in a box
+    // that may start its input again at each change, send no cursor reports, or give no text after the cursor.
+    fun claude(restarts: Boolean, silent: Boolean, noAfter: Boolean, lag: Boolean): Typist {
+        val box = typist(lag).also { it.editor.silent = silent; it.editor.noAfter = noAfter }
+        for (key in "Its not doing well.") {
+            when (key) {
+                ' ' -> box.composer.space(false, 0)
+                else -> box.composer.type(key.toString())
+            }
+            box.settle()
+            if (restarts) {
+                box.composer.start(Typist.FIELD, box.editor.text.length, box.editor.text.length)
+                box.settle()
+            }
+        }
+        return box
+    }
+    for (restarts in listOf(false, true)) for (silent in listOf(false, true)) for (noAfter in listOf(false, true)) for (lag in listOf(false, true)) {
+        val text = claude(restarts, silent, noAfter, lag).text
+        same(text, "It's not doing well.", "\"Its not doing well.\" keeps its capital as It's (restarts $restarts, no reports $silent, " +
+            "no text after $noAfter, late text $lag)")
     }
     val many = typist(true)
     many.words.holdAnswers = true

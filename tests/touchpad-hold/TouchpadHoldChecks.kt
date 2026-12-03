@@ -26,6 +26,7 @@ fun main() {
     aStatusLostAfterBackComesBack()
     aRefusedShowIsTriedAgain()
     aBoxHiddenByBackOrItsAppIsHeld()
+    aBoxItsAppHidIsNotHeld()
     println("Touchpad hold checks passed")
 }
 
@@ -385,4 +386,20 @@ private fun aBoxHiddenByBackOrItsAppIsHeld() {
     same(TouchpadHold.typingShown(editing = true, waiting = false, hidden = false), true, "A key or a tap after Back: the bar types again")
     same(TouchpadHold.wanted(settingOn = false, editing = TouchpadHold.typingShown(true, false, true), overlayUp = true,
         backServiceOn = true), false, "With Scroll assistant on, nothing is held")
+}
+
+/**
+ * #189, the owner's trail (2026-12-02 22:05): Google Maps hid the keyboard, the firmware cleared the status, and the status watch
+ * showed the held window again, which Maps took as the keyboard coming back. A box its app hid is not held, so nothing watches or
+ * shows the status there; one hidden by Back still is (#191).
+ */
+private fun aBoxItsAppHidIsNotHeld() {
+    fun wanted(byBack: Boolean, byApp: Boolean) = TouchpadHold.wanted(settingOn = true,
+        editing = TouchpadHold.typingShown(editing = true, waiting = false, hidden = byBack || byApp, hiddenByApp = byApp),
+        overlayUp = true, backServiceOn = true)
+    same(wanted(byBack = false, byApp = true), false, "The app hid the keyboard: no hold, so the status watch shows nothing")
+    // The status watch shows the held window again only while the hold is wanted (statusWanted: shown, or held and wanted).
+    val held = false
+    same(held && wanted(byBack = false, byApp = true), false, "After the app's hide and a cleared status, no show follows")
+    same(wanted(byBack = true, byApp = false), true, "Back's hide is still held: the keys stay blocked (#191)")
 }

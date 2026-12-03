@@ -27,6 +27,12 @@ against main and the workers' branches. Last checked: 2026-11-16, 01:20.
   - Waiting on the owner: Play foreground-service declaration; TitanTools settings restructure go (#13); deploys (Worker 48 parts, website, feed latest block); F's strings batch after the code settles.
   - The phone runs the no-TitanTools preview build (wt-nott, temporary): put the normal build back with the next fast build.
 
+- **Stopped for the owner's PC restart (2026-12-02 ~23:00).** To resume:
+  - Merged into rc-304: W-EX2 816e1965 (throttle reverted, swipe-down haptic, real long-press locks, Ctrl chip). Not yet built or installed: the phone still runs the no-TitanTools preview (wt-nott). Next: fast build of rc-304 and install (also ends the preview).
+  - W-KB3 (agent-acd528354bcca78be) was stopped mid-edit on: the Claude app "Its" bug with release-safe TitanKeysFix stage logs, and #189 Maps (status watch / hold re-show ~0.6 s after the app's hide, TitanKeysShow caller log). Check its worktree for uncommitted work, then resume.
+  - W-TT (TitanTools, X:\TitanTools\.wt	t-round2) was stopped mid-edit on the #13 settings restructure (owner: go). Check the worktree, then resume.
+  - Owner said go on the deploys: the contributions Worker (.dev/phone-tools/contrib-deploy.sh), the board server's 300-an-hour preview limit (board-deploy.sh), the website (site/ changes only: index, landing.css, privacy; push site-only to main, never the ink.toml change, which would trigger the Release workflow), and the feed's latest block (announcements: release.ts then sign.ts with the build machine's key, never printed). Not started.
+
 ## Gathering mode (owner, 2026-11-26)
 - **Log now, fix later in one batch.** 3.0 is stable and new issues are mostly small fixes, so the owner gathers everything first and fixes it all at once when free, to keep it from eating their schedule. Until the owner says go: file and log issues, no fixing, no workers.
 - **3.0.4 = fixes**, announced next week as planned. **3.1 = new languages and features**, for the launch.

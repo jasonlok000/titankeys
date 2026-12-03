@@ -154,6 +154,9 @@ final class SwipeModels implements AutoCloseable {
     /** The summed log chance of each of these texts after this one: see {@link NextWordModel#continuations}. It runs the model. */
     double[] continuations(String before, String[] texts) throws Exception { return predictor.continuations(before, texts); }
 
+    /** The model runs and the runs found kept since the last call: see {@link NextWordModel#takeRunCounts}. */
+    int[] takeRunCounts() { return predictor.takeRunCounts(); }
+
     @Override
     public void close() {
         reader.close();

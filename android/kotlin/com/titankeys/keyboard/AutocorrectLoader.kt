@@ -84,7 +84,10 @@ class AutocorrectLoader(private val context: Context, private val typing: SwipeT
             if (data != null && request == generation) autocorrect.corrector = TypedCorrector(lexicon, data, autocorrect.rejected, autocorrect.recent,
                 nextWordChance = typing::nextWordChance,
                 // Only ever run on the engine's thread: see Composer's apostrophe check.
-                continuation = ContinuationScorer { before, texts -> typing.continuations(before, texts.toTypedArray()) })
+                continuation = object : ContinuationScorer {
+                    override fun scores(before: String, texts: List<String>): DoubleArray? = typing.continuations(before, texts.toTypedArray())
+                    override fun takeRunCounts(): IntArray? = typing.takeContinuationRuns()
+                })
         }
     }
 

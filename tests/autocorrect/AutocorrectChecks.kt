@@ -256,9 +256,12 @@ private class FakeWords(private val lists: Lists) : Words {
     val heldAnswers = ArrayDeque<() -> Unit>()
     /** Told each time the model is asked, before it answers. */
     var onAsk: () -> Unit = {}
+    /** With [holdAnswers], the model works each answer out as it's asked, and only the answer waits, as one already running. */
+    var workAtOnce = false
     override fun background(work: () -> String?, result: (String?) -> Unit) {
         onAsk()
-        if (holdAnswers) heldAnswers += { result(work()) } else result(work())
+        if (holdAnswers && workAtOnce) work().let { heldAnswers += { result(it) } }
+        else if (holdAnswers) heldAnswers += { result(work()) } else result(work())
     }
 }
 
@@ -3623,6 +3626,7 @@ fun main() {
     capitalI(world)
     apostrophes(world)
     composeBoxes(world)
+    askOnceAndRestarts(world)
     apostropheFixes(world)
     swipedCapitals(world)
     barGoesStraight(world)
@@ -3876,4 +3880,165 @@ private fun composeBoxes(world: Realistic) {
         many.settle()
     }
     must(many.text.startsWith("it's not doing well") && many.text.endsWith(" and"), "Fast typing loses no letter: ${many.text}")
+}
+
+/**
+ * The owner's phone log (2026-12-03): five asks for one waiting word as its last needed word was typed, the real answer queued behind
+ * them; a word lost when the box restarted; one undo stopping a word's fix for the whole message where the cursor isn't known.
+ */
+private fun askOnceAndRestarts(world: Realistic) {
+    var scored = 0
+    val keen = ContinuationScorer { _, texts ->
+        scored++
+        DoubleArray(texts.size) { if (it > 0 && listOf("it's", "It's", "I'll").any { form -> texts[it].trimStart().startsWith(form) }) 5.0 else 0.0 }
+    }
+    fun typist(lag: Boolean = false, scorer: ContinuationScorer = keen) =
+        Typist(world, world.autocorrect(world.lists, scorer), lists = world.lists).also { it.editor.lag = lag }
+
+    // Ask once: the asks ahead for "y" and "yo" are dropped before they run; only the one for "you" runs the model.
+    typist().also { box ->
+        val log = ArrayList<String>()
+        box.composer.fixStages = { log += it }
+        box.words.holdAnswers = true
+        box.type("so ill call you")
+        same(log.count { it.startsWith("asked ahead") }, 3, "Each letter of the last word asks ahead: $log")
+        scored = 0
+        while (box.words.heldAnswers.isNotEmpty()) box.words.heldAnswers.removeFirst()()
+        box.settle()
+        same(scored, 1, "Only the newest ask runs the model")
+        same(log.count { it.startsWith("dropped") && "before it ran" in it }, 2, "and the two before it are dropped unrun: $log")
+        box.type(" ")
+        must(box.words.heldAnswers.isEmpty(), "At the Space the newest ask's answer is used, not asked again")
+        box.settle()
+        same(box.text, "so I'll call you ", "and it goes in")
+        must(log.none { "call" in it || "you" in it || "ill" in it }, "The log holds no text: $log")
+    }
+    // An answer to a replaced ask never goes in, even when the model already ran it: here the "yo" answer comes after "you" was
+    // asked, and the words are then "yo" again, which the old answer was for.
+    typist().also { box ->
+        val log = ArrayList<String>()
+        box.composer.fixStages = { log += it }
+        box.words.holdAnswers = true
+        box.words.workAtOnce = true
+        box.type("so ill call yo")
+        val ranEarly = box.words.heldAnswers.removeLast()
+        box.type("u ")
+        // The answer for "yo", worked out before "you" replaced it, comes now: it's dropped, not kept as an answer.
+        ranEarly()
+        box.settle()
+        must(log.any { it.startsWith("dropped len=3") && it.endsWith("reason=a newer ask replaced it") }, "A replaced answer is dropped: $log")
+        same(box.text, "so ill call you ", "and nothing goes in on it")
+        while (box.words.heldAnswers.isNotEmpty()) box.words.heldAnswers.removeFirst()()
+        box.settle()
+        same(box.text, "so I'll call you ", "the newest ask decides it: $log")
+    }
+    // The model's runs, kept runs reused, are on the answered line: counts only.
+    val counted = object : ContinuationScorer {
+        override fun scores(before: String, texts: List<String>) = keen.scores(before, texts)
+        override fun takeRunCounts() = intArrayOf(2, 5)
+    }
+    typist(scorer = counted).also { box ->
+        val log = ArrayList<String>()
+        box.composer.fixStages = { log += it }
+        box.type("so ill call you ")
+        must(log.any { it.startsWith("ahead answered len=3") && it.endsWith(" runs=2 cached=5") }, "The answer's line counts the runs: $log")
+    }
+    typist().also { box ->
+        val log = ArrayList<String>()
+        box.composer.fixStages = { log += it }
+        box.type("so ill call you ")
+        must(log.any { it.startsWith("ahead answered len=3") } && log.none { "runs=" in it }, "No counts where they aren't known: $log")
+    }
+
+    // A box that restarts its input between the waiting word and the words after it (Reddit's, Claude's), and reads its text
+    // with a character it keeps to itself at the start once restarted: the word is found again by itself and the word before it.
+    for (lag in listOf(false, true)) for (at in listOf("", "ca", "call ", "call yo")) {
+        val box = typist(lag)
+        val log = ArrayList<String>()
+        box.composer.fixStages = { log += it }
+        box.type("so ill $at")
+        box.editor.text = "​" + box.editor.text
+        box.composer.start(Typist.FIELD, box.editor.text.length, box.editor.text.length)
+        box.settle()
+        box.type("call you soon ".removePrefix(at))
+        same(box.text, "​so I'll call you soon ", "A restart after \"so ill $at\" keeps the waiting word (late text $lag): $log")
+        must(log.none { "word gone" in it }, "and it isn't lost (late text $lag): $log")
+    }
+    // Only a restart re-finds a word that way: a word whose text before it changed in a box that didn't restart is let go.
+    typist().also { box ->
+        box.type("so ill ")
+        box.editor.text = "​" + box.editor.text
+        box.type("call you soon ")
+        same(box.text, "​so ill call you soon ", "Without a restart, a word whose text before it changed is let go")
+    }
+
+    // The skip reason says which it was.
+    Typist(world, world.autocorrect(world.lists, null), lists = world.lists).also { box ->
+        val log = ArrayList<String>()
+        box.composer.fixStages = { log += it }
+        box.type("so ill call ")
+        must(log.any { it == "skipped reason=switch off" }, "Without the model it says the switch is off: $log")
+    }
+    run {
+        val corrector = world.autocorrect(world.lists, keen).corrector!!
+        same(corrector.apostropheSkipped("ill", "so "), null, "A waiting word waits")
+        same(corrector.apostropheSkipped("hello", "so "), "not a waiting word", "Another word isn't a waiting word")
+        same(corrector.apostropheSkipped("ill", "mail me@"), "inside an address", "One in an address says so")
+        val undone = world.autocorrect(world.lists, keen).also { it.undone("ill") }
+        same(undone.corrector!!.apostropheSkipped("ill", "so "), "undone in this message", "An undone one says so")
+    }
+
+    // An undo with the cursor known protects that occurrence and those before it, by place.
+    world.autocorrect().also { autocorrect ->
+        autocorrect.undone("recieve", "I recieve".length, "I recieve")
+        autocorrect.protectAt(2)
+        must("recieve" in autocorrect.rejected, "Known cursor: the undone occurrence stays")
+        autocorrect.protectAt("I recieve and ".length)
+        must("recieve" !in autocorrect.rejected, "Known cursor: a new one after it is judged fresh")
+    }
+    // With the cursor not known, by count: only as many occurrences as were before the cursor at the undo.
+    world.autocorrect().also { autocorrect ->
+        autocorrect.undone("recieve", Int.MAX_VALUE, "I recieve, you recieve")
+        autocorrect.protectAt(-1, "I recieve, you ")
+        must("recieve" in autocorrect.rejected, "Unknown cursor: an occurrence that was there at the undo stays")
+        autocorrect.protectAt(-1, "I recieve, you recieve and ")
+        must("recieve" !in autocorrect.rejected, "Unknown cursor: a new one typed after the undo is judged fresh")
+        autocorrect.protectAt(-1, "I Recieve, you recieve and they ")
+        must("recieve" !in autocorrect.rejected, "Unknown cursor: occurrences count in any case")
+        autocorrect.protectAt(-1)
+        must("recieve" in autocorrect.rejected, "Knowing neither the place nor the text protects it, as before")
+    }
+    // The same through the keyboard, in a box that sends no cursor at all.
+    // Through the keyboard: the fix undone where the cursor was known, then a box that gives no text after the cursor (the Claude
+    // app's), where the cursor isn't known for the words after (owner, 2026-12-03: one undo stopped the fix for the whole message).
+    for (silent in listOf(false, true)) {
+        fun undone() = typist().type("so ill call you ").backspace().also { it.editor.noAfter = true; it.editor.silent = silent }
+        same(undone().type("and ill call you ").text, "so ill call you and I'll call you ",
+            "With the cursor not known, a new occurrence after an undo is fixed (no reports $silent)")
+        same(undone().type("now and then ").text, "so ill call you now and then ",
+            "With the cursor not known, the undone occurrence stays (no reports $silent)")
+    }
+
+    // The model's runs are kept across asks: asking again with one more token runs only for it.
+    run {
+        var runs = 0
+        val runner = NextWordModel.Runner { ids -> runs++; FloatArray(8) { (ids.sum() * 7 + it) % 5 * -1f } }
+        val cache = NextWordModel.RunCache(NextWordModel.RUN_CACHE)
+        val counts = IntArray(2)
+        val first = NextWordModel.continuations(intArrayOf(1, 2), arrayOf(intArrayOf(3, 4), intArrayOf(5, 4)), 32, runner, cache, counts)
+        same(runs, 3, "Two texts that share their first window take three runs")
+        same(counts.toList(), listOf(3, 1), "and count one window found")
+        val again = IntArray(2)
+        NextWordModel.continuations(intArrayOf(1, 2), arrayOf(intArrayOf(3, 4, 6), intArrayOf(5, 4, 6)), 32, runner, cache, again)
+        same(again.toList(), listOf(2, 4), "Asked again with one more word, only the new windows run")
+        val fresh = NextWordModel.continuations(intArrayOf(1, 2), arrayOf(intArrayOf(3, 4), intArrayOf(5, 4)), 32, runner,
+            NextWordModel.RunCache(4), IntArray(2))
+        same(first.toList(), fresh.toList(), "Kept runs give the same sums")
+        val small = NextWordModel.RunCache(2)
+        NextWordModel.continuations(intArrayOf(1), arrayOf(intArrayOf(2, 3, 4, 5)), 32, runner, small, IntArray(2))
+        same(small.size(), 2, "The kept runs are bounded")
+        val capped = IntArray(2)
+        NextWordModel.continuations(intArrayOf(1, 2), arrayOf(intArrayOf(3), intArrayOf(3)), 1, runner, NextWordModel.RunCache(8), capped)
+        same(capped.toList(), listOf(1, 1), "A window is the last tokens only, as the model reads them")
+    }
 }

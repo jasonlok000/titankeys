@@ -6693,8 +6693,8 @@ class TitanKeysIme : InputMethodService() {
     }
 
     override fun onDestroy() {
-        dropExactKeys()
         destroyed = true
+        dropExactKeys()
         editing = false
         // It holds this keyboard, which must go with it (#85).
         TouchpadFeedHook.dispatch = null

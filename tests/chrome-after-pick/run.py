@@ -8,12 +8,12 @@ base = (root / 'tests/autocorrect/AutocorrectChecks.kt').read_text()
 assert base.count('fun main() {') == 1
 # Test-only editor filter hook: the real Composer is unchanged in a red run.
 base = base.replace('private class FakeEditor : Editor {', 'private class FakeEditor : Editor {\n    var afterReplace: ((FakeEditor) -> Unit)? = null\n    var holdState = false\n    val pendingStates = ArrayDeque<(Editor.State?) -> Unit>()', 1)
-needle = '        report()\n        return true\n'
+needle = '        report()\n    }\n\n    override fun delete('
 assert base.count(needle) == 1
 base = base.replace(needle, '        afterReplace?.invoke(this)\n' + needle, 1)
-old_state = '    override fun state(result: (Editor.State?) -> Unit) = result(if (unreadable) null else Editor.State(before()!!, after()!!, start, end))'
-assert old_state in base
-base = base.replace(old_state, '    override fun state(result: (Editor.State?) -> Unit) { if (holdState) pendingStates += result else result(if (unreadable) null else Editor.State(before()!!, after()!!, start, end)) }', 1)
+old_state = '        if (lag && queued.isNotEmpty()) waitingStates += answer else answer()\n'
+assert base.count(old_state) == 1
+base = base.replace(old_state, '        if (holdState) pendingStates += result else if (lag && queued.isNotEmpty()) waitingStates += answer else answer()\n', 1)
 source = base.replace('fun main() {', 'fun originalAutocorrectMain() {', 1) + '\n' + (Path(__file__).with_name('ChromeChecks.kt')).read_text()
 with tempfile.TemporaryDirectory() as temporary:
     target = Path(temporary) / 'AutocorrectChecks.kt'

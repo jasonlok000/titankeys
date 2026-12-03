@@ -393,8 +393,9 @@ class TitanKeysIme : InputMethodService() {
 
     /** The notice bubble above the bar (#174): "Updated to 3.0.4. Open TitanKeys." and every other notice. See [NoticeBubble]. */
     private val noticeBubble by lazy {
-        NoticeBubble({ Notices.bubble(this) }, { editing && strip?.isShown == true && TypingSettings.suggestionBar(this) }, stillDue = { Notices.stillDue(this, it.named) },
-            { Notices.seen(this, it) }, { strip?.bubble = it }, main::postDelayed, main::removeCallbacks)
+        NoticeBubble({ Notices.bubble(this) }, { editing && strip?.isShown == true && TypingSettings.suggestionBar(this) },
+            { Notices.seen(this, it) }, { strip?.bubble = it }, main::postDelayed, main::removeCallbacks,
+            stillDue = { Notices.stillDue(this, it.named) })
     }
 
     /** Android's boot count, where an app can read it, and the time this boot started. Neither changes when TitanKeys restarts. */

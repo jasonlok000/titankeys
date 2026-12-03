@@ -8,13 +8,18 @@ import { join } from "node:path";
 const root = join(import.meta.dir, "../..");
 const read = (name: string) => readFileSync(join(root, "android/kotlin/com/titankeys/keyboard", name), "utf8");
 
-test("the panel's symbols are a Sym panel of its own, so its cells and band of groups are the Sym panel's", () => {
+test("the panel's band of groups is a Sym panel's own, so its groups sit where the Sym panel's do", () => {
   const panel = read("ExactPanel.kt");
   expect(panel).toContain("SymPanel(context,");
   expect(panel).toContain("exact = true,");
   expect(panel).toContain("panel?.mode = Modifiers.Panel.Symbols");
-  // No band or symbol grid of its own: the old drawn ones are gone.
-  expect(panel).not.toMatch(/drawBand|symbolPage|BAND_SLOTS/);
+  // No band of its own: the symbols' grid follows the Sym panel's open group.
+  expect(panel).not.toMatch(/drawBand|BAND_SLOTS/);
+  expect(panel).toContain("it.rendered = { followGroup() }");
+  // In exact typing the Sym panel's cells hide, and a resting finger marks nothing.
+  const sym = read("SymPanel.kt");
+  expect(sym).toContain("if (exact) grid.visibility = INVISIBLE");
+  expect(sym).toContain("if (field == value || exact) return");
 });
 
 test("the touchpad reaches the panel through the Sym panel's own resting finger and bottom row", () => {

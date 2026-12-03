@@ -20,7 +20,9 @@ fun main() {
     touchpadDecisions()
     touchpadContacts()
     header()
-    heldKeys()
+    lockedKeys()
+    remoteShows()
+    symbolPages()
     println("Exact panel checks passed")
 }
 
@@ -135,7 +137,7 @@ private fun screenSwipes() {
     same(ExactKeys.swipe(-100f, 10f, 50f), ExactKeys.Move.Next, "left goes to the next")
     same(ExactKeys.swipe(100f, 10f, 50f), ExactKeys.Move.Previous, "right to the one before")
     same(ExactKeys.swipe(10f, -100f, 50f), ExactKeys.Move.PageNext, "up turns to the next page")
-    same(ExactKeys.swipe(10f, 100f, 50f), ExactKeys.Move.PagePrevious, "down back")
+    same(ExactKeys.swipe(10f, 100f, 50f), ExactKeys.Move.Close, "down closes the panel")
     same(ExactKeys.swipe(30f, -30f, 50f), null, "too short")
 }
 
@@ -152,7 +154,7 @@ private fun touchpadDecisions() {
     same(move(-1f, .1f), ExactKeys.Move.Next, "open: left goes to the next group")
     same(move(1f, .1f), ExactKeys.Move.Previous, "right to the one before")
     same(move(.1f, -1f), ExactKeys.Move.PageNext, "up turns to the next page")
-    same(move(.1f, 1f), ExactKeys.Move.PagePrevious, "down back")
+    same(move(.1f, 1f), ExactKeys.Move.Close, "down closes the panel")
     same(move(Contact.PAGE_KEYS * .9f, 0f), null, "shorter than a page turn does nothing, as on the Sym panel")
     same(ExactTouchpad.decide(true, .1f, -1f, 0) == open, false, "an open panel doesn't open again")
 }
@@ -207,37 +209,66 @@ private fun touchpadContacts() {
 private fun header() {
     same(ExactKeys.SYM_COLUMN, 8, "Sym is the ninth key of the bottom letter row")
     same(Layout.rows[2][ExactKeys.SYM_COLUMN], Layout.SYM, "which the ✕ sits over")
-    same((0..9).map { ExactKeys.headerAt(it) }, listOf(ExactKeys.Header.Symbols, ExactKeys.Header.Symbols, ExactKeys.Header.Symbols,
-        ExactKeys.Header.Keys, ExactKeys.Header.Keys, ExactKeys.Header.Keys, null, null, ExactKeys.Header.Close, ExactKeys.Header.Close),
-        "Symbols over Q to E, Keys over R to Y, nothing over U and I, the ✕ over Sym and Enter's column")
+    val tabs = listOf(ExactKeys.Header.Symbols, ExactKeys.Header.Symbols, ExactKeys.Header.Symbols,
+        ExactKeys.Header.Keys, ExactKeys.Header.Keys, ExactKeys.Header.Keys, null, null)
+    same((0..9).map { ExactKeys.headerAt(it, ExactKeys.Shown.Keys) }, tabs + listOf(ExactKeys.Header.Close, ExactKeys.Header.Close),
+        "on the special keys: Symbols over Q to E, Keys over R to Y, nothing over U and I, the ✕ over Sym and Enter's column")
+    same((0..9).map { ExactKeys.headerAt(it, ExactKeys.Shown.Symbols) }, tabs + listOf(null, null),
+        "on the symbols the same tabs, and no ✕ (owner, 2026-12-02)")
 }
 
-/** A finger held on a special key: arrows, Del and the page keys repeat as a held key does; others go once. */
-private fun heldKeys() {
-    for (code in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN))
-        check(ExactKeys.repeats(code), "key $code repeats when held")
-    for (cell in ExactKeys.SPECIAL.cells.filter { it.label.startsWith("F") || it.label in setOf("Ins", "Home", "End") })
-        check(!ExactKeys.repeats(cell.code), "${cell.label} goes once")
-    // Android's own wait and rate: 400 ms, then every 50.
-    val arrow = ExactKeys.Hold(KeyEvent.KEYCODE_DPAD_DOWN, 400, 50)
-    same(arrow.nextAt(), 400L, "the first press is due after the wait")
-    same(arrow.due(399), 0, "nothing before it")
-    same(arrow.due(400), 1, "one press at the wait")
-    arrow.sentAll(1)
-    same(arrow.nextAt(), 450L, "the next after the rate")
-    same(arrow.due(449), 0, "not before")
-    same(arrow.due(450), 1, "then one")
-    arrow.sentAll(1)
-    same(arrow.due(600), 3, "a late tick catches up: presses at 500, 550 and 600")
-    arrow.sentAll(3)
-    same(arrow.sent, 5, "five presses in 600 ms")
-    same(arrow.liftSends(), false, "after its repeats, the lift sends nothing more")
-    val tapped = ExactKeys.Hold(KeyEvent.KEYCODE_DPAD_DOWN, 400, 50)
-    same(tapped.due(120), 0, "a quick tap sends nothing while down")
-    same(tapped.liftSends(), true, "and the key once at the lift")
-    val f5 = ExactKeys.Hold(KeyEvent.KEYCODE_F5, 400, 50)
-    same(f5.repeating, false, "F5 doesn't repeat")
-    same(f5.due(5_000), 0, "however long it's held")
-    same(f5.liftSends(), true, "it goes once, at the lift")
+/** A long press on a key of the panel locks it down; a tap lets it go (owner, 2026-12-02). No key repeats any more. */
+private fun lockedKeys() {
+    check(ExactKeys.locksOnLongPress(locked = false, holdable = true), "a long press on a key locks it")
+    check(!ExactKeys.locksOnLongPress(locked = false, holdable = false), "a symbol that only goes in as text can't be held down")
+    check(!ExactKeys.locksOnLongPress(locked = true, holdable = true), "a long press on a locked key doesn't lock it again")
+    same(ExactKeys.lift(locked = false, lockedNow = false), ExactKeys.Lift.Send, "a tap sends the key once")
+    same(ExactKeys.lift(locked = false, lockedNow = true), ExactKeys.Lift.Nothing, "the lift after the lock leaves it down")
+    same(ExactKeys.lift(locked = true, lockedNow = false), ExactKeys.Lift.Unlock, "a tap on a locked key lets it go")
+    // A text-only symbol's long press locks nothing, so its lift is a tap.
+    val lockedNow = ExactKeys.locksOnLongPress(locked = false, holdable = false)
+    same(ExactKeys.lift(locked = false, lockedNow = lockedNow), ExactKeys.Lift.Send, "a text-only symbol held: typed once")
+    same(ExactKeys.lockId(ExactKeys.Cell(0, 0, 1, "€", text = "€")), "€", "a symbol is named by itself")
+    same(ExactKeys.lockId(ExactKeys.SPECIAL.cells.first()), "key ${KeyEvent.KEYCODE_F1}", "a special key by its code")
+}
+
+/** In a remote desktop, the app's own hides aren't answered, and a user's show waits for them to go quiet. */
+private fun remoteShows() {
+    val shows = RemoteShows(quietMillis = 300)
+    same(shows.ask(1_000), 0L, "before any hide, the bar shows at once")
+    shows.hidden(2_000)
+    same(shows.ask(2_010), RemoteShows.DROP, "the app's own hide: no show answers it")
+    shows.hidden(2_050)
+    same(shows.ask(2_100), RemoteShows.DROP, "nor in its burst")
+    shows.user()
+    same(shows.ask(2_100), 250L, "a key press shows the bar once the hides have been quiet for 300 ms")
+    shows.hidden(2_200)
+    same(shows.ask(2_300), 200L, "another hide pushes it back")
+    same(shows.ask(2_500), 0L, "then it shows")
+    shows.shown(2_500)
+    same(shows.ask(2_600), 0L, "after the show, with the hides quiet, a show goes at once")
+    shows.hidden(3_000)
+    same(shows.ask(3_400), RemoteShows.DROP, "the next hide needs a key again: once per burst")
+    // Debug's counts, a second at a time.
+    val counts = RemoteShows()
+    same(counts.hidden(10_000), null, "the first second is still counting")
+    counts.shown(10_100)
+    counts.hidden(10_200)
+    same(counts.hidden(11_000), "remote app: 1 shows, 2 hides in a second", "the next second logs the one before")
+}
+
+/** The symbols fill the grid, ten over the keys in each of the three rows, and up turns a group's pages round. */
+private fun symbolPages() {
+    val symbols = (1..65).map { "s$it" }
+    same(ExactKeys.PER_SYMBOL_PAGE, 30, "thirty to a page, where the Sym panel has 23")
+    same(ExactKeys.symbolPages(65), 3, "65 symbols take three pages")
+    same(ExactKeys.symbolPages(0), 1, "an empty group still shows one page")
+    same(ExactKeys.symbolPage(symbols, 0).cells.size, 30, "a full page")
+    same(ExactKeys.symbolPage(symbols, 2).cells.map { it.text }, symbols.drop(60), "the rest on the last")
+    same(ExactKeys.symbolPage(symbols, 0).cells[12].let { Triple(it.row, it.column, it.text) }, Triple(1, 2, "s13"), "in rows of ten")
+    val corners = ExactKeys.symbolPage(symbols, 0).cells
+    same(corners.first().column to corners.last().column, 0 to 9, "from the first key column to the last: the full width")
+    same(ExactKeys.nextPage(0, 3), 1, "up: the next page")
+    same(ExactKeys.nextPage(2, 3), 0, "round to the first after the last")
+    same(ExactKeys.nextPage(0, 1), 0, "a group of one page stays")
 }

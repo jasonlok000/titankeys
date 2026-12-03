@@ -121,9 +121,13 @@ object ExactTyping {
      * sits on the screen's bottom edge under any panel and so never moves while the field lasts; the caller keeps the last one it
      * measured for moments the bar isn't laid out. With no bar yet (a hidden bar), a panel open keeps [closedTop], the keyboard's
      * top with no panel, so the panel covers the app rather than resize it.
+     *
+     * Exact typing's own panel is the exception ([exactPanelOpen]): while it's open the keyboard is taller and the app makes room
+     * for it, at [top] (owner, 2026-12-02). The keyboard logs each change of the app's top, so a wash-out can be traced.
      */
-    fun insetTop(top: Int, exact: Boolean, panelOpen: Boolean, closedTop: Int?, barTop: Int? = null): Int = when {
+    fun insetTop(top: Int, exact: Boolean, panelOpen: Boolean, closedTop: Int?, barTop: Int? = null, exactPanelOpen: Boolean = false): Int = when {
         !exact -> top
+        exactPanelOpen -> top
         barTop != null -> barTop
         panelOpen && closedTop != null -> maxOf(top, closedTop)
         else -> top
@@ -195,6 +199,12 @@ object ExactTyping {
             wrappers.asReversed().map { Event(false, it, meta) }
         return Plan(null, events)
     }
+
+    /**
+     * A key that a long press on exact typing's panel locks (#176): the presses go now, the releases when a tap lets it go, in the
+     * order they come, so a Shift that a symbol needs goes down before its key and up after it.
+     */
+    fun holdSplit(events: List<Event>): Pair<List<Event>, List<Event>> = events.partition { it.down }
 
     /** A held letter went to the app as a key, so a Backspace key takes it back before its symbol goes in. */
     val takeBack = listOf(Event(true, KeyEvent.KEYCODE_DEL, 0), Event(false, KeyEvent.KEYCODE_DEL, 0))

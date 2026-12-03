@@ -316,6 +316,12 @@ private fun exactRemote(alt: Int, shift: Int, ctrl: Int, symbol: (Int) -> Int) {
     same(ExactTyping.holdMillis(400, 600, exact = true), 600, "also when it is longer than Hold for symbols")
     same(ExactTyping.holdMillis(600, 250, exact = false), 600, "other fields keep Hold for symbols")
     longPressLocks()
+    // A panel key locked down: its presses go now and its releases at the tap, Shift around the key (#176).
+    val bang = listOf(ExactTyping.Event(true, KeyEvent.KEYCODE_SHIFT_LEFT, 0), ExactTyping.Event(true, KeyEvent.KEYCODE_1, 1),
+        ExactTyping.Event(false, KeyEvent.KEYCODE_1, 1), ExactTyping.Event(false, KeyEvent.KEYCODE_SHIFT_LEFT, 0))
+    val (downs, ups) = ExactTyping.holdSplit(bang)
+    same(downs.map { it.code }, listOf(KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_1), "Shift, then the key, go down")
+    same(ups.map { it.code }, listOf(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_SHIFT_LEFT), "and come up the other way round")
     // The Sym panel covers an exact typing app rather than resize it (#176).
     same(ExactTyping.insetTop(1500, exact = true, panelOpen = true, closedTop = 2200), 2200, "a panel in exact typing: the app keeps its size")
     same(ExactTyping.insetTop(1500, exact = false, panelOpen = true, closedTop = 2200), 1500, "other apps make room for the panel")
@@ -328,6 +334,11 @@ private fun exactRemote(alt: Int, shift: Int, ctrl: Int, symbol: (Int) -> Int) {
         same(ExactTyping.insetTop(top, exact = true, panelOpen = open, closedTop = 2400, barTop = 2200), 2200,
             "keyboard's top $top, panel ${if (open) "open" else "closed"}: the app's top stays at the bar's")
     same(ExactTyping.insetTop(1500, exact = false, panelOpen = false, closedTop = 2200, barTop = 2200), 1500, "other apps follow the keyboard")
+    // Exact typing's own panel makes the keyboard taller, and the app makes room for it (owner, 2026-12-02).
+    same(ExactTyping.insetTop(1700, exact = true, panelOpen = true, closedTop = 2200, barTop = 2200, exactPanelOpen = true), 1700,
+        "exact typing's panel open: the app's top is the keyboard's")
+    same(ExactTyping.insetTop(2200, exact = true, panelOpen = false, closedTop = 2200, barTop = 2200, exactPanelOpen = false), 2200,
+        "closed again: the bar's")
 }
 
 /** In exact typing, a long press of Shift, Alt or Ctrl alone locks it; a chord, a short press or the unlocking press doesn't. */

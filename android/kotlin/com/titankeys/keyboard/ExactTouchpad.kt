@@ -10,7 +10,7 @@ import android.view.MotionEvent
  *
  * With the panel closed, a swipe up opens it on the special keys, as a swipe up opens the Chinese bar's bigger menu
  * ([ChineseKeys.swipe]), but not just after a key: fingers typing fast brush the keys upward too. With the panel open, a sideways
- * swipe changes the group or the page and up or down turns a group's pages, as on the Sym panel. A finger on the bottom row that
+ * swipe changes the group or the page and up turns a group's pages, as on the Sym panel, and down closes it (owner, 2026-12-02). A finger on the bottom row that
  * chooses a group, and one resting on a key, are the keyboard's own, as on the Sym panel (TitanKeysIme.hover).
  */
 internal class ExactTouchpad(
@@ -74,7 +74,7 @@ internal class ExactTouchpad(
             // As the Sym panel's touchpad swipes: a page turn's length or more ([Contact.PAGE_KEYS]).
             if (maxOf(Math.abs(across), Math.abs(down)) < Contact.PAGE_KEYS) return null
             val move = if (Math.abs(down) > Math.abs(across)) {
-                if (down < 0) ExactKeys.Move.PageNext else ExactKeys.Move.PagePrevious
+                if (down < 0) ExactKeys.Move.PageNext else ExactKeys.Move.Close
             } else if (across < 0) ExactKeys.Move.Next else ExactKeys.Move.Previous
             return Action.Panel(move)
         }

@@ -434,6 +434,19 @@ class TitanKeysIme : InputMethodService() {
      * already handled a hide, such as Microsoft Teams, otherwise leaves its message box under the strip.
      */
     private val showStrip = Runnable {
+        // In a remote desktop the app's own hide isn't answered, and the user's show waits for its hides to go quiet (#176).
+        if (remoteApp) {
+            val wait = remoteShows.ask(SystemClock.uptimeMillis())
+            if (wait == RemoteShows.DROP) {
+                logExact("show left out: the app's own hide")
+                return@Runnable
+            }
+            if (wait > 0) {
+                main.removeCallbacks(remoteShowLater)
+                main.postDelayed(remoteShowLater, wait)
+                return@Runnable
+            }
+        }
         if (!canShowStrip()) {
             if (field.exact) logExact("bar not shown: back $hiddenByBack editing $editing bound ${currentInputBinding != null}")
             return@Runnable
@@ -449,8 +462,14 @@ class TitanKeysIme : InputMethodService() {
         main.postDelayed(forceStrip, SHOW_FALLBACK_MILLIS)
     }
 
+    /** A remote desktop's show, once its hides have gone quiet: see [RemoteShows]. */
+    private val remoteShowLater = Runnable { showStrip.run() }
+    private val remoteShows = RemoteShows()
+    private val remoteApp get() = field.exact && ExactTyping.remote(currentInputEditorInfo?.packageName)
+
     /** A cancelled show request can leave the client waiting for a window surface, so the window shows itself if Android's did not. */
     private val forceStrip = Runnable {
+        if (remoteApp && remoteShows.ask(SystemClock.uptimeMillis()) != 0L) return@Runnable
         if (!inputViewShown && canShowStrip()) {
             try {
                 showWindow(true)
@@ -1853,7 +1872,7 @@ class TitanKeysIme : InputMethodService() {
         val exact = ExactBar(ui, ::exactChip, { exactBarKey(it) }) { openExactPanel(symbols = false) }.apply { visibility = View.GONE }
         exactBar = exact
         // Exact typing's panel, over its bar (#176): the symbols on a Sym panel of its own, and the special keys, only ever touched.
-        val exactKeys = ExactPanel(ui, ::exactBarKey, ::exactKeyReleased, ::exactPanelText, { haptics.play(Haptic.PanelPage) },
+        val exactKeys = ExactPanel(ui, ::exactBarKey, ::exactLock, ::exactUnlock, ::exactPanelText, { haptics.play(Haptic.PanelPage) },
             { haptics.play(Haptic.PanelGroup) }, { haptics.play(Haptic.PanelMark) }, ::closeExactPanel).apply { visibility = View.GONE }
         exactPanel = exactKeys
         words.showSuggestions = showSuggestions()
@@ -1978,13 +1997,14 @@ class TitanKeysIme : InputMethodService() {
         val covering = panelOpen || exactPanelOpen
         // A keyboard that isn't laid out has no top of its own: the window's bottom is no closed top for a panel to keep.
         if (!covering && top < decor.height) closedTop = top
-        // In exact typing the app's top stays at exact typing's bar's top, whatever opens over it (#176): touches still go to the
+        // In exact typing the app's top stays at exact typing's bar's top, except while its own panel is open, which the app makes
+        // room for (owner, 2026-12-02); every change is logged (#176). Touches still go to the
         // whole keyboard. The bar's last place stands in while it isn't laid out.
         exactBar?.takeIf { field.exact && it.isShown && it.height > 0 }?.let { bar ->
             bar.getLocationInWindow(keyboardAt)
             exactBarTop = keyboardAt[1]
         }
-        val appTop = ExactTyping.insetTop(top, field.exact, covering, closedTop, exactBarTop)
+        val appTop = ExactTyping.insetTop(top, field.exact, covering, closedTop, exactBarTop, exactPanelOpen)
         if (field.exact && appTop != exactAppTop) logExact("app's top $appTop: keyboard's top $top, panel ${if (covering) "open" else "closed"}")
         exactAppTop = appTop
         outInsets.contentTopInsets = appTop
@@ -2410,6 +2430,7 @@ class TitanKeysIme : InputMethodService() {
         if (editing) titanTools.opened(this, homeSearch)
         watchStatus()
         if (field.exact) logExact("window shown")
+        if (remoteApp) remoteShows.shown(SystemClock.uptimeMillis())?.let(::logExact)
         if (recycling) {
             recycling = false
             showTeamsEgg()
@@ -2436,6 +2457,7 @@ class TitanKeysIme : InputMethodService() {
         super.onWindowHidden()
         sleepIdleBar()
         if (field.exact) logExact("window hidden: typed $typedInField")
+        if (remoteApp) remoteShows.hidden(SystemClock.uptimeMillis())?.let(::logExact)
         windowHiddenAt = SystemClock.uptimeMillis()
         main.removeCallbacks(recycle)
         if (recycleAwaitsHide) {
@@ -5691,6 +5713,7 @@ class TitanKeysIme : InputMethodService() {
         if (!event.isSystem && !SymWhereHidden.waitsForHold(keyCode == KeyEvent.KEYCODE_SYM, editing, hiddenBox()) { symWhyNot() == null })
             showStripAfterBack()
         // An exact typing app can hide the keyboard by itself, as AnyDesk's own keyboard button does. A key brings the bar back.
+        if (field.exact && !event.isSystem) remoteShows.user()
         if (field.exact && !event.isSystem && !inputViewShown && !hiddenByBack) {
             logExact("bar back for a key")
             main.post(showStrip)
@@ -6146,6 +6169,7 @@ class TitanKeysIme : InputMethodService() {
     private fun openExactPanel(symbols: Boolean) {
         val panel = exactPanel ?: return
         if (!editing || !field.exact) return
+        remoteShows.user()
         if (!inputViewShown) main.post(showStrip)
         haptics.play(Haptic.PanelPage)
         panel.open(if (symbols) ExactKeys.Shown.Symbols else ExactKeys.Shown.Keys)
@@ -6157,8 +6181,60 @@ class TitanKeysIme : InputMethodService() {
         val panel = exactPanel ?: return
         if (panel.visibility != View.VISIBLE) return
         panel.closed()
+        releaseExactHolds()
+        panel.unlocked()
         panel.visibility = View.GONE
         logExact("panel closed")
+    }
+
+    /** The keys a long press on the panel locked down (#176), by [ExactKeys.lockId], with the releases a tap sends. */
+    private val exactHolds = LinkedHashMap<String, List<ExactTyping.Event>>()
+
+    private fun exactLike(code: Int): KeyEvent {
+        val time = SystemClock.uptimeMillis()
+        return KeyEvent(time, time, KeyEvent.ACTION_DOWN, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+            KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE, InputDevice.SOURCE_KEYBOARD)
+    }
+
+    /**
+     * A long press on a key of the panel locks it down: its presses go now, its releases when a tap lets it go. A special key goes
+     * with the modifiers that are on; a symbol as a PC keyboard types it (Android's virtual keyboard map, Shift where it needs
+     * it). False for a symbol with no key there, which only goes in as text: its long press is a tap.
+     */
+    private fun exactLock(cell: ExactKeys.Cell): Boolean {
+        val symbol = cell.text
+        val events = if (symbol != null) {
+            KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(symbol.toCharArray())
+                ?.map { ExactTyping.Event(it.action == KeyEvent.ACTION_DOWN, it.keyCode, it.metaState) } ?: return false
+        } else {
+            val meta = KeyEvent.normalizeMetaState(ExactTyping.meta(modifiers.metaState, modifiers.ctrlHeld, sticky.meta))
+            ExactTyping.plan(cell.code, 0, meta) { 0 }.events
+        }
+        if (events.isEmpty()) return false
+        val (downs, ups) = ExactTyping.holdSplit(events)
+        sendExact(exactLike(cell.code), downs)
+        exactHolds[ExactKeys.lockId(cell)] = ups
+        haptics.play(Haptic.ExactLock)
+        logExact("panel key ${ExactKeys.lockId(cell)} locked down")
+        if (symbol == null) exactKeyReleased()
+        return true
+    }
+
+    /** A tap on a locked key lets it go. */
+    private fun exactUnlock(cell: ExactKeys.Cell) {
+        val ups = exactHolds.remove(ExactKeys.lockId(cell)) ?: return
+        haptics.play(Haptic.chipTapped(wasLocked = true))
+        sendExact(exactLike(cell.code), ups)
+        logExact("panel key ${ExactKeys.lockId(cell)} let go")
+    }
+
+    /** The panel closed: every key it locked goes up, so none stays down in the app. */
+    private fun releaseExactHolds() {
+        for ((id, ups) in exactHolds) {
+            sendExact(exactLike(0), ups)
+            logExact("panel key $id let go as the panel closed")
+        }
+        exactHolds.clear()
     }
 
     /** The touchpad in exact typing (#176): only swipes for the panel, see [ExactTouchpad]. */

@@ -9,14 +9,16 @@ import android.view.KeyEvent
  * touchpad, opens it on the special keys. The special keys are the keys a PC has and the Titan doesn't, on one screen in a PC's
  * layout: F1 to F12 along the top, Ins, Home and PgUp over Del, End and PgDn, and the arrows as an inverted T.
  *
- * Sideways swipes go through the symbols' groups and then the special keys, round and round; up and down turn a group's pages.
- * The panel is only ever touched: the phone's own keys never pick from it, and go to the app as they always do in exact typing.
+ * Sideways swipes go through the symbols' groups and then the special keys, round and round; up turns a group's pages, and down
+ * closes the panel (owner, 2026-12-02). The symbols fill the whole grid, thirty to a page, at the Sym panel's key size; the band of
+ * groups under them is the Sym panel's own. The panel is only ever touched: the phone's own keys never pick from it, and go to the
+ * app as they always do in exact typing. A long press on a key of the panel locks it down until a tap lets it go.
  *
  * The decisions are plain data and rules here, so the JVM checks reach them (tests/exact-panel). [ExactPanel] draws them.
  */
 internal object ExactKeys {
-    /** One key: [label] shows, and a tap sends the key [code]. */
-    data class Cell(val row: Int, val column: Int, val span: Int, val label: String, val code: Int)
+    /** One key: [label] shows, and a tap sends the key [code], or types [text] when it has one. */
+    data class Cell(val row: Int, val column: Int, val span: Int, val label: String, val code: Int = 0, val text: String? = null)
 
     /** One page: its keys over [columns] columns. */
     data class Page(val columns: Int, val cells: List<Cell>)
@@ -39,6 +41,22 @@ internal object ExactKeys {
         val column = (x / width * page.columns).toInt()
         return page.cells.firstOrNull { it.row == row && column >= it.column && column < it.column + it.span }
     }
+
+    /** Symbols go ten to a row, one over each key, in all three rows: thirty to a page (owner, 2026-12-02: the full width). */
+    const val SYMBOL_COLUMNS = 10
+    const val PER_SYMBOL_PAGE = SYMBOL_COLUMNS * ROWS
+
+    /** Page [sub] of a group's [symbols]. */
+    fun symbolPage(symbols: List<String>, sub: Int) = Page(SYMBOL_COLUMNS,
+        symbols.drop(sub * PER_SYMBOL_PAGE).take(PER_SYMBOL_PAGE).mapIndexed { index, symbol ->
+            Cell(index / SYMBOL_COLUMNS, index % SYMBOL_COLUMNS, 1, symbol, text = symbol)
+        })
+
+    /** How many pages a group of [count] symbols takes. */
+    fun symbolPages(count: Int) = maxOf(1, (count + PER_SYMBOL_PAGE - 1) / PER_SYMBOL_PAGE)
+
+    /** The page after [sub] of [pages], round to the first after the last, as the Sym panel turns them. */
+    fun nextPage(sub: Int, pages: Int) = if (pages <= 0) 0 else (sub + 1) % pages
 
     /** The panel's two pages, in the order Sym goes through them: the symbols, then the special keys. */
     enum class Shown { Symbols, Keys }
@@ -64,8 +82,8 @@ internal object ExactKeys {
         else -> null
     }
 
-    /** A move on the panel, from a swipe on the screen or the touchpad. */
-    enum class Move { Next, Previous, PageNext, PagePrevious }
+    /** A move on the panel, from a swipe on the screen or the touchpad: sideways, up for a group's next page, down to close. */
+    enum class Move { Next, Previous, PageNext, Close }
 
     /** Where the panel shows: a page, and on the symbols which group. */
     data class Place(val shown: Shown, val group: Int)
@@ -86,8 +104,8 @@ internal object ExactKeys {
         maxOf(Math.abs(across), Math.abs(down)) < least -> null
         // Left for the next, right for the one before, as on the Sym panel ([com.titankeys.engine.EmojiPages.swipe]).
         Math.abs(across) > Math.abs(down) -> if (across < 0) Move.Next else Move.Previous
-        // Up for the next page.
-        else -> if (down < 0) Move.PageNext else Move.PagePrevious
+        // Up for the next page; down closes the panel (owner, 2026-12-02).
+        else -> if (down < 0) Move.PageNext else Move.Close
     }
 
     /** The header over the rows: the two pages' tabs, and the ✕. */
@@ -101,47 +119,36 @@ internal object ExactKeys {
 
     /**
      * What the header has over key column [column], counted as [KeyGeometry] does from 0 at the left: the symbols' tab over
-     * Q to E, the special keys' over R to Y, the ✕ over Sym and Enter, so it is easy to hit at the edge, and nothing between.
+     * Q to E, the special keys' over R to Y, and on the special keys the ✕ over Sym and Enter, so it is easy to hit at the edge.
+     * The symbols have no ✕ (owner, 2026-12-02): Sym, Back or a swipe down closes them.
      */
-    fun headerAt(column: Int): Header? = when (column) {
+    fun headerAt(column: Int, shown: Shown): Header? = when (column) {
         in 0 until TAB_COLUMNS -> Header.Symbols
         in TAB_COLUMNS until 2 * TAB_COLUMNS -> Header.Keys
-        in SYM_COLUMN..SYM_COLUMN + 1 -> Header.Close
+        in SYM_COLUMN..SYM_COLUMN + 1 -> Header.Close.takeIf { shown == Shown.Keys }
         else -> null
     }
 
-    /** The keys that repeat while a finger holds them, as a held key does on a PC: the arrows, Del and the page keys. */
-    fun repeats(code: Int) = code in REPEATING
+    /**
+     * A long press on a key of the panel locks it, as a long press locks a chip (owner, 2026-12-02): the key goes down and stays
+     * down, with no release, until a tap on it lets it go. A tap on any other key sends it once. A symbol that only goes in as text,
+     * with no key on a PC's keyboard, can't be held down: its long press is a tap.
+     */
+    fun locksOnLongPress(locked: Boolean, holdable: Boolean) = !locked && holdable
 
-    private val REPEATING = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
-        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_PAGE_UP,
-        KeyEvent.KEYCODE_PAGE_DOWN)
+    /** What a finger lifting off a key does. */
+    enum class Lift { Send, Unlock, Nothing }
 
     /**
-     * A finger on a special key. A tap sends the key once when the finger lifts. A key that [repeats] goes out once [wait] ms
-     * after the finger landed and then every [every] ms until it lifts, at Android's own key repeat wait and rate, as a held key
-     * would; the lift then sends nothing more. Any other key sends once, at the lift, however long it was held.
+     * The lift of a finger on a key: [locked] whether the key was locked before this touch, [lockedNow] whether this touch's long
+     * press locked it. A touch that locked it leaves it down; one on a locked key lets it go; any other sends the key once.
      */
-    class Hold(val code: Int, private val wait: Long, private val every: Long) {
-        val repeating = repeats(code)
-        /** How many presses have gone out. */
-        var sent = 0
-            private set
-
-        /** How many presses are due when the finger has been down [held] ms: the caller sends them and then calls [sentAll]. */
-        fun due(held: Long): Int {
-            if (!repeating || held < wait) return 0
-            return (1 + (held - wait) / every).toInt() - sent
-        }
-
-        fun sentAll(count: Int) {
-            sent += count
-        }
-
-        /** When the next press is due, in ms after the finger landed. */
-        fun nextAt(): Long = wait + sent * every
-
-        /** The finger lifted on the key: true if the key goes out now, once (a tap, or a key that doesn't repeat). */
-        fun liftSends() = sent == 0
+    fun lift(locked: Boolean, lockedNow: Boolean): Lift = when {
+        lockedNow -> Lift.Nothing
+        locked -> Lift.Unlock
+        else -> Lift.Send
     }
+
+    /** One name for a key of the panel, whichever page it's on: its symbol, or its key code. */
+    fun lockId(cell: Cell) = cell.text ?: "key ${cell.code}"
 }

@@ -31,7 +31,11 @@
 - The word menu shows the spelling that's saved.
 - The delete flick also starts from K and the edges the guide shows.
 - Sharing turned on before 3.0 asks once more, so its daily totals can reach us.
-- The swipe trail no longer sticks when a box closes mid-swipe.
+- The swipe trail no longer sticks when a box closes mid-swipe, and any key press clears it at once.
+- Apostrophe fixes like "ill" to "I'll" come faster after Space and after a swiped word.
+- Undoing a fix once no longer stops it for the rest of the message.
+- Apostrophe fixes keep working in apps that refresh their box as you type.
+- A small "i" that slipped through, like a swiped one, gets its capital once you type the next word.
 - Tapping an accent closes the accent row.
 - The key preview is easier to read.
 - The report form starts fresh after you send.

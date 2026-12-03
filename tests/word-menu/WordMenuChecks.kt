@@ -80,7 +80,7 @@ private fun unblockTakesADictionaryWordOut() {
  */
 private fun onlyStoredWordsOpen() {
     for (word in listOf("café", "José", "naïve", "dogs'", "'til", "x", "2nd", "😀")) check(!MenuKeys.opens(word)) { "#12: \"$word\" opens no menu" }
-    for (word in listOf("cafe", "Jose", "don't", "don’t", "TitanKeys", "rock'n'roll", "ok")) check(MenuKeys.opens(word)) { "\"$word\" opens its menu" }
+    for (word in listOf("cafe", "Jose", "don't", "don’t", "TitanKeys", "TitanTools", "rock'n'roll", "ok")) check(MenuKeys.opens(word)) { "\"$word\" opens its menu" }
     val stores = File("android/kotlin/com/titankeys/engine/SwipeWords.java").readText()
     check("value.matches(\"${MenuKeys.STORED.pattern}\")" in stores) { "#12: the menu opens for the words SwipeWords.normalise keeps, by the same rule" }
     check("letters.length() >= 2 && letters.length() <= 24" in stores) { "and the same lengths" }

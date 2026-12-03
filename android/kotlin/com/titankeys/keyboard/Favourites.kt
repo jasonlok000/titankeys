@@ -8,6 +8,12 @@ object Favourites {
     /** How far down a list of similar words a favourite still counts as tied with the first: the bar shows three. */
     const val REACH = 3
 
+    /**
+     * Built-in product words that have not been offered as favourites yet (owner, #131). [offered] is which of [builtIn] were
+     * already put on Favourites once, so a word the user unfavourited is not put back when a new built-in is added.
+     */
+    fun freshBuiltIns(offered: Set<String>, builtIn: Set<String>): Set<String> = builtIn - offered
+
     /** [words] with the first favourite among the top [REACH] moved to the front, unless the first is a favourite already. */
     fun first(words: List<String>, favourite: (String) -> Boolean): List<String> {
         if (words.size < 2 || favourite(words[0])) return words

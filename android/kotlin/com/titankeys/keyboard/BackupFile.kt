@@ -91,7 +91,7 @@ internal object BackupFile {
         "swipe_calibration" to Store.Backed(),
         "blocked_words" to Store.Backed(lists = mapOf("words" to Merge.UNION)),
         "unsaved_words" to Store.Backed(lists = mapOf("words" to Merge.UNION)),
-        "favourite_words" to Store.Backed(lists = mapOf("words" to Merge.UNION)),
+        "favourite_words" to Store.Backed(lists = mapOf("words" to Merge.UNION, "offered_builtins" to Merge.UNION)),
         "refused_fixes" to Store.Backed(lists = mapOf("fixes" to Merge.UNION)),
         "autocorrect_learning" to Store.Backed(lists = mapOf("kept_once_words" to Merge.KEYED_LAST_BAR),
             listsByPrefix = mapOf("kept_once_words_" to Merge.KEYED_LAST_BAR)),

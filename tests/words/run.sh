@@ -12,7 +12,7 @@ javac --release 17 -cp "$sdk/platforms/android-36/android.jar" -d "$work" \
   "$engine/EnglishSpelling.java" "$engine/SwipeSpelling.java" "$engine/ProperNames.java" "$engine/WordCase.java" \
   tests/words/SavedWordsChecks.java tests/words/BlockedWordsChecks.java tests/words/ContextSuggestionChecks.java \
   tests/words/NextWordChecks.java tests/words/SentenceCaseChecks.java tests/words/ForgetWordsChecks.java tests/words/PhoneNamesChecks.java \
-  tests/words/EnglishSpellingChecks.java tests/words/WordCaseChecks.java
+  tests/words/EnglishSpellingChecks.java tests/words/WordCaseChecks.java tests/words/BuiltInWordsChecks.java
 java -cp "$work:$sdk/platforms/android-36/android.jar" com.titankeys.engine.SavedWordsChecks
 java -cp "$work:$sdk/platforms/android-36/android.jar" com.titankeys.engine.BlockedWordsChecks
 java -cp "$work:$sdk/platforms/android-36/android.jar" com.titankeys.engine.ContextSuggestionChecks
@@ -22,6 +22,7 @@ java -cp "$work:$sdk/platforms/android-36/android.jar" com.titankeys.engine.Forg
 java -cp "$work:$sdk/platforms/android-36/android.jar" com.titankeys.engine.PhoneNamesChecks
 java -cp "$work:$sdk/platforms/android-36/android.jar" com.titankeys.engine.EnglishSpellingChecks
 java -cp "$work:$sdk/platforms/android-36/android.jar" com.titankeys.engine.WordCaseChecks
+java -cp "$work:$sdk/platforms/android-36/android.jar" com.titankeys.engine.BuiltInWordsChecks
 # The FUTO engine's native personal list refuses more words than SwipeTyping sends it, which would stop every swipe.
 grep -q 'count > 256' native/personal_dictionary.cpp && grep -q 'PERSONAL_LIMIT = 256;' "$engine/SwipeTyping.java" \
   || { echo "SwipeTyping.PERSONAL_LIMIT must match the native personal list's limit"; exit 1; }

@@ -2689,6 +2689,13 @@ private fun favourites() {
         "A favourite past the bar's three stays where it is")
     same(Favourites.first(listOf("help", "hello"), favourite), listOf("help", "hello"), "A favourite first stays first")
     same(Favourites.first(listOf("hello"), favourite), listOf("hello"), "One word stays")
+    // Built-in product words start as favourites once (#131): a later unfavourite is not put back when a new built-in is offered.
+    same(Favourites.freshBuiltIns(emptySet(), setOf("titankeys", "titantools")), setOf("titankeys", "titantools"),
+        "A fresh install offers both built-in favourites")
+    same(Favourites.freshBuiltIns(setOf("titankeys"), setOf("titankeys", "titantools")), setOf("titantools"),
+        "An update offers only the new built-in favourite")
+    same(Favourites.freshBuiltIns(setOf("titankeys", "titantools"), setOf("titankeys", "titantools")), emptySet<String>(),
+        "Already offered built-ins are not offered again")
     // Autocorrect: "cat" is one near key from both "car" and "cay", a tie that fixes nothing, unless one is a favourite.
     fun channel(isFavourite: (String) -> Boolean) = NoisyChannel({ listOf("car", "cay") }, KeyNeighbours::near, { _, _ -> 0 }, { _, _, _ -> 0 },
         favourite = isFavourite)

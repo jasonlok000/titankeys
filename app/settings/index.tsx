@@ -12,7 +12,6 @@ import { useRecheck } from "../../lib/system-needs";
 import { noticeCount } from "../../lib/notice-rows";
 import { type SettingPage, groupBadge } from "../../lib/new-settings";
 import { TitanToolsCard } from "../../lib/titantools-card";
-import { titanToolsText } from "../../lib/titantools";
 import { languagesLabel } from "./languages";
 import { snippetsLabel } from "./snippets/index";
 import { touchpadNote, touchpadTitle } from "./touchpad";
@@ -83,9 +82,8 @@ export default function Settings() {
     </Section>
     {/* TitanKeys' sidekick app, pushed like a little ad, with its logo (owner, 2026-12-02, #182), at the bottom with Support,
         just above it (owner, 2026-12-02, round 2). */}
-    <Section title={titanToolsText.section}>
-      <TitanToolsCard installed={settings.titanTools} />
-    </Section>
+    {/* The card on its own, no section header (owner, 2026-12-02). */}
+    <TitanToolsCard installed={settings.titanTools} />
     {/* At the very bottom of Settings (owner, 2026-11-19), opening the support page, the bundled HTML page. F's words. */}
     <SupportCard title="Support TitanKeys" lines={["Buy me a sip of coffee?"]}
       onPress={() => void openSupport("page")} />

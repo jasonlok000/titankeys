@@ -252,7 +252,7 @@ test("the Notices row on the top of Settings counts what's there (#182)", () => 
 });
 
 test("Settings' TitanTools card opens TitanTools, or its download page (#182)", () => {
-  expect(titanToolsText.section).toBe("TitanTools");
+  expect(read("app/settings/index.tsx")).not.toContain("titanToolsText.section"); // the card on its own, no header (owner)
   expect(TITANTOOLS_PAGE).toBe("https://everyones-niche.com/titankeys/#tools");
   expect(JSON.stringify(titanToolsText)).not.toMatch(/Titan Tools|best/);
   const card = read("lib/titantools-card.tsx");

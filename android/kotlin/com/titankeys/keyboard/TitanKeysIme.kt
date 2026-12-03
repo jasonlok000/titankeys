@@ -192,7 +192,9 @@ class TitanKeysIme : InputMethodService() {
     /** A field the keys and the touchpad type in: one that isn't waiting. */
     private val typingField get() = editing && !waitingToType
     /** A field typed in with the bar up: not waiting, nor hidden by Back or its app. Any other is held as no field (#191). */
-    private val typingShown get() = TouchpadHold.typingShown(editing, waitingToType, hiddenByBack)
+    private val typingShown get() = TouchpadHold.typingShown(editing, waitingToType, hiddenByBack, hiddenByApp)
+    /** The box's own app hid the keyboard (#189): it isn't held, and its touchpad types nothing until a key or a tap. */
+    private var hiddenByApp = false
     /** The home app is in front: the last input started there (#148). */
     private var onHome = false
     private var inLauncher = false
@@ -295,6 +297,7 @@ class TitanKeysIme : InputMethodService() {
     }
 
     private val recycleShow = Runnable {
+        showWhy = "Teams recycle"
         showStrip.run()
     }
 
@@ -439,6 +442,7 @@ class TitanKeysIme : InputMethodService() {
             return@Runnable
         }
         if (field.exact) logExact("bar shown")
+        showLog("requestShowSelf from: $showWhy")
         try {
             requestShowSelf(0)
         } catch (error: RuntimeException) {
@@ -449,9 +453,26 @@ class TitanKeysIme : InputMethodService() {
         main.postDelayed(forceStrip, SHOW_FALLBACK_MILLIS)
     }
 
+    /**
+     * Which code path asked for the last show, for the show/hide trail (#189): logcat tag TitanKeysShow, in every build, never any
+     * text. Each [postShow] names itself; the shows that run [showStrip] directly set it first.
+     */
+    private var showWhy = "unnamed"
+
+    private fun postShow(why: String) {
+        showWhy = why
+        showLog("show posted: $why (hidden by Back or the app: $hiddenByBack)")
+        main.post(showStrip)
+    }
+
+    private fun showLog(line: String) {
+        Log.i(SHOW_TAG, line)
+    }
+
     /** A cancelled show request can leave the client waiting for a window surface, so the window shows itself if Android's did not. */
     private val forceStrip = Runnable {
         if (!inputViewShown && canShowStrip()) {
+            showLog("forceStrip: showWindow and requestShowSelf, ${SHOW_FALLBACK_MILLIS} ms after a show from: $showWhy")
             try {
                 showWindow(true)
                 requestShowSelf(0)
@@ -491,7 +512,10 @@ class TitanKeysIme : InputMethodService() {
      */
     private val showPanel = Runnable {
         if (!panelOpen || inputViewShown) return@Runnable
-        if (canShowStrip()) showStrip.run() else closePanel()
+        if (canShowStrip()) {
+            showWhy = "panel opened with the window down"
+            showStrip.run()
+        } else closePanel()
     }
 
     // Apps on Android's newer back handling ignore a back key from a keyboard, so a system back goes first.
@@ -1107,6 +1131,8 @@ class TitanKeysIme : InputMethodService() {
         composer.onFixed = { typed, word -> KeyboardEvents.publish { KeyboardEvent.Fixed(typed, word) } }
         // TitanKeys Debug says why an apostrophe fix was skipped, or a word wasn't followed (#105, #143): adb logcat -s TitanKeysFix.
         if (AppBuild.kind(this) == "debug") composer.fixLog = { line -> Log.i("TitanKeysFix", line) }
+        // The waiting apostrophe words' stages, in every build: word lengths and timings only, never text (owner, 2026-12-02).
+        composer.fixStages = { line -> Log.i("TitanKeysFix", "stage $line") }
         // Sharing's daily totals (#96): the composer counts only in fields that allow learning; the guide's own fields never count.
         composer.count = { key -> if (!inGuide) Counts.add(key) }
         composer.swipeRead = { millis -> if (!inGuide) Counts.add("speed.swipe." + Counts.swipeBand(millis)) }
@@ -1184,7 +1210,7 @@ class TitanKeysIme : InputMethodService() {
         // keyboard's window. They arrive at the window, not at any view, so catch them there.
         val window = window.window!!
         window.callback = TouchpadWindowCallback(window.callback) { event ->
-            (editing && touchpad.accepts(event)).also { if (it && typingField) motion(event) }
+            (editing && touchpad.accepts(event)).also { if (it && typingField && !hiddenByApp) motion(event) }
         }
         overlay = TouchpadOverlay(this, touchpad = overlayEvent)
         TypingSettings.listen(this, overlaySetting)
@@ -1511,7 +1537,7 @@ class TitanKeysIme : InputMethodService() {
 
     private val overlayEvent: (MotionEvent) -> Boolean = { event ->
         touchpad.accepts(event).also {
-            if (it && typingField) {
+            if (it && typingField && !hiddenByApp) {
                 motion(event)
                 titanTools.active(this)
             }
@@ -1632,6 +1658,7 @@ class TitanKeysIme : InputMethodService() {
                 if (failures <= 6) Log.i("TitanKeys", "The firmware cleared the keyboard status; sending it again ($failures)")
                 try {
                     if (TouchpadHold.reportAgain(failures) && hold.held && !inputViewShown) {
+                        showLog("status watch: the held status is shown again (try $failures, box $editing, hidden by the app $hiddenByApp)")
                         // After a hide from Android the status this sends no longer says "shown", so the firmware kept writing 0
                         // and the keys scrolled the app (owner, 2026-11-22 22:45). Hiding and showing the held status again, as the
                         // hold first does, reports it shown.
@@ -1667,6 +1694,7 @@ class TitanKeysIme : InputMethodService() {
             backDisposition = BACK_DISPOSITION_WILL_NOT_DISMISS
             // Held before the show, so the status that the show reports says visible. See isInputViewShown.
             hold.shown()
+            showLog("showHold: showWindow(false) for the held status (box $editing, hidden by Back $hiddenByBack, by the app $hiddenByApp)")
             showWindow(false)
             // Only the status is wanted. Before the first frame, this takes the window back off the screen.
             holdWindow()
@@ -1693,6 +1721,7 @@ class TitanKeysIme : InputMethodService() {
     /** With no field, a hide takes only the window away. Android's own would also turn the status off. See [TouchpadHold]. */
     override fun hideWindow() {
         val keeps = TouchpadHold.keepsStatus(holdWanted(), inputViewShown)
+        showLog("hideWindow: box $editing, shown $inputViewShown, hidden by Back or the app $hiddenByBack, keeps status $keeps")
         hideAsked()
         if (!keeps) {
             // A window that Android took away underneath, as when Android Auto connects, can't be resized as it hides (#141).
@@ -1719,14 +1748,16 @@ class TitanKeysIme : InputMethodService() {
         if (!editing || field.exact) return
         cancelShowStrip()
         if (staleHide()) {
-            main.post(showStrip)
+            postShow("late hide from the app before (hideWindow)")
             return
         }
         if (AppHide.isAppsOwn(editing, field.exact, hiddenByBack || waitingToType, recycling || recycleAwaitsHide, stale = false)) {
             currentInputEditorInfo?.let { appHide.hid(it.packageName, it.fieldId, SystemClock.uptimeMillis()) }
             hiddenByBack = true
+            hiddenByApp = true
             keyAudit("The app hid the keyboard itself: it stays hidden in this box until a key or a tap")
-            // With Scroll assistant off the hold comes, with no bar (#191); posted, as the hide is still under way.
+            showLog("the app hid the keyboard: its box stays hidden, not held")
+            // A hold that was on gives way; none comes back for this box (see TouchpadHold.typingShown). Posted: the hide is under way.
             main.post { updateHold() }
         }
     }
@@ -2100,6 +2131,7 @@ class TitanKeysIme : InputMethodService() {
             // Apps also restart input on the field that stays, so only a new start ends what Back did; not one of the box the app
             // just hid itself (#189).
             hiddenByBack = editing && appHide.keepsHidden(info.packageName, info.fieldId, restarting = false, now = fieldStartedAt)
+            hiddenByApp = hiddenByBack
             if (!hiddenByBack) appHide.clear()
         }
         // Up now, or up in this very box a moment ago: Android starting it again, as when a held Sym switches language (#185).
@@ -2166,7 +2198,7 @@ class TitanKeysIme : InputMethodService() {
                 drainInput()
                 showHeldLetters()
             }
-            main.post(showStrip)
+            postShow("box start")
         } else {
             composer.stop()
             startingInput = false
@@ -2498,12 +2530,13 @@ class TitanKeysIme : InputMethodService() {
         cancelShowStrip()
         val stale = staleHide()
         if (stale) {
-            main.post(showStrip)
+            postShow("late hide from the app before (window hidden)")
         } else if (AppHide.isAppsOwn(editing, field.exact, hiddenByBack || waitingToType, recycled, stale)) {
             // The app hid the keyboard itself, as Google Maps does: it stays hidden as after Back, until a key, a tap or the app's
             // own show. Before, the box starting again brought the bar back over the app's hide (#189).
             currentInputEditorInfo?.let { appHide.hid(it.packageName, it.fieldId, SystemClock.uptimeMillis()) }
             hiddenByBack = true
+            hiddenByApp = true
             keyAudit("The app hid the keyboard itself: it stays hidden in this box until a key or a tap")
         }
         updateHold()
@@ -2519,11 +2552,12 @@ class TitanKeysIme : InputMethodService() {
     private fun showStripAfterBack() {
         if (!hiddenByBack) return
         hiddenByBack = false
+        hiddenByApp = false
         appHide.clear()
         // The hold gives way to the bar (#191).
         updateHold()
         stopWaiting()
-        main.post(showStrip)
+        postShow("key or swipe after Back")
     }
 
     override fun onUnbindInput() {
@@ -2532,6 +2566,7 @@ class TitanKeysIme : InputMethodService() {
         main.removeCallbacks(sendBack)
         // The app has lost the keyboard, so coming back to it counts as a new start: an app's own hide too (#189).
         hiddenByBack = false
+        hiddenByApp = false
         appHide.clear()
         waitingToType = false
         waitingForLauncher = false
@@ -3272,6 +3307,8 @@ class TitanKeysIme : InputMethodService() {
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
         if (field.exact || currentInputEditorInfo?.inputType == EditorInfo.TYPE_NULL)
             logExact("show asked by ${currentInputEditorInfo?.packageName} editing $editing")
+        showLog("show asked of the keyboard (the app, a tap, or our own request): flags $flags, config change $configChange, " +
+            "hidden by Back or the app $hiddenByBack, waiting $waitingToType")
         // A box that waits for you only shows for you: a tap on it, not an app's hint as its screen opens (#134). A home box waits
         // for its launcher to ask (#181).
         if (waitingToType) when (WaitForTyping.afterShow(waitingForLauncher, thenWaitsForTyping, flags, configChange)) {
@@ -3287,6 +3324,7 @@ class TitanKeysIme : InputMethodService() {
             }
         }
         hiddenByBack = false
+        hiddenByApp = false
         appHide.clear()
         stopWaiting()
         updateHold()
@@ -5337,7 +5375,7 @@ class TitanKeysIme : InputMethodService() {
         updateKeyWatch()
         updateHold()
         main.removeCallbacks(restoreHiddenBox)
-        main.post(showStrip)
+        postShow("held Sym's switcher")
     }
 
     /** The switcher closed: once it hasn't opened again straight away (a language's own row), the box goes back to how it was. */
@@ -5729,7 +5767,7 @@ class TitanKeysIme : InputMethodService() {
         // An exact typing app can hide the keyboard by itself, as AnyDesk's own keyboard button does. A key brings the bar back.
         if (field.exact && !event.isSystem && !inputViewShown && !hiddenByBack) {
             logExact("bar back for a key")
-            main.post(showStrip)
+            postShow("exact typing key")
         }
         if (chineseKey(event)) return true
         if (languageKey(event)) return true
@@ -6185,7 +6223,7 @@ class TitanKeysIme : InputMethodService() {
     private fun openExactPanel(symbols: Boolean) {
         val panel = exactPanel ?: return
         if (!editing || !field.exact) return
-        if (!inputViewShown) main.post(showStrip)
+        if (!inputViewShown) postShow("exact typing panel")
         haptics.play(Haptic.PanelPage)
         panel.open(if (symbols) ExactKeys.Shown.Symbols else ExactKeys.Shown.Keys)
         panel.visibility = View.VISIBLE
@@ -6647,6 +6685,8 @@ class TitanKeysIme : InputMethodService() {
         /** A Back this soon after one the keyboard handled is that press's replay (Key Mapper's comes about 15 ms after). */
         /** How long Android has to show the strip before the keyboard shows its window itself. */
         private const val SHOW_FALLBACK_MILLIS = 300L
+        /** The show/hide trail's own lines ([showLog], #189), in every build. */
+        private const val SHOW_TAG = "TitanKeysShow"
         /** A show this soon after a hide is the app's quick hide and show. Teams took 160 to 530 ms. */
         private const val BOUNCE_MILLIS = 1000L
         /**

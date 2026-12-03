@@ -115,7 +115,15 @@ class TouchpadHold {
          * as no box is: with Scroll assistant off, the keys stay blocked after Back instead of scrolling the app (#191), and a
          * box its app hid (#189) shows no bar, only the held status.
          */
-        fun typingShown(editing: Boolean, waiting: Boolean, hidden: Boolean) = editing && !waiting && !hidden
+        fun typingShown(editing: Boolean, waiting: Boolean, hidden: Boolean, hiddenByApp: Boolean = false) =
+            editing && !waiting && (!hidden || hiddenByApp)
+
+        /*
+         * A box its app hid itself (Google Maps, #189) is not held: the held status is shown with the keyboard's window, which a
+         * box's app sees as the keyboard coming back. The 22:05 trail: Maps' hide, the firmware clearing the status, and the
+         * status watch showing the held window again 0.6 s later, which put the keyboard back up. Its touchpad types nothing
+         * either, so a swipe on the map doesn't bring the bar back; a key or a tap does.
+         */
 
         /** True if the touchpad's overlay should be up with no field: the setting is on, and not on a home screen that keeps its shortcuts. */
         fun overlayWithoutField(settingOn: Boolean, homeFree: Boolean) = settingOn && !homeFree

@@ -120,6 +120,8 @@ private class FakeEditor : Editor {
      * keyboard reads right after an edit is the text before it, and its state answers once the edits are in.
      */
     var lag = false
+    /** The app shows each edit at once, but answers the keyboard's state question only later ([flush]), as one that reports by cursor updates. */
+    var slowState = false
     private val queued = ArrayDeque<() -> Unit>()
     private val waitingStates = ArrayDeque<() -> Unit>()
 
@@ -145,6 +147,10 @@ private class FakeEditor : Editor {
     override fun identity() = Editor.Identity(owner, "test", fieldId)
     override fun state(result: (Editor.State?) -> Unit) {
         val answer = { result(if (unreadable || after() == null) null else Editor.State(before()!!, after()!!, start, end)) }
+        if (slowState) {
+            waitingStates += answer
+            return
+        }
         if (lag && queued.isNotEmpty()) waitingStates += answer else answer()
     }
     override fun before() = if (unreadable) null else text.take(start).takeLast(Editor.CONTEXT_LENGTH)
@@ -2914,6 +2920,71 @@ private fun apostropheFixes(world: Realistic) {
     while (swipedAhead.words.heldAnswers.isNotEmpty()) swipedAhead.words.heldAnswers.removeFirst()()
     swipedAhead.settle()
     same(swipedAhead.text, "so I'll call you ", "and that answer goes in")
+    // TitanKeysFix times the fix from the swipe's lift and from the Space, with the word's length only (owner, 2026-12-03).
+    val timed = typist(with = scoring(5.0))
+    val timedLog = ArrayList<String>()
+    timed.composer.fixStages = { timedLog += it }
+    timed.type("so ill call ").words.holdAnswers = true
+    timed.swipe("you")
+    must(timedLog.any { it.startsWith("asked ahead len=3 ms=") && " lag=" in it && it.contains("from=lift") },
+        "A swipe's early ask is logged, timed from the lift: $timedLog")
+    while (timed.words.heldAnswers.isNotEmpty()) timed.words.heldAnswers.removeFirst()()
+    timed.settle()
+    must(timedLog.any { it.startsWith("applied len=3 ms=") && it.contains("from=lift") }, "and the fix is timed from the lift: $timedLog")
+    must(timedLog.none { "call" in it || "you" in it || "ill" in it }, "The fix's log holds no text: $timedLog")
+    val typedLog = ArrayList<String>()
+    typist(with = scoring(5.0)).also { it.composer.fixStages = { line -> typedLog += line } }.type("so ill call you ")
+    must(typedLog.any { it.startsWith("applied len=3") && it.contains("from=key") }, "A typed fix is timed from the Space: $typedLog")
+    // The answer is in hand as a swipe's word goes in: a joined piece that reads the same word again, while the answer came back
+    // during its reading. It goes in straight after the swiped word, in the same turn, with no new ask.
+    fun joinedAgain(second: String, lag: Boolean = false): Pair<Typist, ArrayList<String>> {
+        val it = typist(with = scoring(5.0))
+        val log = ArrayList<String>()
+        it.composer.fixStages = { line -> log += line }
+        it.composer.liftOffMillis = 90
+        it.type("so ill call ")
+        it.words.holdAnswers = true
+        it.words.readings += "you" to 5f
+        it.swipe("you")
+        it.editor.lag = lag
+        // The app answers the keyboard's state question late: the fix mustn't wait for that answer.
+        it.editor.slowState = true
+        it.words.holdSwipes = true
+        it.words.readings += second to 20f
+        it.swipeAfter(100)
+        while (it.words.heldAnswers.isNotEmpty()) it.words.heldAnswers.removeFirst()()
+        it.words.holdSwipes = false
+        return it to log
+    }
+    joinedAgain("you").also { (it, log) ->
+        var asks = 0
+        it.words.onAsk = { asks++ }
+        it.words.unrecognised.removeFirst()()
+        same(it.text, "so I'll call you ", "An answer in hand goes in with the swiped word, before the app confirms it")
+        same(asks, 0, "and the swiped word asks nothing new")
+        must(log.any { it.startsWith("applied") && "from=lift" in it }, "and it's timed from the lift: $log")
+        it.settle()
+        same(it.text, "so I'll call you ", "and stays once the app confirms it")
+        same(it.backspace().text, "so ill call you ", "Backspace straight after puts the word back")
+    }
+    joinedAgain("your").also { (it, _) ->
+        var asks = 0
+        it.words.onAsk = { asks++ }
+        it.words.unrecognised.removeFirst()()
+        same(asks, 1, "A different swiped word asks again")
+        same(it.text, "so ill call your ", "and nothing goes in on the old answer")
+        while (it.words.heldAnswers.isNotEmpty()) it.words.heldAnswers.removeFirst()()
+        it.settle()
+        same(it.text, "so I'll call your ", "until the new answer comes")
+    }
+    joinedAgain("you", lag = true).also { (it, log) ->
+        it.words.unrecognised.removeFirst()()
+        must(log.none { it.startsWith("applied") }, "A box that shows edits late gets no fix in the swipe's turn: $log")
+        it.settle()
+        while (it.words.heldAnswers.isNotEmpty()) it.words.heldAnswers.removeFirst()()
+        it.settle()
+        same(it.text, "so I'll call you ", "but once it has every edit")
+    }
     // The owner's phone (2026-12-03): "when i upgraded" kept its small i.
     same(typist().type("I think the backlight option was off when i upgraded ").text,
         "I think the backlight option was off when I upgraded ", "A small i after a waiting word gets its capital")

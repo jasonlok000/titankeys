@@ -359,11 +359,22 @@ class Composer(
      */
     var fixStages: ((String) -> Unit)? = null
 
-    private fun fixStage(stage: String, target: ApostropheTarget?, reason: String? = null) {
+    private fun fixStage(stage: String, target: ApostropheTarget?, reason: String? = null, lag: Boolean = false) {
         val log = fixStages ?: return
         val now = System.nanoTime() / 1_000_000
         val since = target?.let { " ms=${now - it.since}" }.orEmpty()
-        log("$stage${target?.let { " len=${it.word.length}" }.orEmpty()}$since${reason?.let { " reason=$it" }.orEmpty()}")
+        // How long after the last word ended, by the swipe's lift or the key that ended it: the lag the user sees.
+        val after = if (lag && wordEndedAt != null) " lag=${now - wordEndedAt!!} from=$wordEndedBy" else ""
+        log("$stage${target?.let { " len=${it.word.length}" }.orEmpty()}$since$after${reason?.let { " reason=$it" }.orEmpty()}")
+    }
+
+    /** When the last word ended ([fixStage]'s clock), and by what: "lift" for a swipe's lift, "key" for a Space or a mark. */
+    private var wordEndedAt: Long? = null
+    private var wordEndedBy = ""
+
+    private fun wordEnded(at: Long, by: String) {
+        wordEndedAt = at
+        wordEndedBy = by
     }
     /** Only the keyboard sets this, and only while the setting is on, so replaying a recording never changes a word. */
     var autocorrect: Autocorrect? = null
@@ -747,6 +758,9 @@ class Composer(
                 log?.recognised(recognition, resumes)
                 onStroke?.invoke(path)
                 if (recognition.words.isNotEmpty()) {
+                    // The word ended as the finger lifted, before the reading: the fix's lag is timed from there.
+                    val clock = System.nanoTime() / 1_000_000
+                    wordEnded(clock - (uptime?.invoke()?.let { it - pending.endedAt }?.coerceAtLeast(0) ?: 0), "lift")
                     // The automatic Shift can't come on before a space the swipe itself brings ("word." then a swipe), so then the
                     // setting gives the sentence its capital, as for a typed letter. A piece joined to a word keeps the capital
                     // that word got: the automatic Shift went with the first piece (#132).
@@ -773,9 +787,9 @@ class Composer(
                             recognition.words.first().firstOrNull()?.isLowerCase() == true && SwipeTyping.startsSentence(context + leadingSpace))
                             onAutomaticCapital()
                     }
-                    val accepted = snapshot()
+                    var accepted = snapshot()
                     automaticSpace = accepted.takeIf { trailingSpace }
-                    val swiped = Composition.Swiped(word, leadingSpace, trailingSpace, path, context, recognition, pending.endedAt,
+                    var swiped = Composition.Swiped(word, leadingSpace, trailingSpace, path, context, recognition, pending.endedAt,
                         pending.endContact, true, accepted, false, choices, capitalised)
                     composition = swiped
                     remember(swiped)
@@ -789,6 +803,13 @@ class Composer(
                             keptApartReading = recognition
                         }
                         uptime?.invoke()?.let { now -> if (now >= pending.endedAt) swipeRead(now - pending.endedAt) }
+                    }
+                    // A waiting word whose answer is already in hand for the words this swipe completes gets it now, straight
+                    // after the swiped word and before the app confirms either, so the two land together (owner, 2026-12-03: the
+                    // fix lagged after a swipe). Only where the text is certain; elsewhere it waits for the confirm, as before.
+                    if (applyAnswerInHand()) {
+                        accepted = snapshot()
+                        swiped = (composition as? Composition.Swiped)?.takeIf { it.recognition === recognition } ?: swiped
                     }
                     confirmState(accepted) { confirmed ->
                         if (confirmed) {
@@ -852,6 +873,8 @@ class Composer(
     fun type(text: String, letterTap: Boolean = false, autoCapital: Boolean = false) {
         // A light touch types a word, as a swipe does, so it types nothing where words are off.
         if (text.isEmpty() || letterTap && !field.words) return
+        // A mark ends a word as it's pressed, also when it waits behind a swipe.
+        if (!executingQueued && text.none { it.isLetterOrDigit() }) wordEnded(System.nanoTime() / 1_000_000, "key")
         if (!executingQueued && hasPendingInput) {
             enqueueText(text, letterTap, autoCapital)
             return
@@ -1059,6 +1082,7 @@ class Composer(
     }
 
     fun space(repeated: Boolean, time: Long) {
+        if (!executingQueued) wordEnded(System.nanoTime() / 1_000_000, "key")
         if (defer(transferable = true) { space(repeated, time) }) return
         leave()
         invalidate(false)
@@ -2167,6 +2191,8 @@ class Composer(
             if (guess.marked || target.ahead?.after == guess.after) return
             if (target.aheadFor != null) return
             target.aheadFor = guess.after
+            // A swipe's ask is timed from its lift; a typed word's goes out letter by letter, before any word ends.
+            fixStage("asked ahead", target, lag = coming != null)
             val textBefore = before.dropLast(offset)
             words.background({ corrector.contextApostrophe(textBefore, target.word, guess.after, false) }) { fixed ->
                 target.aheadFor = null
@@ -2265,13 +2291,7 @@ class Composer(
                     fixStage("waiting", target, "the app hasn't shown every edit yet")
                     return
                 }
-                forget(target)
-                val fixed = answer.fixed
-                if (fixed != null && fixed != target.word && words.allowed(fixed) && words.fixAllowed(target.word, fixed)) {
-                    addApostrophe(target, fixed, tail, anchor)
-                    fixStage("applied", target)
-                } else fixStage("skipped", target, if (fixed == null || fixed == target.word) "model kept it" else "fix refused")
-                if (!(fixed != null && fixed != target.word && words.allowed(fixed) && words.fixAllowed(target.word, fixed))) fixLog?.invoke("\"${target.word}\" kept: the model wasn't sure enough, had too few words, or the fix is refused")
+                applyAnswer(target, answer, tail, anchor)
                 checkApostrophes()
                 return
             }
@@ -2301,6 +2321,56 @@ class Composer(
             }
             return
         }
+    }
+
+    /**
+     * [target] is decided by [answer]: its fix goes in, at the start of [tail], the text up to the cursor in [anchor], or it's kept.
+     * With [confirm] false, the caller confirms the text with the app. True if the text changed.
+     */
+    private fun applyAnswer(target: ApostropheTarget, answer: ApostropheAnswer, tail: String, anchor: Snapshot,
+                            confirm: Boolean = true): Boolean {
+        forget(target)
+        val fixed = answer.fixed
+        if (fixed != null && fixed != target.word && words.allowed(fixed) && words.fixAllowed(target.word, fixed)) {
+            val applied = addApostrophe(target, fixed, tail, anchor, confirm)
+            if (applied) fixStage("applied", target, lag = true) else fixStage("skipped", target, "the edit failed")
+            return applied
+        }
+        fixStage("skipped", target, if (fixed == null || fixed == target.word) "model kept it" else "fix refused")
+        fixLog?.invoke("\"${target.word}\" kept: the model wasn't sure enough, had too few words, or the fix is refused")
+        return false
+    }
+
+    /**
+     * Straight after a swipe's edit: the first waiting word whose words after it are in, if its answer for those very words is
+     * already in hand (asked ahead, or asked before a joined piece changed nothing), is decided now, in the same turn as the swiped
+     * word, so the fix doesn't wait for the app to confirm the swipe. Only where the text the keyboard edits is certain: the swipe's
+     * edit read back as sent, nothing queued behind it and no app behind (Compose boxes). Elsewhere, and when the answer is still on
+     * its way, [checkApostrophes] decides it as before, once the app has every edit. The caller confirms the text. True if the
+     * text changed.
+     */
+    private fun applyAnswerInHand(): Boolean {
+        if (apostropheTargets.isEmpty() || appBehind || hasPendingInput) return false
+        val corrector = corrector() ?: return false
+        val anchor = snapshot()
+        val before = anchor.before ?: return false
+        if (!anchor.available || anchor.selected || !anchor.knownSelection || editSnapshot?.before != before) return false
+        for (target in apostropheTargets) {
+            val offset = locate(target, before) ?: continue
+            val tail = before.takeLast(offset)
+            val following = corrector.apostropheFollowing(tail.substring(target.word.length))
+            if (following == ApostropheContext.Following.Wait) continue
+            if (following !is ApostropheContext.Following.Ready || target.asking) return false
+            val answer = target.answer?.takeIf { it.after == following.after } ?: target.ahead?.takeIf { it.after == following.after }
+                ?: return false
+            if (answer === target.ahead) {
+                target.ahead = null
+                target.answer = answer
+                fixStage("answered ahead", target, if (answer.fixed == null || answer.fixed == target.word) "keep" else "change")
+            }
+            return applyAnswer(target, answer, tail, anchor, confirm = false)
+        }
+        return false
     }
 
     /**
@@ -2371,12 +2441,13 @@ class Composer(
     private fun contextOf(textBefore: String) = textBefore.takeLast(CONTEXT_CHARS) to (textBefore.length <= CONTEXT_CHARS)
 
     /** Puts [fixed] in place of [target]'s word at the start of [tail], the text up to the cursor. Backspace straight after puts it back. */
-    private fun addApostrophe(target: ApostropheTarget, fixed: String, tail: String, anchor: Snapshot) {
-        if (!replaceEarlierWord(target.word, fixed, tail, anchor)) return
+    private fun addApostrophe(target: ApostropheTarget, fixed: String, tail: String, anchor: Snapshot, confirm: Boolean = true): Boolean {
+        if (!replaceEarlierWord(target.word, fixed, tail, anchor)) return false
         if (field.learning) words.typed(fixed, false)
         val change = fixed.length - target.word.length
         for (later in apostropheTargets) if (later.start > target.start) later.start += change
-        confirmState(snapshot())
+        if (confirm) confirmState(snapshot())
+        return true
     }
 
     /**

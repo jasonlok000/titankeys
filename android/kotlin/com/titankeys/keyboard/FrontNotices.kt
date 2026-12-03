@@ -14,6 +14,26 @@ import android.widget.TextView
  * buttons. Never shown with no notices.
  */
 internal object FrontNotices {
+    /**
+     * The playground's Settings button with a small accent dot after its word while TitanKeys notifications are waiting (owner,
+     * 2026-12-02): the same rule as the notifications row's count on the top of Settings, so it goes once there are none.
+     * Spans don't survive the all-caps transform everywhere, so the word is set in capitals itself.
+     */
+    fun markSettings(button: TextView, waiting: Boolean) {
+        if (!waiting) return
+        val word = button.text.toString()
+        val text = android.text.SpannableString("${word.uppercase()} \u25CF")
+        text.setSpan(android.text.style.ForegroundColorSpan(Accent.colour), word.length + 1, text.length, 0)
+        text.setSpan(android.text.style.RelativeSizeSpan(DOT_SIZE), word.length + 1, text.length, 0)
+        button.isAllCaps = false
+        button.text = text
+        button.contentDescription = "$word, $WAITING"
+    }
+
+    /** The dot's size against the button's word, and what a screen reader says for it. F: draft. */
+    private const val DOT_SIZE = 0.7f
+    const val WAITING = "TitanKeys notifications waiting"
+
     /** The card for [lines], or null when there are none. [open] goes to Settings > Notices. */
     fun view(context: Context, lines: List<String>, open: () -> Unit): View? {
         if (lines.isEmpty()) return null

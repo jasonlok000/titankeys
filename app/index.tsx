@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Canvas, CanvasIcon, CanvasText, Screen, Stack, Text, back, navigate, replace, useSnapshot } from "ink";
-import { arrowOutward } from "ink/icons";
-import { cancelPlayground, checkFeed, markNotesSeen, markPhoneWarningSeen, onAppWindow, openGuide, openPlayground, state } from "../lib/titankeys";
+import { arrowOutward, close } from "ink/icons";
+import { backToFrontPage, cancelPlayground, checkFeed, markNotesSeen, markPhoneWarningSeen, markUpdateLanded, onAppWindow, openGuide,
+  openPlayground, state } from "../lib/titankeys";
+import { NoticesPage } from "./settings/notices";
 import { frontLines } from "../lib/notice-rows";
 import { INK, useAccent } from "../lib/brand";
 import { connectedState, declineContributions, setContribute } from "../lib/connected";
@@ -131,19 +133,46 @@ export function FrontPage({ fromEnd = false }: { fromEnd?: boolean }) {
   return <Screen />;
 }
 
+/**
+ * After an update the app opens on TitanKeys notifications, not What's new (owner, 2026-12-02): its "Updated to" card opens
+ * What's new here, and Back from What's new comes back to the notifications, and from them to the playground. Once per update:
+ * it's marked as done as it shows. [done] goes on to the playground.
+ */
+function UpdateLanding({ done }: { done: () => void }) {
+  const result = useSnapshot(state);
+  const [notes, setNotes] = useState(false);
+  const closeNotes = () => {
+    setNotes(false);
+    void markNotesSeen();
+  };
+  // Back with nothing under this root page: What's new goes back to the notifications, and they to the playground.
+  useEffect(() => backToFrontPage(notes ? closeNotes : done), [notes]);
+  if (notes && result.status === "ready")
+    return <WhatsNew version={result.data.version} from={result.data.notesFrom} fresh={result.data.addedSettings} onClose={closeNotes} />;
+  return <NoticesPage landing={{ whatsNew: () => setNotes(true), closeAction: { icon: close, onPress: done } }} />;
+}
+
 export default function Home() {
   const result = useSnapshot(state);
   const connected = useSnapshot(connectedState);
   // Opening the app checks for a newer version (#137), at most every 10 minutes.
   useEffect(checkFeed, []);
+  // The update's landing on TitanKeys notifications stays until it's left, though it's marked as done as soon as it shows.
+  const [landing, setLanding] = useState(false);
+  const landingDue = result.status === "ready" && result.data.updateLanding && hasReleaseNotes(result.data.version);
+  useEffect(() => {
+    if (!landingDue) return;
+    setLanding(true);
+    void markUpdateLanded();
+  }, [landingDue]);
   if (result.status !== "ready") return <Screen />;
-  const { version, whatsNew, guideDue } = result.data;
+  const { guideDue } = result.data;
   if (!guideDue && result.data.setupRepairDue) return <Screen />;
   const choice = frontChoice(result.data);
   if (choice === "warning") return <PhoneWarning />;
   if (choice === "setup") return <SetupStart first={guideDue} />;
   if (choice === "guide") return <GuideStart />;
-  if (whatsNew && hasReleaseNotes(version)) return <WhatsNew version={version} from={result.data.notesFrom} fresh={result.data.addedSettings} onClose={() => void markNotesSeen()} />;
+  if (landing || landingDue) return <UpdateLanding done={() => setLanding(false)} />;
   // The guide offers data contributions once, at its end. The answer can change any time in Settings. The playground
   // waits for this answer, so that it does not open only to close again.
   if (connected.status === "loading") return <Screen />;

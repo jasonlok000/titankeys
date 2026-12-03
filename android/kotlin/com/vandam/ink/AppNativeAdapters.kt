@@ -587,6 +587,10 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
                     appPreferences().edit().putBoolean(FAKE_OTHER_PHONE, on).apply { if (on) remove(PHONE_WARNING_SEEN) }.apply()
                     "null"
                 }
+                "updateLanded" -> {
+                    appPreferences().edit().putString(UPDATE_LANDED, installedVersion()).apply()
+                    "null"
+                }
                 "notesSeen" -> {
                     appPreferences().edit().putString(SEEN_NOTES, installedVersion()).apply()
                     // What's new was seen, so the "Updated" notice is done in the bubble and the rows too (#174).
@@ -803,6 +807,8 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
         return JSONObject()
             .put("version", installedVersion())
             .put("whatsNew", whatsNew())
+            // After an update the app opens on TitanKeys notifications, once (owner, 2026-12-02).
+            .put("updateLanding", whatsNew() && appPreferences().getString(UPDATE_LANDED, null) != installedVersion())
             .put("notesFrom", UpdateNote.notesFrom(activity) ?: JSONObject.NULL)
             .put("guideDue", GuideActivity.due(activity))
             .put("phone", "${Build.MANUFACTURER} ${Build.MODEL}")
@@ -1193,6 +1199,8 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
 private val CHINESE_VARIANTS = setOf("zh_hk", "zh_tw", "zh_hans")
 
 private const val SEEN_NOTES = FreshStart.SEEN_NOTES
+/** The version the app last opened on TitanKeys notifications for, after its update. */
+private const val UPDATE_LANDED = "update_landed"
 /** The report form (#97), which attaches a kept crash report by itself. */
 private const val REPORT_PAGE = "/settings/report"
 

@@ -59,6 +59,21 @@ test("a critical update comes first among updates, and new settings alone say ho
   expect(updated[0].line).toBe("Updated to 9.9.9: what's new, 4 new settings.");
   expect(read("app/settings/whats-new.tsx")).toContain("fresh={result.data.addedSettings}");
   expect(read("app/index.tsx")).toContain("fresh={result.data.addedSettings}");
+  // After an update the app opens on TitanKeys notifications, once, not on What's new (owner, 2026-12-02): the Updated card
+  // opens What's new in place, Back from it comes back to the notifications, and from them to the playground.
+  const home = read("app/index.tsx");
+  expect(home).toContain("if (landing || landingDue) return <UpdateLanding done={() => setLanding(false)} />;");
+  expect(home).not.toContain("if (whatsNew && hasReleaseNotes(version)) return <WhatsNew");
+  expect(home).toContain("useEffect(() => backToFrontPage(notes ? closeNotes : done), [notes]);");
+  expect(home).toContain("return <NoticesPage landing={{ whatsNew: () => setNotes(true), closeAction: { icon: close, onPress: done } }} />;");
+  expect(read("app/settings/notices.tsx")).toContain('whatsNew && action.kind === "page" && action.path === "/settings/whats-new" ? whatsNew() : runNotice(action)');
+  const adapters = read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt");
+  expect(adapters).toContain('.put("updateLanding", whatsNew() && appPreferences().getString(UPDATE_LANDED, null) != installedVersion())');
+  expect(adapters).toContain('appPreferences().edit().putString(UPDATE_LANDED, installedVersion()).apply()');
+  // A dot on the playground's Settings button while notifications wait: the same lines as its notices card.
+  expect(read("android/kotlin/com/titankeys/keyboard/GuideActivity.kt"))
+    .toContain("if (playground) FrontNotices.markSettings(settingsAction, intent.getStringArrayListExtra(NOTICES).orEmpty().isNotEmpty())");
+  expect(read("android/kotlin/com/titankeys/keyboard/FrontNotices.kt")).toContain("android.text.style.ForegroundColorSpan(Accent.colour)");
   const kotlin = read("android/kotlin/com/titankeys/keyboard/Notices.kt");
   expect(kotlin).toContain("count = NewSettings.added(context).size");
   expect(kotlin).not.toContain("Kind.NewSettings");
@@ -190,7 +205,8 @@ test("Settings > Notices: Back returns to where a page was opened from, What's n
     "+        if (parents && (action.type === \"open\" || current.at(-1)?.path !== parents.at(-1)?.path)) return [...parents, next];"])
     expect(patch).toContain(line);
   const notices = read("app/settings/notices.tsx");
-  expect(notices).toContain('{settings.whatsNew && <Row title={text.whatsNew} endIcon={chevronRight} href="/settings/whats-new" />}');
+  expect(notices).toContain('{settings.whatsNew && (landing');
+  expect(notices).toContain(': <Row title={text.whatsNew} endIcon={chevronRight} href="/settings/whats-new" />)}');
   expect(read("app/settings/whats-new.tsx")).toContain("useEffect(() => () => { if (unread) void markNotesSeen(); }, [unread]);");
   expect(JSON.stringify(noticesText)).not.toContain("Needs you");
 });

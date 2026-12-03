@@ -1608,6 +1608,7 @@ class GuideActivity : Activity() {
             clipChildren = false
             addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (playground) HEADER else TOP_BAR)))
             // What needs you, at the top of the front page (#174): a touch opens Settings > Notices.
+            if (playground) FrontNotices.markSettings(settingsAction, intent.getStringArrayListExtra(NOTICES).orEmpty().isNotEmpty())
             if (playground) FrontNotices.view(this@GuideActivity, intent.getStringArrayListExtra(NOTICES).orEmpty()) {
                 leavePlayground(PLAYGROUND_NOTICES)
             }?.let { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }

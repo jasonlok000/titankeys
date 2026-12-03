@@ -43,6 +43,7 @@ internal object Notices {
         UpdateNote.due(context)?.let { update ->
             notices += NoticeBoard.Notice("updated:${update.to}", NoticeBoard.Kind.Updated, update.to, count = NewSettings.added(context).size)
         }
+        prune(context, notices.mapTo(mutableSetOf()) { it.id })
         return NoticeBoard.sorted(notices)
     }
 
@@ -68,6 +69,29 @@ internal object Notices {
         val today = today()
         val days = NoticeBoard.seen(NoticeBoard.readDays(preferences.getString(SEEN + id, null)), today)
         preferences.edit().putString(SEEN + id, NoticeBoard.writeDays(days)).putLong(LAST_DAY, today).apply()
+    }
+
+    /** Whether each of [ids] is still current and not dismissed: a waiting bubble with any that isn't is dropped. */
+    fun stillDue(context: Context, ids: List<String>): Boolean {
+        val current = current(context).map { it.id }.toSet()
+        val left = left(context)
+        return ids.all { it in current && it !in left }
+    }
+
+    /**
+     * Forgets what was dismissed or seen for notices that aren't current any more, so a cause that comes back, such as an app
+     * going off Sliding Mode 1 again, shows again as new. English only is said once ever, so its seen day stays.
+     */
+    private fun prune(context: Context, current: Set<String>) {
+        val preferences = preferences(context)
+        val left = left(context)
+        val keep = left.filterTo(mutableSetOf()) { it in current }
+        val stale = preferences.all.keys.filter { it.startsWith(SEEN) && it.removePrefix(SEEN) !in current && it != SEEN + ENGLISH_ONLY_ID }
+        if (keep.size == left.size && stale.isEmpty()) return
+        preferences.edit().apply {
+            if (keep.size != left.size) putStringSet(LEFT, keep)
+            stale.forEach { remove(it) }
+        }.apply()
     }
 
     fun left(context: Context): Set<String> = preferences(context).getStringSet(LEFT, emptySet()).orEmpty().toSet()

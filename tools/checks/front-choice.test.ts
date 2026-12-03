@@ -84,7 +84,10 @@ test("the front page reads the state again when its window comes to the front, a
   // Home decides by lib/front.ts alone, and the playground's own window listener is still there.
   expect(page).toContain("const choice = frontChoice(result.data);");
   expect(page).not.toContain("!enabled || !selected");
-  expect(page).toContain("const stopWindow = onAppWindow(() => { if (here && !leaving) open(); });");
+  // It waits a moment for a button's message first, so Settings opens with one press (owner, 2026-12-03).
+  expect(page).toContain("const stopWindow = onAppWindow(() => { if (here && !leaving) setTimeout(() => { if (here && !leaving) open(); }, WINDOW_DELAY_MILLIS); });");
+  const guide = read("android/kotlin/com/titankeys/keyboard/GuideActivity.kt");
+  expect(guide).toContain("if (playgroundExit == null && !playgroundFromEnd) PLAYGROUND_PAGES[action]?.let { startActivity(Connected.pageIntent(this, it)) }");
 });
 
 test("a Titan 2 Elite is the touchpad's property and the device, the pair the touchpad code needs", () => {

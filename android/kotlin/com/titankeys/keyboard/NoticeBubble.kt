@@ -3,7 +3,9 @@ package com.titankeys.keyboard
 /**
  * The notice bubble's life in the keyboard (#174; owner, 2026-12-02, replacing the 10-second timer):
  * - It's picked a moment after a box opens, and shows only once the bar is really up: with the keyboard or the bar hidden it
- *   waits, looking again every [RETRY_MILLIS] while the box is open, and never counts as seen meanwhile.
+ *   waits for the bar to show ([barShown]), with no timer, and never counts as seen meanwhile. Nothing due, nothing waits.
+ * - A waiting bubble whose notices aren't current any more (fixed, or dismissed) is dropped as the next box opens ([stillDue]),
+ *   so it never shows old words.
  * - Once up it stays, across boxes, until [CHARACTERS] characters have been typed ([typed]: a key that types one, or a swiped
  *   word, which counts as all of them); then it goes (owner, 2026-12-02 night: 5 characters, not 5 words). A Chinese or Japanese composing bubble takes the spot while it's needed (the bar draws that first), and
  *   the note shows again after.
@@ -25,6 +27,8 @@ internal class NoticeBubble(
     private val show: (String?) -> Unit,
     private val post: (Runnable, Long) -> Unit,
     private val cancel: (Runnable) -> Unit,
+    /** Whether every notice a bubble stands for is still current and not dismissed. */
+    private val stillDue: (NoticeBoard.Bubble) -> Boolean = { true },
 ) {
     /** The bubble picked and not yet done with: shown or waiting for the bar, until [CHARACTERS] characters. */
     private var pending: NoticeBoard.Bubble? = null
@@ -44,12 +48,10 @@ internal class NoticeBubble(
     val showing get() = up
 
     private fun tryShow() {
-        if (!boxOpen) return
-        if (!visible()) {
-            post(open, RETRY_MILLIS)
-            return
-        }
+        if (!boxOpen || up) return
+        // What's due first, cheaply: with nothing due, nothing waits for the bar.
         val bubble = pending ?: pick()?.also { pending = it; counted = false; characters = 0 } ?: return
+        if (!visible()) return
         up = true
         show(bubble.text)
         if (!counted) post(countSeen, SEEN_MILLIS)
@@ -61,8 +63,16 @@ internal class NoticeBubble(
      */
     fun boxOpened(quiet: Boolean) {
         takeDown()
+        if (pending?.let(stillDue) == false) pending = null
         boxOpen = !quiet
         if (boxOpen) post(open, SETTLE_MILLIS)
+    }
+
+    /** The keyboard's window or its bar just showed: a bubble waiting for it shows a moment later. */
+    fun barShown() {
+        if (!boxOpen || up || pending == null) return
+        cancel(open)
+        post(open, SETTLE_MILLIS)
     }
 
     /** [count] characters were typed: after [CHARACTERS] of them with the bubble up, it's done and goes. */
@@ -90,7 +100,6 @@ internal class NoticeBubble(
 
     companion object {
         const val SETTLE_MILLIS = 300L
-        const val RETRY_MILLIS = 1_000L
         const val SEEN_MILLIS = 3_000L
         const val CHARACTERS = 5
     }

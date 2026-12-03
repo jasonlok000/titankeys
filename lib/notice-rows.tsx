@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { navigate, openURL } from "ink";
+import type { ConnectedState } from "./connected";
 import { type State, leaveNotices, openScrollAssistant, settingsOpened } from "./titankeys";
 import { needs } from "./system-needs";
 import { type NoticeAction, TOP_ROWS, allRows } from "./notices";
@@ -11,14 +12,29 @@ const stopping = (state: State) => [...needs.keyboard(state), ...needs.touchpad(
 /** Everything that needs you now, merged as the top of the app shows it, or each on its own for Settings > Notices. */
 export const rowsFor = (state: State, merge = true) => allRows(stopping(state), state.notices, state.latest?.url ?? "", merge);
 
-/** "2 notices" on the top of Settings' Notices row: every current row on Settings > Notices. */
-export const noticeCount = (state: State) => rowsFor(state, false).length;
+/** The News feed's entries that show as cards on TitanKeys notifications: with News on, not dismissed. */
+export const newsCards = (connected: Connected) =>
+  connected.status === "ready" && connected.data?.announcements ? connected.data.entries.filter(entry => !entry.dismissed) : [];
 
-/** The lines the front page's playground shows on top (#174): the notices, merged by kind, words only. */
-export function frontLines(state: State): string[] {
+/** The News feed's state as a page has it (useSnapshot(connectedState)). */
+type Connected = { status: string; data?: ConnectedState };
+
+/**
+ * How many cards TitanKeys notifications shows: every notice on its own, and the News feed's entries. The one count everywhere
+ * (code review, 2026-12-03): the Settings row, the front page's "Show all (N)" and the playground's mark.
+ */
+export const noticeCount = (state: State, connected: Connected) =>
+  rowsFor(state, false).length + newsCards(connected).length;
+
+/**
+ * The lines the front page's playground shows on top (#174): the notices, merged by kind, words only, at most [TOP_ROWS]; then
+ * "Show all (N)" with the page's own count whenever the page has more cards than the lines say (one per app, and news).
+ */
+export function frontLines(state: State, connected: Connected): string[] {
   const rows = rowsFor(state);
   const lines = rows.slice(0, TOP_ROWS).map(row => row.line);
-  return rows.length > TOP_ROWS ? [...lines, `Show all (${rows.length})`] : lines;
+  const count = noticeCount(state, connected);
+  return count > lines.length ? [...lines, `Show all (${count})`] : lines;
 }
 
 /** What a notice's button does. */

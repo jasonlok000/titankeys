@@ -5,7 +5,7 @@ import { checkFeed, settingsOpened, state } from "../../lib/titankeys";
 import { connectedState } from "../../lib/connected";
 import { noticesText as text } from "../../lib/connected-text";
 import { Note } from "../../lib/note";
-import { rowsFor, runNotice } from "../../lib/notice-rows";
+import { newsCards, rowsFor, runNotice } from "../../lib/notice-rows";
 import { type NoticeRow, DISMISS } from "../../lib/notices";
 import { NoticeCard } from "../../lib/notice-card";
 import { NewsCard, NewsSettings } from "../../lib/news-feed";
@@ -41,8 +41,7 @@ export function NoticesPage({ landing }: { landing?: { whatsNew: () => void; clo
   if (result.status !== "ready") return <Screen title={text.title} subtitle={text.subtitle} rightAction={rightAction} />;
   const settings = result.data;
   const rows = rowsFor(settings, false);
-  const news = connected.status === "ready" && connected.data.announcements ? connected.data.entries : [];
-  const current = news.filter(entry => !entry.dismissed);
+  const current = newsCards(connected);
   return <Screen title={text.title} subtitle={text.subtitle} rightAction={rightAction}>
     {rows.length === 0 && current.length === 0 && <Note>{text.nothing}</Note>}
     {rows.map(row => <NoticeCard key={row.key} icon={row.icon} title={row.title} text={row.text} {...cardProps(row, landing?.whatsNew)} />)}

@@ -86,6 +86,8 @@ test("a critical update comes first among updates, and new settings alone say ho
   expect(strip).toContain("codeText.textAlign = Paint.Align.CENTER\n        canvas.drawText(words, centre, baseline, codeText)\n        codeText.textAlign = Paint.Align.LEFT");
   expect(strip).toContain("for (ring in GLOW_RINGS downTo 1) {");
   expect(strip).toContain("layer.postInvalidateDelayed(BUBBLE_FRAME_MS)");
+  // It breathes a few times, then holds still with no redraws (code review, 2026-12-03).
+  expect(strip).toContain("if (moving) layer.postInvalidateDelayed(BUBBLE_FRAME_MS)");
   expect(strip).toContain("bubbleWords?.let { drawBubble(canvas, layer, it) }");
   expect(names(["A", "B", "C"])).toBe("A, B and C");
 });
@@ -98,7 +100,10 @@ test("the phone settings that stop typing lead, with their own buttons and no Di
   expect(TOP_ROWS).toBe(3);
   const settings = read("lib/notice-rows.tsx");
   expect(settings).toContain("rows.slice(0, TOP_ROWS)");
-  expect(settings).toContain("`Show all (${rows.length})`");
+  // One count everywhere, from the cards the page shows: every notice on its own and the news (code review, 2026-12-03).
+  expect(settings).toContain("return count > lines.length ? [...lines, `Show all (${count})`] : lines;");
+  expect(settings).toContain("rowsFor(state, false).length + newsCards(connected).length;");
+  expect(read("app/settings/notices.tsx")).toContain("const current = newsCards(connected);");
 });
 
 test("the top of Settings: the rows, then Notices, then Languages and the groups, each with its line (#173)", () => {
@@ -267,7 +272,7 @@ test("Settings > Notices works like phone notifications: cards, then Notify me (
   // News entries are cards too, dismissed ones are gone, and their switch and permission sit apart under Notify me.
   const feed = read("lib/news-feed.tsx");
   expect(feed).toContain('<NoticeCard icon="news" title={entry.title} text={entry.text} onDismiss={() => void dismissEntry(entry.id)}');
-  expect(page).toContain("const current = news.filter(entry => !entry.dismissed);");
+  expect(page).toContain("const current = newsCards(connected);");
   expect(feed).toContain("<Section title={text.settings}>");
   expect(newsText.settings).toBe("Notify me");
   // The page's name lives in one constant, so a rename is one line.

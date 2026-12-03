@@ -393,7 +393,7 @@ class TitanKeysIme : InputMethodService() {
 
     /** The notice bubble above the bar (#174): "Updated to 3.0.4. Open TitanKeys." and every other notice. See [NoticeBubble]. */
     private val noticeBubble by lazy {
-        NoticeBubble({ Notices.bubble(this) }, { editing && strip?.isShown == true && TypingSettings.suggestionBar(this) },
+        NoticeBubble({ Notices.bubble(this) }, { editing && strip?.isShown == true && TypingSettings.suggestionBar(this) }, stillDue = { Notices.stillDue(this, it.named) },
             { Notices.seen(this, it) }, { strip?.bubble = it }, main::postDelayed, main::removeCallbacks)
     }
 
@@ -2477,6 +2477,7 @@ class TitanKeysIme : InputMethodService() {
     override fun onWindowShown() {
         super.onWindowShown()
         windowShown = true
+        noticeBubble.barShown()
         if (editing) titanTools.opened(this, homeSearch)
         watchStatus()
         if (field.exact) logExact("window shown")
@@ -6546,7 +6547,7 @@ class TitanKeysIme : InputMethodService() {
         // A panel or Alt takes the menu's keys, so the menu closes rather than be pressed unseen.
         if (menuOpen && MenuKeys.closes(altOrPanel, hidden = false, guideShowOnly = inGuide)) closeMenu()
         if (panelOpen && choicesMenuOpen) choicesMenu?.visibility = View.GONE
-        strip?.visibility = if (panelOpen || choicesMenuOpen) View.GONE else View.VISIBLE
+        strip?.visibility = if (panelOpen || choicesMenuOpen) View.GONE else View.VISIBLE.also { noticeBubble.barShown() }
         updateExactBar()
         showModifierBar()
         panel?.mode = modifiers.panel

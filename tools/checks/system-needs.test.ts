@@ -33,7 +33,7 @@ test("each feature's own row says what's off, and Notices leads with what stops 
   expect(touchpad.indexOf("needs.scrollBlock")).toBeGreaterThan(touchpad.indexOf("label={scrollLabel}"));
   // The top: no rows since the owner's design change (2026-12-02, #174); the Notices row counts the notices, which start with
   // the keyboard and touchpad needs, before every group, and Settings > Notices lists them.
-  expect(settings).toContain("const count = noticeCount(settings);");
+  expect(settings).toContain("const count = noticeCount(settings, connected);");
   expect(settings.indexOf("noticesText.rowNote(count)")).toBeLessThan(settings.indexOf('href="/settings/languages"'));
   expect(read("app/settings/notices.tsx")).toContain("const rows = rowsFor(settings, false);");
   expect(read("lib/notice-rows.tsx")).toContain("[...needs.keyboard(state), ...needs.touchpad(state)]");

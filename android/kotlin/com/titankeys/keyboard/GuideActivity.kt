@@ -3450,6 +3450,10 @@ class GuideActivity : Activity() {
 
     /** The playground's Guide and Settings buttons: the app opens that page, and the playground opens again when you come back. */
     private fun leavePlayground(action: String) {
+        // With no app screen to tell (it went, or a restore lost the callback), its button opens its page itself, so one press
+        // is always enough (owner, 2026-12-03: Settings took two presses; the first only closed the playground, which the app
+        // then opened again).
+        if (playgroundExit == null && !playgroundFromEnd) PLAYGROUND_PAGES[action]?.let { startActivity(Connected.pageIntent(this, it)) }
         playgroundExit?.invoke(action)
         playgroundExit = null
         finish()
@@ -5386,6 +5390,9 @@ class GuideActivity : Activity() {
         const val PLAYGROUND_SUPPORT = "support"
         /** The notices' card on the playground was touched: the app opens Settings > Notices (#174). */
         const val PLAYGROUND_NOTICES = "notices"
+        /** The pages the playground's buttons open, for when no app screen is there to open them. */
+        private val PLAYGROUND_PAGES = mapOf(PLAYGROUND_SETTINGS to "/settings", PLAYGROUND_GUIDE to "/settings/guide",
+            PLAYGROUND_NOTICES to "/settings/notices")
         /** The playground's notice lines, from the app's front page. */
         private const val NOTICES = "notices"
         const val PLAYGROUND_CLOSED = "closed"

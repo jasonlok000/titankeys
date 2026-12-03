@@ -1346,9 +1346,13 @@ class Strip(
             bubbleWords = null
             return
         }
-        // About a breath every few seconds: the glow swings gently between [GLOW_LOW] and full.
-        val breath = GLOW_LOW + (1f - GLOW_LOW) * (0.5f + 0.5f * kotlin.math.sin(2 * Math.PI * (now - bubbleSince) / BUBBLE_BREATH_MS).toFloat())
-        layer.postInvalidateDelayed(BUBBLE_FRAME_MS)
+        // About a breath every few seconds: the glow swings gently between [GLOW_LOW] and full, for [BUBBLE_BREATHS] breaths,
+        // then holds still where a breath ends, with no more redraws, as the bubble may stay up for minutes. Fading in or out
+        // redraws too, until it's done.
+        val breathing = (now - bubbleSince).coerceAtMost((BUBBLE_BREATHS * BUBBLE_BREATH_MS).toLong())
+        val breath = GLOW_LOW + (1f - GLOW_LOW) * (0.5f + 0.5f * kotlin.math.sin(2 * Math.PI * breathing / BUBBLE_BREATH_MS).toFloat())
+        val moving = bubble == null || fade < 1f || now - bubbleSince < BUBBLE_BREATHS * BUBBLE_BREATH_MS
+        if (moving) layer.postInvalidateDelayed(BUBBLE_FRAME_MS)
         getLocationInWindow(stripAt)
         layer.getLocationInWindow(layerAt)
         val x = (stripAt[0] - layerAt[0]).toFloat()
@@ -2182,6 +2186,8 @@ class Strip(
         private const val BUBBLE_FADE_MS = 250f
         private const val BUBBLE_BREATH_MS = 3_500.0
         private const val BUBBLE_FRAME_MS = 50L
+        /** How many breaths the glow takes before it holds still. */
+        private const val BUBBLE_BREATHS = 3
         /** The glow: its rings, the strongest ring's opacity, and the low point of its breath. */
         private const val GLOW_RINGS = 5
         private const val GLOW_ALPHA = 0.16f

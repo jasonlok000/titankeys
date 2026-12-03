@@ -2261,9 +2261,12 @@ class Composer(
         }
         // A word that began the text when it was typed ("Its not doing well."), in a box whose text before it reads differently now
         // (a leading line or character the box keeps to itself): the last such word that the text still has.
+        // Only where it still starts the text, past any spaces: an edited first word never sends its fix to a later copy (code
+        // review, 2026-12-03).
         if (target.whole && target.context.isEmpty()) {
-            val at = before.lastIndexOf(word, before.length - word.length - 1)
-            if (at >= 0 && (at == 0 || before[at - 1].isWhitespace()) && before[at + word.length].let { !it.isLetterOrDigit() && it != '\'' && it != '’' })
+            val at = before.indexOfFirst { !it.isWhitespace() }
+            if (at >= 0 && before.length > at + word.length && before.startsWith(word, at) &&
+                before[at + word.length].let { !it.isLetterOrDigit() && it != '\'' && it != '’' })
                 return before.length - at
         }
         return null

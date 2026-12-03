@@ -154,6 +154,18 @@ public final class SavedWordsChecks {
         for (int i = 0; full.entries().size() < LanguageHabits.LIMIT; i++) full.typed(name(i), day + 2, true);
         for (int i = 0; i < 50; i++) full.typed(name(5000 + i), day + 3, true);
         check(full.addedWords().contains("keeper") && full.addedWords().contains("grad"), "A full list never pushes out a saved word");
+
+        // A list full of words saved by use still learns: the one used longest ago goes, never a word saved by hand (code review,
+        // 2026-12-03: it filled up for good).
+        LanguageHabits graduates = new LanguageHabits();
+        graduates.add("Keeper", day);
+        for (int i = 0; graduates.entries().size() < LanguageHabits.LIMIT; i++)
+            for (int d = 0; d < 3; d++) { graduates.typed(name(i), day + i + d, true); graduates.typed(name(i), day + i + d, true); }
+        check(graduates.addedWords().size() == LanguageHabits.LIMIT, "The list is full of saved words");
+        graduates.typed("newcomer", day + 5000, true);
+        check(graduates.entries().stream().anyMatch(entry -> entry.word.equals("newcomer")), "A new word is still learned");
+        check(graduates.addedWords().contains("keeper"), "The word saved by hand stays");
+        check(!graduates.addedWords().contains(name(0)), "The word saved by use longest ago goes");
     }
 
     /** A made-up word of letters only, different for each [index]. */

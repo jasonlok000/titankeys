@@ -117,7 +117,9 @@ test("#183: keys pressed as a box opens are kept and typed into it once", () => 
   expect(type).toContain("GapKeys.Into.Type -> typeKeys(keys)");
   expect(type).toContain("main.post {");
   const start = body("override fun onStartInput(info: EditorInfo, restarting: Boolean)");
-  expect(start).toContain("if (editing && !restarting && !waitingForLauncher) typeGapKeys()");
+  // Only on the home screen: elsewhere a key with no box is the app's shortcut (code review, 2026-12-03).
+  expect(start).toContain("if (editing && !restarting && !waitingForLauncher && onHome) typeGapKeys()");
+  expect(body("private fun noteKeyToApp(event: KeyEvent)")).toContain("if (onHome && GapKeys.typing(");
 });
 
 test("#181 option C: the launcher's own copy of the passed letters is taken over, only once the launcher asks", () => {
@@ -131,8 +133,10 @@ test("#181 option C: the launcher's own copy of the passed letters is taken over
   expect(body("override fun onUpdateSelection(")).toContain(
     "if (takenOver != null && newStart == 0 && newEnd == 0) main.post { typeTakenOver(emptied = true) }");
   const again = body("private fun typeTakenOver(emptied: Boolean)");
-  expect(again).toContain("if (!editing || waitingForLauncher || takenOverFor != fieldStartedAt) return");
-  expect(again).toContain("if (currentInputConnection?.getTextBeforeCursor(1, 0)?.isEmpty() != true) return");
+  expect(again).toContain("if (!editing || takenOverFor != fieldStartedAt) return");
+  // Letters that can't be typed again go back as they were (code review, 2026-12-03).
+  expect(again).toContain("if (waitingForLauncher) return putBack(text)");
+  expect(again).toContain("if (read == null) return putBack(text)");
   expect(again).toContain("typeKeys(keys)");
   // A key pressed meanwhile comes after them.
   const key = body("private fun keyDown(keyCode: Int, event: KeyEvent): Boolean");

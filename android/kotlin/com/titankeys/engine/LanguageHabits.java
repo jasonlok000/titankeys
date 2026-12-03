@@ -167,6 +167,10 @@ final class LanguageHabits {
             Entry oldest = words.values().stream().filter(value -> !value.held && !value.added)
                     .min(Comparator.comparingInt((Entry value) -> value.active(today) ? 1 : 0)
                             .thenComparingInt(value -> value.support(today)).thenComparingInt(value -> value.day)).orElse(null);
+            // A list full of saved words: the words saved by use go last, the one used longest ago first, so learning never stops
+            // for good. Words saved by hand stay (code review, 2026-12-03).
+            if (oldest == null) oldest = words.values().stream().filter(value -> !value.held && value.graduated)
+                    .min(Comparator.comparingInt((Entry value) -> value.day)).orElse(null);
             if (oldest == null) return null;
             words.remove(oldest.word);
         }

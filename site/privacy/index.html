@@ -27,7 +27,7 @@
 <main>
   <a class="brand" href="../">Titan<span>Keys</span></a>
   <h1>Privacy policy</h1>
-  <p class="muted">For TitanKeys 3.0 and later. Last changed on 25 November 2026.</p>
+  <p class="muted">For TitanKeys 3.0 and later. Last changed on 2 December 2026.</p>
 
   <p>TitanKeys is a keyboard for the Unihertz Titan 2 Elite. It's made by Jason Lok, who is called "we" here. This policy
   tells you what TitanKeys keeps, what it downloads, what it sends, and how you control it. TitanKeys is open source, so
@@ -37,8 +37,9 @@
     <h3>In short</h3>
     <ul>
       <li>What you type stays on your phone. TitanKeys never sends it.</li>
-      <li><strong>News:</strong> once a day at most, it downloads a short signed list of news from this website. It sends
-        nothing about you. You can turn it off.</li>
+      <li><strong>News:</strong> once a day, and when you open TitanKeys (at most every 10 minutes), it downloads a short
+        signed list of news from this website, so it can tell you when a new version is out. It sends nothing about you. You
+        can turn it off.</li>
       <li><strong>Bug reports:</strong> only when you press Send in the report form, it sends what you wrote, sealed so
         only we can read it.</li>
       <li><strong>Sharing:</strong> only if you agree, it sends examples of your swipes and daily totals of how well
@@ -59,7 +60,11 @@
     <li>A bug recording, if you make one in Settings &gt; Record a bug. It holds your touches, key presses and what the
       keyboard did, for 3 minutes at most, never in password or private fields. It doesn't save your text, but the keys and
       word choices it records can show most of what you typed while it ran. Only share it with people you'd show that to.
-      It stays on your phone unless you send it to us with the report form, below, or share it yourself.</li>
+      It stays on your phone unless you send it to us with the report form, below.</li>
+    <li>A screen video, only if you choose <em>Record a bug and the screen</em> and allow it when Android asks, which
+      it does every time. It shows everything on your screen while it records, for 3 minutes at most: messages, names,
+      notifications and what you typed, passwords included. It stays on your phone unless you send it to us with the
+      report form, below.</li>
     <li>A crash report, if TitanKeys crashes or freezes: where in its code it happened, and the versions of TitanKeys,
       Android and your phone. Never anything you typed. The next time you open TitanKeys, it asks once whether to send it
       to us with the report form, and deletes it from the phone once it's sent or you say no.</li>
@@ -76,11 +81,13 @@
   only used on your phone to recognise the words you type. They're kept in memory, never saved, never learned, never
   included in contributions, and never sent anywhere. Turning the setting off, or taking away the Contacts permission,
   removes them at once.</p>
-  <p>If you remove TitanKeys, Android deletes all of this. Settings also lets you delete your words and a bug recording.</p>
+  <p>If you remove TitanKeys, Android deletes all of this. Settings also lets you delete your words and a bug recording,
+  with its screen video.</p>
 
   <h2>What TitanKeys downloads: news</h2>
   <p>TitanKeys can tell you about a new version, a move to Google Play, or other important news. To do this, it downloads
-  one file, <code>feed.json</code>, from this website at most once a day, and only when the phone has a connection.</p>
+  one file, <code>feed.json</code>, from this website once a day, and when you open the TitanKeys app (at most every 10
+  minutes), and only when the phone has a connection.</p>
   <ul>
     <li><strong>What is sent:</strong> only an ordinary request for the file. It has no identifier, no cookie and no
       information about your phone. The app gives its name as "TitanKeys" and nothing more.</li>
@@ -212,6 +219,10 @@
       these before you send.</li>
     <li>A bug recording, only if one is attached in the form. You can take it off before you send. It holds your touches,
       key presses and what the keyboard did, as above, so it can show what you typed while it ran.</li>
+    <li>A screen video, only if you made one with Record a bug and left it on in the form. The form shows it before you
+      send, with what it holds, and you can watch it and leave it out. Everything that was on your screen while it
+      recorded is sent: messages, names, notifications and what you typed, passwords included. It's made small on your
+      phone, at most about 9 MB.</li>
     <li>A crash report, only if the form came from the crash offer: where in TitanKeys' code it crashed or froze. Never
       anything you typed.</li>
   </ul>
@@ -282,6 +293,9 @@
       <tr><td>Contacts (only if you turn on Names from my contacts)</td><td>To read the first and last names of your
         contacts, so that you can type them. They stay in memory on your phone and are never saved or sent.</td></tr>
       <tr><td>Vibration</td><td>For the feel of the keys and gestures.</td></tr>
+      <tr><td>Screen recording (only with Record a bug and the screen)</td><td>To make the screen video for a bug report.
+        Android asks every time, and shows that it's recording until you press Stop. The video stays on your phone
+        unless you send it.</td></tr>
     </tbody>
   </table>
 
@@ -303,7 +317,7 @@
     <li><strong>What's sent:</strong> the page, which button (if any), and where you came from: the referring site's name,
     like facebook, reddit or google, or a <code>?ref=</code> label in the link, or "direct".</li>
     <li><strong>What's kept:</strong> only daily totals per page, source and button, on our own server on Cloudflare (the
-    same one as the supporters board). No cookie, no identifier, no internet address, no fingerprinting, and server logging
+    same one as the supporters board). No cookie, no identifier, no IP address, no fingerprinting, and server logging
     is off. Nothing is shared with anyone. Cloudflare sees the request like any server does, as GitHub Pages already does
     for the page itself.</li>
     <li><strong>The tab counter:</strong> a note in your browser's session storage stops a page counting twice. It's gone

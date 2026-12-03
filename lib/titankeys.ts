@@ -26,6 +26,8 @@ export type State = {
   version: string;
   /** TitanKeys was updated and its release notes haven't been closed yet. */
   whatsNew: boolean;
+  /** Just updated, and the app hasn't yet opened on TitanKeys notifications for it (owner, 2026-12-02): once per update. */
+  updateLanding: boolean;
   /** The version someone had before this update, so What's new shows every version since (#121); null on a fresh install. */
   notesFrom: string | null;
   /** The interactive guide has not opened yet, so it opens by itself after setup. */
@@ -518,6 +520,15 @@ export async function settingsOpened(ids: string[]) {
 
 /** The app came to the front: checks the signed feed for a newer version, at most every 10 minutes (#137). */
 export const checkFeed = () => void titankeys("checkFeed");
+
+/** The app opened on TitanKeys notifications after this update: not again until the next one. */
+export async function markUpdateLanded() {
+  try {
+    await titankeys("updateLanded");
+  } finally {
+    await state.refresh();
+  }
+}
 
 /** Hides the release notes until the next update. */
 export async function markNotesSeen() {

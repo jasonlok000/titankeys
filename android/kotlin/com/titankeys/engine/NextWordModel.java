@@ -84,7 +84,13 @@ public final class NextWordModel implements AutoCloseable {
         int[] ids = context(text);
         Last known = last;
         if (known != null && java.util.Arrays.equals(ids, known.ids)) return known.chances;
-        float[] chances = run(ids);
+        // The same window as an apostrophe ask read shares its run ([runCache]); a run here is kept for the next ask too.
+        List<Integer> key = RunCache.key(ids);
+        float[] chances = runCache.get(key);
+        if (chances == null) {
+            chances = run(ids);
+            runCache.put(key, chances);
+        }
         last = new Last(ids, chances);
         return chances;
     }
@@ -103,25 +109,50 @@ public final class NextWordModel implements AutoCloseable {
     /**
      * The summed log chance, in nats, of all the tokens of each of {@code texts} straight after {@code before}, such as " it's going
      * to" after "Bring a coat,". It takes one run per token, and runs the texts share are done once. Each run reads only the last
-     * tokens, as {@link #context} does. The kept answer that {@link #ifReady} reads is left alone.
+     * tokens, as {@link #context} does. Runs are kept across calls ([runCache]), so asking again after one more letter or word pays
+     * only for the new tokens. The kept answer that {@link #ifReady} reads is left alone.
      */
     public synchronized double[] continuations(String before, String[] texts) throws OrtException {
-        int[] start = context(before);
+        int[][] encoded = new int[texts.length][];
+        for (int i = 0; i < texts.length; i++) encoded[i] = bpe.encode(texts[i].replace('’', '\''));
+        int[] counts = new int[2];
+        double[] totals = continuations(context(before), encoded, cap, this::run, runCache, counts);
+        runsSince += counts[0];
+        cachedSince += counts[1];
+        return totals;
+    }
+
+    /** One run of a model, for {@link #continuations(int[], int[][], int, Runner, RunCache, int[])}. */
+    public interface Runner {
+        float[] run(int[] ids) throws OrtException;
+    }
+
+    /**
+     * The sums of {@link #continuations(String, String[])} for token ids: {@code start} then each of {@code encoded}, each run
+     * reading the last {@code cap} tokens. A window already in {@code cache} isn't run again. {@code counts} gets the runs made
+     * ([0]) and the windows found without one ([1]). The caller holds the lock {@code cache} is kept under.
+     */
+    public static double[] continuations(int[] start, int[][] encoded, int cap, Runner runner, RunCache cache, int[] counts)
+            throws OrtException {
+        // This call's own runs too, so a window it needs twice is run once even if the shared cache let it go meanwhile.
         Map<List<Integer>, float[]> runs = new HashMap<>();
-        double[] totals = new double[texts.length];
-        for (int i = 0; i < texts.length; i++) {
+        double[] totals = new double[encoded.length];
+        for (int i = 0; i < encoded.length; i++) {
             List<Integer> ids = new ArrayList<>();
             for (int id : start) ids.add(id);
             double total = 0;
-            for (int token : bpe.encode(texts[i].replace('’', '\''))) {
+            for (int token : encoded[i]) {
                 List<Integer> read = new ArrayList<>(ids.subList(Math.max(0, ids.size() - cap), ids.size()));
                 float[] chances = runs.get(read);
+                if (chances == null) chances = cache.get(read);
                 if (chances == null) {
                     int[] input = new int[read.size()];
                     for (int j = 0; j < input.length; j++) input[j] = read.get(j);
-                    chances = run(input);
-                    runs.put(read, chances);
-                }
+                    chances = runner.run(input);
+                    cache.put(read, chances);
+                    counts[0]++;
+                } else counts[1]++;
+                runs.put(read, chances);
                 total += token >= 0 && token < chances.length ? chances[token] : -99;
                 ids.add(token);
             }
@@ -129,6 +160,52 @@ public final class NextWordModel implements AutoCloseable {
         }
         return totals;
     }
+
+    /**
+     * The runs and the windows found already run, in that order, by {@link #continuations(String, String[])} since the last call,
+     * for the apostrophe log's timings (counts only, never text).
+     */
+    public synchronized int[] takeRunCounts() {
+        int[] counts = {runsSince, cachedSince};
+        runsSince = 0;
+        cachedSince = 0;
+        return counts;
+    }
+
+    /**
+     * Model runs kept by the token ids each read, least recently used out first. Each holds a vocabulary's chances, about 200 KB, so
+     * {@link #RUN_CACHE} of them are at most about 13 MB. The arrays are shared, never written to. Not thread safe by itself:
+     * {@link NextWordModel} uses it under its own lock.
+     */
+    public static final class RunCache {
+        private final LinkedHashMap<List<Integer>, float[]> kept;
+
+        public RunCache(int size) {
+            kept = new LinkedHashMap<List<Integer>, float[]>(size * 2, .75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<List<Integer>, float[]> eldest) {
+                    return size() > size;
+                }
+            };
+        }
+
+        public float[] get(List<Integer> ids) { return kept.get(ids); }
+
+        public void put(List<Integer> ids, float[] chances) { kept.put(ids, chances); }
+
+        public int size() { return kept.size(); }
+
+        static List<Integer> key(int[] ids) {
+            List<Integer> key = new ArrayList<>(ids.length);
+            for (int id : ids) key.add(id);
+            return key;
+        }
+    }
+
+    /** How many runs {@link #runCache} keeps: an ask's few windows for several asks, and the suggestions' latest ones. */
+    public static final int RUN_CACHE = 64;
+    private final RunCache runCache = new RunCache(RUN_CACHE);
+    private int runsSince, cachedSince;
 
     /**
      * The chances for this text if they are already worked out, or null. It takes no lock, so the main thread never

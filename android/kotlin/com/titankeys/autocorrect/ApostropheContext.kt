@@ -6,6 +6,9 @@ package com.titankeys.autocorrect
  */
 fun interface ContinuationScorer {
     fun scores(before: String, texts: List<String>): DoubleArray?
+
+    /** The model runs [scores] made and the runs it found kept from earlier calls, since this was last asked, or null if not known. */
+    fun takeRunCounts(): IntArray? = null
 }
 
 /**
@@ -73,6 +76,9 @@ class ApostropheContext(
 
     /** How many words after a waiting word to wait for. */
     val wanted get() = window.after
+
+    /** The scorer's runs and kept runs since this was last asked ([ContinuationScorer.takeRunCounts]). */
+    fun takeRunCounts() = scorer.takeRunCounts()
 
     /**
      * What [typed] should become, or null to keep it. [before] is all the text before it and [after] the words after it as written,

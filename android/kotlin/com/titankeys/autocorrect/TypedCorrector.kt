@@ -187,8 +187,12 @@ class Autocorrect(
     val recent = RecentWords()
     var corrector: TypedCorrector? = null
 
-    /** An undone [word], in lower case, protected where it occurs before [end] in the field. */
-    private class Protection(val word: String, val end: Int)
+    /**
+     * An undone [word], in lower case, protected where it occurs before [end] in the field, or, where a place isn't known, in its
+     * first [count] occurrences in the text: those that were before the cursor at the undo. [end] is Int.MAX_VALUE and [count] -1
+     * when not known.
+     */
+    private class Protection(val word: String, val end: Int, val count: Int)
     private val protections = ArrayList<Protection>()
 
     /** Another field starts another session, in which undone words get a new chance. */
@@ -208,11 +212,36 @@ class Autocorrect(
     /**
      * The word about to be looked at starts at [position] in the field: an undone word is protected there only if that occurrence
      * was already in the text at its undo, that is if it starts before where the undo left the cursor. A new occurrence typed after
-     * the undo is judged fresh, as any word (owner, 2026-12-02). A negative [position], for a place not known, protects them all.
+     * the undo is judged fresh, as any word (owner, 2026-12-02). A negative [position] is a place not known (a box that sends no
+     * cursor): then [before], the text before the word, counts the occurrences before it, and only the first ones, as many as were
+     * before the cursor at the undo, are protected. Knowing neither protects them all.
      */
-    fun protectAt(position: Int) {
+    fun protectAt(position: Int, before: String? = null) {
         rejected.clear()
-        for (protection in protections) if (position < 0 || position < protection.end) rejected += protection.word
+        for (protection in protections) {
+            val kept = when {
+                position >= 0 && protection.end != Int.MAX_VALUE -> position < protection.end
+                before != null && protection.count >= 0 -> occurrences(protection.word, before) < protection.count
+                else -> true
+            }
+            if (kept) rejected += protection.word
+        }
+    }
+
+    /** How many times [lower], a word in lower case, stands as a whole word in [text]. */
+    private fun occurrences(lower: String, text: String): Int {
+        if (lower.isEmpty()) return 0
+        val lowerText = lowered(text)
+        fun wordLetter(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '’'
+        var count = 0
+        var from = 0
+        while (true) {
+            val at = lowerText.indexOf(lower, from)
+            if (at < 0) return count
+            val end = at + lower.length
+            if ((at == 0 || !wordLetter(lowerText[at - 1])) && (end == lowerText.length || !wordLetter(lowerText[end]))) count++
+            from = at + 1
+        }
     }
 
     /** [word] in lower case as the corrector lowers it: by Turkish's rules in Turkish ([TypedCorrector.lowered]). */
@@ -220,11 +249,12 @@ class Autocorrect(
 
     /**
      * Backspace put [word] back as typed, with the cursor at [end] in the field: that occurrence, and the others already before it,
-     * stay as they are ([protectAt]). Nothing permanent changes here: [keep] learns a word kept twice.
+     * stay as they are ([protectAt]). [before] is the text before the cursor then, which counts those occurrences for when places
+     * aren't known. Nothing permanent changes here: [keep] learns a word kept twice.
      */
-    fun undone(word: String, end: Int = Int.MAX_VALUE) {
+    fun undone(word: String, end: Int = Int.MAX_VALUE, before: String? = null) {
         val lower = lowered(word)
-        protections += Protection(lower, end)
+        protections += Protection(lower, end, before?.let { occurrences(lower, it) }?.takeIf { it > 0 } ?: -1)
         rejected += lower
     }
 
@@ -443,8 +473,25 @@ class TypedCorrector(
      * Whether the typed [word], after [before], waits for the words after it to say if it's missing its apostrophe ("its going" is
      * "it's going"): the model is there, the switch is on, and Backspace didn't take this word's fix back in this field.
      */
-    fun awaitsApostrophe(word: String, before: String): Boolean = apostrophes != null && on(FixKind.CONTEXT_APOSTROPHES) &&
-        ApostropheContext.isTarget(word) && lowered(word) !in rejected && !isInsideAddress(before + word)
+    fun awaitsApostrophe(word: String, before: String): Boolean = apostropheSkipped(word, before) == null
+
+    /**
+     * Why the typed [word] after [before] doesn't wait for the words after it ([awaitsApostrophe]), for the TitanKeysFix log, or null
+     * when it does. Reasons only, never the text.
+     */
+    fun apostropheSkipped(word: String, before: String): String? = when {
+        apostrophes == null || !on(FixKind.CONTEXT_APOSTROPHES) -> "switch off"
+        !ApostropheContext.isTarget(word) -> "not a waiting word"
+        lowered(word) in rejected -> "undone in this message"
+        isInsideAddress(before + word) -> "inside an address"
+        else -> null
+    }
+
+    /**
+     * The model runs [contextApostrophe] made and the runs it found kept from earlier asks, since this was last asked, or null if
+     * not known. Counts only, for the TitanKeysFix log.
+     */
+    fun apostropheRunCounts(): IntArray? = apostrophes?.takeRunCounts()
 
     /** What [rest], the text from a waiting word to the cursor, says: wait, give up, or ask now. See [ApostropheContext.following]. */
     fun apostropheFollowing(rest: String) = ApostropheContext.following(rest, apostrophes?.wanted ?: ContextWindow.SENTENCE.after)

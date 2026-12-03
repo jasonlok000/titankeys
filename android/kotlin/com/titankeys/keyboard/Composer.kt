@@ -258,6 +258,13 @@ class Composer(
         var ahead: ApostropheAnswer? = null
         /** The words after it that [ahead]'s answer is on its way for, or null. */
         var aheadFor: String? = null
+        /**
+         * The latest ask's number. Each ask takes the next one, and an ask a newer one replaced before the engine got to it doesn't
+         * run the model, nor does its answer count: the latest ask wins (owner's phone, 2026-12-03: five asks for one word).
+         */
+        @Volatile var asks = 0
+        /** Its box restarted its input while it waited: it may be found again by its word alone ([relocate]). */
+        var restarted = false
         /** When it began to wait, for [fixStage]'s timings (milliseconds). */
         val since = System.nanoTime() / 1_000_000
     }
@@ -359,13 +366,13 @@ class Composer(
      */
     var fixStages: ((String) -> Unit)? = null
 
-    private fun fixStage(stage: String, target: ApostropheTarget?, reason: String? = null, lag: Boolean = false) {
+    private fun fixStage(stage: String, target: ApostropheTarget?, reason: String? = null, lag: Boolean = false, extra: String = "") {
         val log = fixStages ?: return
         val now = System.nanoTime() / 1_000_000
         val since = target?.let { " ms=${now - it.since}" }.orEmpty()
         // How long after the last word ended, by the swipe's lift or the key that ended it: the lag the user sees.
         val after = if (lag && wordEndedAt != null) " lag=${now - wordEndedAt!!} from=$wordEndedBy" else ""
-        log("$stage${target?.let { " len=${it.word.length}" }.orEmpty()}$since$after${reason?.let { " reason=$it" }.orEmpty()}")
+        log("$stage${target?.let { " len=${it.word.length}" }.orEmpty()}$since$after${reason?.let { " reason=$it" }.orEmpty()}$extra")
     }
 
     /** When the last word ended ([fixStage]'s clock), and by what: "lift" for a swipe's lift, "key" for a Space or a mark. */
@@ -466,6 +473,7 @@ class Composer(
             sentText = null
         } else {
             restartedInBox = true
+            for (target in apostropheTargets) target.restarted = true
             if (apostropheTargets.isNotEmpty()) fixStage("kept", null, "the box restarted")
         }
         appBehind = false
@@ -2028,8 +2036,10 @@ class Composer(
      */
     private fun protectAt(anchor: Snapshot, fromEnd: Int) {
         val position = if (anchor.knownSelection) anchor.selection.end - fromEnd else -1
-        autocorrect?.protectAt(position)
-        shorthandOnly?.protectAt(position)
+        // Where the cursor isn't known, the text before the word counts the occurrences before it instead.
+        val before = anchor.before?.takeIf { fromEnd in 0..it.length }?.dropLast(fromEnd)
+        autocorrect?.protectAt(position, before)
+        shorthandOnly?.protectAt(position, before)
     }
 
     /** Where in [text] the word before its last word starts: the word that a second look ([TypedCorrector.review]) may change. */
@@ -2188,21 +2198,48 @@ class Composer(
             val guess = (if (coming != null && now is ApostropheContext.Following.Ready) now
                 else if (now != ApostropheContext.Following.Wait) continue
                 else corrector.apostropheFollowing("$rest ")) as? ApostropheContext.Following.Ready ?: continue
-            if (guess.marked || target.ahead?.after == guess.after) return
-            if (target.aheadFor != null) return
+            if (guess.marked || target.ahead?.after == guess.after || target.aheadFor == guess.after) return
+            // The latest letters win: an ask with the letters before, still waiting for the engine, is dropped before it runs.
             target.aheadFor = guess.after
             // A swipe's ask is timed from its lift; a typed word's goes out letter by letter, before any word ends.
             fixStage("asked ahead", target, lag = coming != null)
             val textBefore = before.dropLast(offset)
-            words.background({ corrector.contextApostrophe(textBefore, target.word, guess.after, false) }) { fixed ->
+            askModel(corrector, target, textBefore, guess.after, false) { fixed, counts ->
                 target.aheadFor = null
-                if (target !in apostropheTargets) return@background
+                fixStage("ahead answered", target, if (fixed == null || fixed == target.word) "keep" else "change", extra = counts)
+                if (target !in apostropheTargets) return@askModel
                 target.ahead = ApostropheAnswer(guess.after, fixed)
                 // The space may have come meanwhile, or more letters: either the answer goes in, or it's asked again.
                 if (!hasPendingInput) checkApostrophes()
                 if (target in apostropheTargets && target.answer == null) askAhead()
             }
             return
+        }
+    }
+
+    /**
+     * Asks the model whether [target]'s word wants its apostrophe, with [textBefore] before it and the words [after] it, on the
+     * engine's thread, as [target]'s newest ask. An ask that a newer one replaced before the engine got to it doesn't run the model,
+     * and an answer to a replaced ask is dropped, so it never goes in over newer text: [answered] gets only the newest ask's answer,
+     * with the model's runs and kept runs for the log (" runs=N cached=M", or nothing where they aren't known).
+     */
+    private fun askModel(corrector: TypedCorrector, target: ApostropheTarget, textBefore: String, after: String, marked: Boolean,
+                         answered: (fixed: String?, counts: String) -> Unit) {
+        val ask = ++target.asks
+        var ran = false
+        var counts = ""
+        words.background({
+            if (target.asks != ask) null
+            else {
+                ran = true
+                corrector.apostropheRunCounts()
+                corrector.contextApostrophe(textBefore, target.word, after, marked).also {
+                    counts = corrector.apostropheRunCounts()?.let { (runs, cached) -> " runs=$runs cached=$cached" }.orEmpty()
+                }
+            }
+        }) { fixed ->
+            if (target.asks != ask) fixStage("dropped", target, if (ran) "a newer ask replaced it" else "a newer ask came before it ran")
+            else answered(fixed, counts)
         }
     }
 
@@ -2222,8 +2259,9 @@ class Composer(
         }
         val textBefore = before.substring(0, start)
         protectAt(anchor, before.length - start)
-        if (intended(textBefore) != null || !corrector.awaitsApostrophe(word, textBefore)) {
-            if (target) fixStage("skipped", null, if (intended(textBefore) != null) "guide" else "off, undone or an address")
+        val skipped = if (intended(textBefore) != null) "guide" else corrector.apostropheSkipped(word, textBefore)
+        if (skipped != null) {
+            if (target) fixStage("skipped", null, skipped)
             return
         }
         val (context, whole) = contextOf(textBefore)
@@ -2308,12 +2346,14 @@ class Composer(
             // Its answer is on its way, asked ahead or now.
             if (target.asking || answer == null && target.aheadFor == following.after) return
             target.asking = true
+            // An ask ahead for other words is replaced: it no longer runs if the engine hasn't got to it yet.
+            target.aheadFor = null
             val textBefore = before.dropLast(offset)
             fixStage("asked", target, if (following.marked) "at a mark" else null)
-            words.background({ corrector.contextApostrophe(textBefore, target.word, following.after, following.marked) }) { fixed ->
+            askModel(corrector, target, textBefore, following.after, following.marked) { fixed, counts ->
                 target.asking = false
-                fixStage("answered", target, if (fixed == null || fixed == target.word) "keep" else "change")
-                if (target !in apostropheTargets) return@background
+                fixStage("answered", target, if (fixed == null || fixed == target.word) "keep" else "change", extra = counts)
+                if (target !in apostropheTargets) return@askModel
                 // Kept with the words it was asked with, and put in as soon as the text allows: at once if nothing was typed
                 // meanwhile, else as the app reports the keys typed since. Never left for the next key (owner, 2026-12-02).
                 target.answer = ApostropheAnswer(following.after, fixed)
@@ -2382,7 +2422,7 @@ class Composer(
         var from = before.length - word.length - 1
         while (from >= 0) {
             val at = before.lastIndexOf(word, from)
-            if (at < 0) return null
+            if (at < 0) break
             val next = before[at + word.length]
             val ends = !next.isLetterOrDigit() && next != '\'' && next != '’'
             val starts = at == 0 || before[at - 1].isWhitespace()
@@ -2400,6 +2440,35 @@ class Composer(
             if (at >= 0 && before.length > at + word.length && before.startsWith(word, at) &&
                 before[at + word.length].let { !it.isLetterOrDigit() && it != '\'' && it != '’' })
                 return before.length - at
+        }
+        return if (target.restarted) relocate(target, before) else null
+    }
+
+    /**
+     * [target]'s word found again after its box restarted (Reddit's, Claude's), when the text before it no longer reads as it did
+     * (owner's phone, 2026-12-03: "kept: the box restarted", then "word gone from the text"): a box may read its text back with a
+     * line or character it keeps to itself, or with less of it. Found by the word itself and the word before it (or none, at the
+     * start), among the last few words only, latest first. Its text before it is then taken as it reads now, so it's found as
+     * usual from here on.
+     */
+    private fun relocate(target: ApostropheTarget, before: String): Int? {
+        fun wordLetter(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '’'
+        fun lastWord(text: String) = text.trimEnd { !wordLetter(it) }.takeLastWhile(::wordLetter)
+        val lead = lastWord(target.context)
+        var end = before.length
+        repeat(RELOCATE_WORDS) {
+            while (end > 0 && !wordLetter(before[end - 1])) end--
+            var start = end
+            while (start > 0 && wordLetter(before[start - 1])) start--
+            if (start == end) return null
+            // Only a word that has ended, as the word itself, with a space or the text's start before it.
+            if (end < before.length && before.substring(start, end) == target.word && (start == 0 || before[start - 1].let { c ->
+                    c.isWhitespace() || Character.getType(c) == Character.FORMAT.toInt() }) &&
+                lastWord(before.substring(0, start)).equals(lead, ignoreCase = true)) {
+                contextOf(before.substring(0, start)).let { (context, whole) -> target.context = context; target.whole = whole }
+                return before.length - start
+            }
+            end = start
         }
         return null
     }
@@ -2430,7 +2499,9 @@ class Composer(
                 val word = before.substring(start, end)
                 val context = before.substring(0, start)
                 val key = contextOf(context).first + "\u0000" + word
-                if (ApostropheContext.isTarget(word) && key !in decidedTargets && apostropheTargets.none { it.word == word && it.context == contextOf(context).first })
+                // Not one that already waits, by its text before it or found again after a restart ([relocate]).
+                if (ApostropheContext.isTarget(word) && key !in decidedTargets && apostropheTargets.none {
+                        it.word == word && (it.context == contextOf(context).first || locate(it, before) == before.length - start) })
                     awaitApostropheAt(word, start, anchor)
             }
             end = start
@@ -2610,7 +2681,7 @@ class Composer(
             // The word after the mark went back as typed too, if this Space had fixed it.
             if (pending.word.isNotEmpty()) {
                 onRestored?.invoke()
-                (autocorrect ?: shorthandOnly)?.undone(pending.word, undoneEnd(snapshot()))
+                snapshot().let { (autocorrect ?: shorthandOnly)?.undone(pending.word, undoneEnd(it), it.before) }
             }
             confirmState(snapshot())
             return true
@@ -2638,7 +2709,7 @@ class Composer(
             confirmState(accepted)
             return true
         }
-        (autocorrect ?: shorthandOnly)?.undone(pending.word, undoneEnd(accepted))
+        (autocorrect ?: shorthandOnly)?.undone(pending.word, undoneEnd(accepted), accepted.before)
         if (pending.keptAsTyped) {
             val before = accepted.before.orEmpty().dropLast(pending.restored.length)
             if (field.learning) autocorrect?.keep(pending.word, before)
@@ -3166,6 +3237,8 @@ class Composer(
         private const val MAX_KEPT_I = 8
         /** How much of the text before a waiting word finds it again ([locate]). */
         private const val CONTEXT_CHARS = 24
+        /** How many words back a waiting word is looked for after its box restarted ([relocate]). */
+        private const val RELOCATE_WORDS = 6
     }
 }
 

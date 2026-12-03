@@ -556,6 +556,15 @@ public final class SwipeTyping {
         }
     }
 
+    /**
+     * How many model runs {@link #continuations} made, and how many it found kept from earlier calls, since this was last asked; null
+     * while the model isn't loaded. Counts only, for the apostrophe log.
+     */
+    public int[] takeContinuationRuns() {
+        SwipeModels loaded = models;
+        return loaded == null ? null : loaded.takeRunCounts();
+    }
+
     /** Runs {@code work} on the engine's own thread, after the work already waiting there, and hands its answer to the main thread. */
     public void background(java.util.function.Supplier<String> work, java.util.function.Consumer<String> result) {
         worker.execute(() -> {

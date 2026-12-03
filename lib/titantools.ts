@@ -3,7 +3,7 @@
  * The card (lib/titantools-card.tsx) opens TitanTools when it's installed, or this page when it isn't. F: draft words, taken
  * from the README's TitanTools section.
  */
-export const TITANTOOLS_PAGE = "https://everyones-niche.com/titankeys/#tools";
+export const TITANTOOLS_PAGE = "https://everyones-niche.com/titankeys/?ref=titankeys-app#tools"; // ref: the site counts the source (site/visit.js)
 
 export const titanToolsText = {
   section: "TitanTools",

@@ -928,6 +928,13 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
             thickness.reset()
             carried = false
         }
+        // How far the touch that carried the path on has gone from where it landed, before any point is skipped: see [keyPressed].
+        if (carried) {
+            if (carryFromX.isNaN()) {
+                carryFromX = x
+                carryFromY = y
+            } else carryReach = max(carryReach, abs(x - carryFromX) + abs(y - carryFromY))
+        }
         // The thickness follows every point's size, also one too close to draw, so it stays live.
         val width = thickness.next(x, y, step)
         if (pathSize > 0 && abs(x - pathX[pathSize - 1]) + abs(y - pathY[pathSize - 1]) < PATH_STEP) {
@@ -948,7 +955,6 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
         pathY[pathSize] = y
         pathWidth[pathSize] = width
         pathSize++
-        if (carried) drawnSinceCarry++
         changed()
     }
 
@@ -970,7 +976,9 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
         if (scene != Scene.Swipe || !leaving) return false
         leaving = false
         carried = true
-        drawnSinceCarry = 0
+        carryFromX = Float.NaN
+        carryFromY = Float.NaN
+        carryReach = 0f
         changed()
         return true
     }
@@ -987,20 +995,31 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
 
     /**
      * A key press: a lifted swipe's path goes at once instead of fading out, as the key starts something new (#177). A path that
-     * a finger is still drawing stays.
+     * a finger is still drawing stays. True when the path went while a touch had carried it on: that touch was the key's press,
+     * so it must draw no more (see [swipeCarriesOn]).
      */
-    fun keyPressed() {
+    fun keyPressed(): Boolean {
         // The finger that presses a key touches the touchpad first, and a touch soon after a lift carries the path on
-        // ([swipeCarriesOn]): the path was then no longer leaving, so the key left it to fade (owner's phone check, 2026-12-02). Only
-        // a finger drawing it now keeps it: a fresh swipe, or a carried one that has drawn on since.
-        if (scene != Scene.Swipe || !leaving && (!carried || drawnSinceCarry > 0)) return
+        // ([swipeCarriesOn]), so the path was no longer leaving. The pressing finger also jitters a little, which adds points, so
+        // counting points kept the path until the press lifted, and then it faded (owner, 2026-12-03). A key going down says the
+        // touch is a press: a carried touch that has gone less than [PRESS_REACH] from where it landed takes the path with it.
+        // Only a finger really drawing keeps it: a fresh swipe, or a carried one that has gone further.
+        if (scene != Scene.Swipe) return false
+        val press = !leaving && carried && carryReach < PRESS_REACH
+        if (!leaving && !press) return false
         clear()
         changed()
+        return press
     }
 
-    /** The path was carried on by a new touch ([swipeCarriesOn]), which has added [drawnSinceCarry] points since. */
+    /**
+     * The path was carried on by a new touch ([swipeCarriesOn]), which landed at [carryFromX], [carryFromY] and has gone at most
+     * [carryReach] from there, in touchpad space.
+     */
     private var carried = false
-    private var drawnSinceCarry = 0
+    private var carryFromX = Float.NaN
+    private var carryFromY = Float.NaN
+    private var carryReach = 0f
 
     /**
      * A Space tap counted as tap [taps] of a series. We can't know how many will come, so each one grows the glow from where it is:
@@ -1555,6 +1574,12 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
         /** The most points a swipe's path keeps, and the least a point must move from the last, in touchpad space. */
         const val MAX_PATH = 256
         private const val PATH_STEP = .004f
+        /**
+         * A carried touch that has gone less than this from where it landed, across plus down in touchpad space, is a key's press
+         * when the key goes down, not a swipe drawing on: about half a key across, or a quarter of a row down. Real pushes of Back
+         * moved at most .055 across before the key went down ([Layout]); a swipe that carries on goes a key or more.
+         */
+        const val PRESS_REACH = .06f
         /** A swipe's mini path fades into what it typed over this long. */
         const val SWIPE_FADE = 300f
         /** A path's thickness changes by at least this much before a point that has not moved is drawn again. */

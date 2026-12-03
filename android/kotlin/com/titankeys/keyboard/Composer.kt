@@ -451,6 +451,8 @@ class Composer(
             if (apostropheTargets.isNotEmpty()) fixStage("skipped", null, "another box")
             apostropheTargets.clear()
             decidedTargets.clear()
+            smallIKept.clear()
+            sentText = null
         } else {
             restartedInBox = true
             if (apostropheTargets.isNotEmpty()) fixStage("kept", null, "the box restarted")
@@ -760,6 +762,9 @@ class Composer(
                     val choices = guideChoices(guessed, wanted)
                     val word = choices.first()
                     val inserted = leadingSpace + word + if (trailingSpace) " " else ""
+                    // A swiped word comes whole, with no letters to ask ahead on: the model is asked now, with the text it makes, so
+                    // a waiting word's answer is on its way as the word goes in (owner, 2026-12-03: the fix lagged after a swipe).
+                    if (apostropheTargets.isNotEmpty()) askAhead(context + inserted)
                     if (!edit(EditCause.Swipe, replaced, inserted)) return@finish
                     onSwipeTyped()
                     if (!resumes) {
@@ -800,6 +805,7 @@ class Composer(
                             // The swiped word may wait for its apostrophe, and may be the word that an earlier one waited for.
                             (composition as? Composition.Swiped)?.takeIf { it.recognition === recognition }
                                 ?.let { awaitSwipedApostrophe(it, snapshot()) }
+                            lateCapitalI()
                             checkApostrophes()
                         }
                     }
@@ -1272,6 +1278,7 @@ class Composer(
                 }
             }
             Editor.Enter.Next, Editor.Enter.Previous -> {
+                sentText = anchor.before
                 learnWord(completed, correction)
                 if (mayLearnFrom(anchor)) keptWords.sent(anchor.before, anchor.selection.end)
                 waitForDestination(owner, navigation = true)
@@ -1279,6 +1286,8 @@ class Composer(
             Editor.Enter.Action -> {
                 // A sent message takes its undos with it (#105).
                 (autocorrect ?: shorthandOnly)?.messageSent()
+                sentText = anchor.before
+                smallIKept.clear()
                 learnWord(completed, correction)
                 if (mayLearnFrom(anchor)) keptWords.sent(anchor.before, anchor.selection.end)
                 waitForDestination(owner, navigation = false)
@@ -2055,6 +2064,9 @@ class Composer(
         // track of the letters typed, so no word ends here: the word the text now ends with may still wait for its apostrophe.
         else if (word == null && (restartedInBox || appBehind || !snapshot().available)) catchUpApostrophes(snapshot(), 1)
         restartedInBox = false
+        // A small "i" a few words back gets its capital, before the waiting words are looked at, which find themselves by
+        // the text before them.
+        lateCapitalI()
         checkApostrophes()
         return ended
     }
@@ -2137,19 +2149,21 @@ class Composer(
     /**
      * The first waiting word whose last needed word is being typed: the model is asked as if a space ended that word here, so
      * the answer is ready when the space comes, and [checkApostrophes] puts it in at once if the words are the same. Another
-     * letter makes it ask again, once the answer before is back.
+     * letter makes it ask again, once the answer before is back. With [coming], the text before the cursor as a swipe is about to
+     * leave it, the model is asked with that text, so a swiped last word's answer is on its way as the word goes in.
      */
-    private fun askAhead() {
+    private fun askAhead(coming: String? = null) {
         val corrector = corrector() ?: return
-        val anchor = snapshot()
-        val before = anchor.before ?: return
-        if (anchor.selected) return
+        val before = coming ?: snapshot().let { anchor -> if (anchor.selected) return else anchor.before ?: return }
         for (target in apostropheTargets) {
             if (target.asking || target.answer != null) continue
             val offset = locate(target, before) ?: continue
             val rest = before.takeLast(offset).substring(target.word.length)
-            if (corrector.apostropheFollowing(rest) != ApostropheContext.Following.Wait) continue
-            val guess = corrector.apostropheFollowing("$rest ") as? ApostropheContext.Following.Ready ?: continue
+            val now = corrector.apostropheFollowing(rest)
+            // A swipe's whole word, with its space, may complete the words at once: asked as it goes in, not after.
+            val guess = (if (coming != null && now is ApostropheContext.Following.Ready) now
+                else if (now != ApostropheContext.Following.Wait) continue
+                else corrector.apostropheFollowing("$rest ")) as? ApostropheContext.Following.Ready ?: continue
             if (guess.marked || target.ahead?.after == guess.after) return
             if (target.aheadFor != null) return
             target.aheadFor = guess.after
@@ -2358,22 +2372,102 @@ class Composer(
 
     /** Puts [fixed] in place of [target]'s word at the start of [tail], the text up to the cursor. Backspace straight after puts it back. */
     private fun addApostrophe(target: ApostropheTarget, fixed: String, tail: String, anchor: Snapshot) {
-        val replaced = fixed + tail.substring(target.word.length)
-        val laterOffsets = anchor.before?.let { old -> apostropheTargets.map { it to locate(it, old) } }.orEmpty()
-        invalidate(false)
-        if (!replaceBehind(composition, anchor, EditCause.Autocorrect, tail.length, replaced)) return
-        onAutocorrect?.invoke()
-        offerUndo(replaced, tail, target.word, true)
+        if (!replaceEarlierWord(target.word, fixed, tail, anchor)) return
         if (field.learning) words.typed(fixed, false)
         val change = fixed.length - target.word.length
         for (later in apostropheTargets) if (later.start > target.start) later.start += change
-        // A waiting word after this one has it in the text it's found by: that text is read again, at the same distance from the
-        // cursor, which the change before it didn't move.
+        confirmState(snapshot())
+    }
+
+    /**
+     * Puts [fixed] in place of [word] at the start of [tail], the text up to the cursor, with Backspace straight after putting it
+     * back. Waiting words after it are found by the text before them, which this changed: that text is read again, at the same
+     * distance from the cursor, which the change before it didn't move. False if the edit failed.
+     */
+    private fun replaceEarlierWord(word: String, fixed: String, tail: String, anchor: Snapshot): Boolean {
+        val replaced = fixed + tail.substring(word.length)
+        val laterOffsets = anchor.before?.let { old -> apostropheTargets.map { it to locate(it, old) } }.orEmpty()
+        invalidate(false)
+        if (!replaceBehind(composition, anchor, EditCause.Autocorrect, tail.length, replaced)) return false
+        onAutocorrect?.invoke()
+        offerUndo(replaced, tail, word, true)
         snapshot().before?.let { now ->
             for ((later, offset) in laterOffsets) if (offset != null && offset < tail.length && offset <= now.length)
                 contextOf(now.dropLast(offset)).let { (context, whole) -> later.context = context; later.whole = whole }
         }
-        confirmState(snapshot())
+        return true
+    }
+
+    /**
+     * The text before the cursor when Enter last sent or left this box. A small "i" in it is the sent message's, as typed, so
+     * [lateCapitalI] never reaches back into it (owner, 2026-12-01: a sent message gets no fix).
+     */
+    private var sentText: String? = null
+
+    /**
+     * A small "i" (or "i'm", "i'll" ...) in the last few words that kept its small letter as it was typed gets its capital now,
+     * once a word after it has ended, as the earlier-words fix does for a missing apostrophe (owner's phone, 2026-12-03: "when i
+     * upgraded" stayed small). The capital as the "i" ends can miss: a swiped "i", or one whose letters the keyboard lost track of
+     * in a box that restarts its input or shows its edits late. Only where the "i" itself would have got its capital
+     * ([capitalI]): never one Backspace took it back from, nor one in an address, a URL, an email, "i.e." or code. Backspace
+     * straight after puts it back. Only once the app has every edit, so the text read is the field's own.
+     */
+    private fun lateCapitalI() {
+        if (!capitalsOn() || !fixOn(FixKind.CAPITAL_I)) return
+        val started = System.nanoTime() / 1_000_000
+        val anchor = snapshot()
+        val before = anchor.before ?: return
+        if (!anchor.available || anchor.selected || !anchor.knownSelection || hasPendingInput) return
+        if (expectedSelections.isNotEmpty() && editSnapshot?.before != before) return
+        // Never into a sent message, nor into a swiped word still showing: its own choices may still replace it.
+        val floor = sentText?.takeIf { before.startsWith(it) }?.length ?: 0
+        val showing = (composition as? Composition.Swiped)?.let { before.length - it.inserted.length } ?: before.length
+        fun wordLetter(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '’'
+        var end = before.length
+        for (look in 1..LATE_CAPITAL_WORDS) {
+            while (end > 0 && !wordLetter(before[end - 1])) end--
+            var start = end
+            while (start > 0 && wordLetter(before[start - 1])) start--
+            if (start == end || start < floor) return
+            val word = before.substring(start, end)
+            val fixed = TypedCorrector.capitalI(word)
+            val textBefore = before.substring(0, start)
+            val fix = fixed?.let { TypedCorrector.Fix(word, it) }
+            if (fix != null && start < showing && lateCapitalAllowed(before, start, end) && !keptSmall(before.substring(0, end)) &&
+                !keptLowercase(word, textBefore) && intended(textBefore) == null && allowedFix(fix) && fix.word.lowercase() !in hidden) {
+                if (!replaceEarlierWord(word, fix.word, before.substring(start), anchor)) return
+                fixStages?.invoke("capital applied len=${word.length} ms=${System.nanoTime() / 1_000_000 - started}")
+                confirmState(snapshot())
+                return
+            }
+            end = start
+        }
+    }
+
+    /**
+     * The text up to and including each "i" whose capital Backspace took back in this box, latest last: [lateCapitalI] leaves
+     * every one of them small, not only the last ([lowercaseI]).
+     */
+    private val smallIKept = ArrayDeque<String>()
+
+    /** Whether the "i" that [upTo] ends with is one Backspace took the capital from, by the text just before it ([smallIKept]). */
+    private fun keptSmall(upTo: String) = smallIKept.any { it.takeLast(KEPT_I_MATCH) == upTo.takeLast(KEPT_I_MATCH) }
+
+    /**
+     * Whether the word from [start] to [end] in [before] stands alone as a word that has ended: a space after it, with at most
+     * closing marks between ("i, " or "i) "), and nothing but openers before it back to a space. Not "i.e.", "a/i", "i@x" or
+     * "i_x": those are abbreviations, addresses or code.
+     */
+    private fun lateCapitalAllowed(before: String, start: Int, end: Int): Boolean {
+        var after = end
+        while (after < before.length && before[after] in LATE_CAPITAL_CLOSERS) after++
+        if (after >= before.length || !before[after].isWhitespace()) return false
+        // "i." with a letter straight after is an abbreviation ("i.e."), whatever follows.
+        if (before.getOrNull(end) == '.' && before.getOrNull(end + 1)?.isLetter() == true) return false
+        var lead = start
+        while (lead > 0 && before[lead - 1] in WORD_OPENERS) lead--
+        if (lead > 0 && !before[lead - 1].isWhitespace()) return false
+        return !TypedCorrector.isInsideAddress(before.substring(0, end))
     }
 
     /** The next word can still change a word that the list does not hold, so it is held to learn after that. True if held. */
@@ -2468,6 +2562,8 @@ class Composer(
         if (TypedCorrector.capitalI(pending.word)?.let(pending.replaced::startsWith) == true && pending.restored.startsWith(pending.word)) {
             val before = accepted.before.orEmpty()
             lowercaseI = before.dropLast(pending.restored.length - pending.word.length).takeLast(Editor.CONTEXT_LENGTH)
+            smallIKept.addLast(lowercaseI!!)
+            if (smallIKept.size > MAX_KEPT_I) smallIKept.removeFirst()
             confirmState(accepted)
             return true
         }
@@ -2989,6 +3085,14 @@ class Composer(
         private const val MAX_DECIDED = 16
         /** How many words back [catchUpApostrophes] looks. */
         private const val CATCH_UP_WORDS = 3
+        /** How many words back from the cursor [lateCapitalI] looks for a small "i". */
+        private const val LATE_CAPITAL_WORDS = 4
+        /** Marks that may close a lone "i" before its space ("i, ", "i) ", "i.\" "). */
+        private const val LATE_CAPITAL_CLOSERS = "$WORD_CLOSERS\"”’'"
+        /** How much of the text up to a kept small "i" tells it apart ([keptSmall]). */
+        private const val KEPT_I_MATCH = 48
+        /** How many kept small "i"s a box remembers. */
+        private const val MAX_KEPT_I = 8
         /** How much of the text before a waiting word finds it again ([locate]). */
         private const val CONTEXT_CHARS = 24
     }

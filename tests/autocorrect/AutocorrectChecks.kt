@@ -248,7 +248,10 @@ private class FakeWords(private val lists: Lists) : Words {
     /** With this on, the model's answers wait in [heldAnswers] until the test lets them through, as they come later on the phone. */
     var holdAnswers = false
     val heldAnswers = ArrayDeque<() -> Unit>()
+    /** Told each time the model is asked, before it answers. */
+    var onAsk: () -> Unit = {}
     override fun background(work: () -> String?, result: (String?) -> Unit) {
+        onAsk()
         if (holdAnswers) heldAnswers += { result(work()) } else result(work())
     }
 }
@@ -2900,9 +2903,36 @@ private fun apostropheFixes(world: Realistic) {
     must(ahead.words.heldAnswers.isEmpty(), "At the Space, the answer asked ahead is used, not asked again")
     ahead.settle()
     same(ahead.text, "so I'll call you ", "The answer asked ahead goes in at the Space")
+    // A swiped last word comes whole: the model is asked with it as it goes in, not after (owner, 2026-12-03: the fix lagged).
+    val swipedAhead = typist(with = scoring(5.0))
+    swipedAhead.type("so ill call ")
+    swipedAhead.words.holdAnswers = true
+    val askedWith = ArrayList<String>()
+    swipedAhead.words.onAsk = { askedWith += swipedAhead.editor.text }
+    swipedAhead.swipe("you")
+    same(askedWith, listOf("so ill call "), "A swiped last word asks the model once, before it goes in")
+    while (swipedAhead.words.heldAnswers.isNotEmpty()) swipedAhead.words.heldAnswers.removeFirst()()
+    swipedAhead.settle()
+    same(swipedAhead.text, "so I'll call you ", "and that answer goes in")
     // The owner's phone (2026-12-03): "when i upgraded" kept its small i.
     same(typist().type("I think the backlight option was off when i upgraded ").text,
         "I think the backlight option was off when I upgraded ", "A small i after a waiting word gets its capital")
+    // The capital as the "i" ends can miss (a swiped "i" here): the earlier-words fix gives it once a word after it ends.
+    val lateI = typist().type("off when ").swipe("i")
+    same(lateI.text, "off when i ", "A swiped small i stays small while it shows")
+    same(lateI.type("upgraded ").text, "off when I upgraded ", "A small i gets its capital later, once a word after it ends")
+    same(typist().type("off when ").swipe("i").swipe("upgraded").text, "off when I upgraded ", "and once a swiped word follows")
+    same(typist().type("off when ").swipe("i").type("upgraded ").backspace().text, "off when i upgraded ",
+        "Backspace straight after the late capital puts the small i back")
+    same(typist().type("off when ").swipe("i").type("upgraded ").backspace().type("it now ").text,
+        "off when i upgraded it now ", "and that i stays small")
+    same(typist().also { it.editor.enters = Editor.Enter.Action }.type("off when ").swipe("i").type("upgraded\n").text,
+        "off when i upgraded", "An Enter that sends takes a small i as typed")
+    val sentI = typist().also { it.editor.enters = Editor.Enter.Action }.type("off when ").swipe("i").type("upgraded\n")
+    sentI.editor.enters = Editor.Enter.Newline
+    same(sentI.type(" and then ").text, "off when i upgraded and then ", "and the late capital never reaches back into a sent message")
+    same(typist().type("as in ").swipe("i").type(".e. this one ").text, "as in i.e. this one ", "The late capital leaves i.e. alone")
+    same(typist().type("see a/").swipe("i").type("b now ").text, "see a/i b now ", "and an i in an address")
     val reset = typist(with = scoring(5.0))
     reset.words.holdAnswers = true
     reset.type("so ill call you ").backspace()

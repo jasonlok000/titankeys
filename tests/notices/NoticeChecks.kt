@@ -116,7 +116,7 @@ private fun bubbleTiming() {
     val words = "Updated to 3.0.4. Open TitanKeys."
 
     // It waits for the bar: never while the keyboard or the bar is hidden (owner, 2026-12-02).
-    bubble.boxOpened(ownApp = false)
+    bubble.boxOpened(quiet = false)
     clock.advance(NoticeBubble.SETTLE_MILLIS)
     same(shown, null, "Bar hidden, no bubble")
     clock.advance(10_000)
@@ -127,46 +127,58 @@ private fun bubbleTiming() {
     same(shown, words, "The bar shows, so does the bubble")
     clock.advance(NoticeBubble.SEEN_MILLIS)
     same(seen, listOf("updated:3.0.4"), "Up a few seconds, it counts as seen")
-    // No timer: it stays until 5 finished words.
+    // No timer: it stays until 5 characters typed (owner, 2026-12-02 night).
     clock.advance(60_000)
     same(shown, words, "No timer takes it down")
-    repeat(NoticeBubble.WORDS - 1) { bubble.wordTyped() }
-    same(shown, words, "Four words, still up")
-    bubble.wordTyped()
-    same(shown, null, "Five words, it goes")
+    repeat(NoticeBubble.CHARACTERS - 1) { bubble.typed() }
+    same(shown, words, "Four characters, still up")
+    bubble.typed()
+    same(shown, null, "Five characters, it goes")
     same(seen.size, 1, "Seen once")
 
     // A box closing takes it from view; not done, it comes back in the next box, the same bubble, not picked again.
     due = NoticeBoard.Bubble("2 TitanKeys notifications. Open TitanKeys.", listOf("a", "b"))
-    bubble.boxOpened(ownApp = false)
+    bubble.boxOpened(quiet = false)
     clock.advance(NoticeBubble.SETTLE_MILLIS)
     same(shown, "2 TitanKeys notifications. Open TitanKeys.", "A new box, the next due")
     clock.advance(1_000)
-    bubble.wordTyped(); bubble.wordTyped()
+    bubble.typed(); bubble.typed()
     bubble.boxClosed()
     same(shown, null, "A box closing hides it")
     clock.advance(5_000)
     same(seen.size, 1, "Closed before it counted, not seen")
     val picked = picks
     due = null
-    bubble.boxOpened(ownApp = false)
+    bubble.boxOpened(quiet = false)
     clock.advance(NoticeBubble.SETTLE_MILLIS)
     same(shown, "2 TitanKeys notifications. Open TitanKeys.", "Back in the next box")
     same(picks, picked, "The same bubble, not picked again")
     clock.advance(NoticeBubble.SEEN_MILLIS)
     same(seen, listOf("updated:3.0.4", "a", "b"), "Every notice in it counts as seen")
-    repeat(3) { bubble.wordTyped() }
-    same(shown, null, "Its five words counted across boxes")
+    repeat(3) { bubble.typed() }
+    same(shown, null, "Its five characters counted across boxes")
 
-    bubble.boxOpened(ownApp = true)
+    bubble.boxOpened(quiet = true)
     clock.advance(1_000)
-    same(shown, null, "Never in TitanKeys' own fields, where Open TitanKeys makes no sense")
+    same(shown, null, "Never in TitanKeys' own fields or exact typing apps (AnyDesk, terminals)")
 
-    bubble.boxOpened(ownApp = false)
+    // Waiting in an exact typing app, it shows in the next ordinary box; a swiped word counts as all its characters.
+    due = NoticeBoard.Bubble("Updated to 3.0.4. Open TitanKeys.", listOf("updated:3.0.4"))
+    bubble.boxOpened(quiet = true)
+    clock.advance(2_000)
+    same(shown, null, "Nothing in AnyDesk")
+    bubble.boxOpened(quiet = false)
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
+    same(shown, words, "The next ordinary box has it")
+    bubble.typed(NoticeBubble.CHARACTERS)
+    same(shown, null, "A swiped word types enough")
+    due = null
+
+    bubble.boxOpened(quiet = false)
     clock.advance(1_000)
     same(shown, null, "Nothing due, nothing shows")
-    bubble.wordTyped()
-    same(shown, null, "A word with nothing up does nothing")
+    bubble.typed()
+    same(shown, null, "Typing with nothing up does nothing")
 }
 
 private fun newSettings() {

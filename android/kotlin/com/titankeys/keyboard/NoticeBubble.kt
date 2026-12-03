@@ -4,11 +4,12 @@ package com.titankeys.keyboard
  * The notice bubble's life in the keyboard (#174; owner, 2026-12-02, replacing the 10-second timer):
  * - It's picked a moment after a box opens, and shows only once the bar is really up: with the keyboard or the bar hidden it
  *   waits, looking again every [RETRY_MILLIS] while the box is open, and never counts as seen meanwhile.
- * - Once up it stays, across boxes, until [WORDS] finished words have been typed (the bar's word ends, [wordTyped]); then it goes.
- *   Keys don't hide it. A Chinese or Japanese composing bubble takes the spot while it's needed (the bar draws that first), and
+ * - Once up it stays, across boxes, until [CHARACTERS] characters have been typed ([typed]: a key that types one, or a swiped
+ *   word, which counts as all of them); then it goes (owner, 2026-12-02 night: 5 characters, not 5 words). A Chinese or Japanese composing bubble takes the spot while it's needed (the bar draws that first), and
  *   the note shows again after.
  * - It counts as seen after [SEEN_MILLIS] up; one taken down sooner, by the box closing, counts the next time it's up that long.
- * - It never shows in TitanKeys' own fields, where "Open TitanKeys." would make no sense.
+ * - It never shows in TitanKeys' own fields, where "Open TitanKeys." would make no sense, nor in exact typing apps (AnyDesk,
+ *   terminals), where it covered the remote screen (owner, 2026-12-02 night): it waits for the next ordinary box.
  * It's read-only: drawn above the keyboard's touchable area, so touches go straight to the app.
  *
  * Everything Android is passed in, so tests/notices runs this on the JVM with a pretend clock.
@@ -25,10 +26,10 @@ internal class NoticeBubble(
     private val post: (Runnable, Long) -> Unit,
     private val cancel: (Runnable) -> Unit,
 ) {
-    /** The bubble picked and not yet done with: shown or waiting for the bar, until [WORDS] words. */
+    /** The bubble picked and not yet done with: shown or waiting for the bar, until [CHARACTERS] characters. */
     private var pending: NoticeBoard.Bubble? = null
     private var counted = false
-    private var words = 0
+    private var characters = 0
     private var up = false
     private var boxOpen = false
 
@@ -48,26 +49,27 @@ internal class NoticeBubble(
             post(open, RETRY_MILLIS)
             return
         }
-        val bubble = pending ?: pick()?.also { pending = it; counted = false; words = 0 } ?: return
+        val bubble = pending ?: pick()?.also { pending = it; counted = false; characters = 0 } ?: return
         up = true
         show(bubble.text)
         if (!counted) post(countSeen, SEEN_MILLIS)
     }
 
     /**
-     * A box opened: the bubble shows a moment later ([SETTLE_MILLIS]), once the keyboard's window is up. [ownApp] is TitanKeys'
-     * own, such as the playground.
+     * A box opened: the bubble shows a moment later ([SETTLE_MILLIS]), once the keyboard's window is up. [quiet] is a box where it
+     * never shows: TitanKeys' own, such as the playground, or an exact typing app's.
      */
-    fun boxOpened(ownApp: Boolean) {
+    fun boxOpened(quiet: Boolean) {
         takeDown()
-        boxOpen = !ownApp
+        boxOpen = !quiet
         if (boxOpen) post(open, SETTLE_MILLIS)
     }
 
-    /** A word was finished: after [WORDS] of them with the bubble up, it's done and goes. */
-    fun wordTyped() {
+    /** [count] characters were typed: after [CHARACTERS] of them with the bubble up, it's done and goes. */
+    fun typed(count: Int = 1) {
         if (!up) return
-        if (++words < WORDS) return
+        characters += count
+        if (characters < CHARACTERS) return
         takeDown()
         pending = null
     }
@@ -90,6 +92,6 @@ internal class NoticeBubble(
         const val SETTLE_MILLIS = 300L
         const val RETRY_MILLIS = 1_000L
         const val SEEN_MILLIS = 3_000L
-        const val WORDS = 5
+        const val CHARACTERS = 5
     }
 }

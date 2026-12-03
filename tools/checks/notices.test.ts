@@ -345,10 +345,11 @@ test("no notice uses the bar any more: the update line went into the bubble (#12
   const ime = read("android/kotlin/com/titankeys/keyboard/TitanKeysIme.kt");
   expect(ime).not.toContain("showUpdateNote");
   expect(ime).not.toContain("UpdateNote.text");
-  expect(ime).toContain("noticeBubble.boxOpened(info.packageName == packageName)");
-  // Keys don't hide it; finished words do, five of them (owner, 2026-12-02).
-  expect(ime).not.toContain("noticeBubble.typed()");
-  expect(ime).toContain("composer.onWordTyped = { localUse(SupportStats.Count.Words); noticeBubble.wordTyped() }");
+  // Never in exact typing apps, where it covered AnyDesk's screen (owner, 2026-12-02 night).
+  expect(ime).toContain("noticeBubble.boxOpened(info.packageName == packageName || field.exact)");
+  // It goes after 5 characters typed: each key that types one, and a swiped word counts as all of them.
+  expect(ime).toContain("if (event.repeatCount == 0 && event.isPrintingKey) noticeBubble.typed()");
+  expect(ime).toContain("composer.onSwipeTyped = { localUse(SupportStats.Count.Swipes); noticeBubble.typed(NoticeBubble.CHARACTERS) }");
   expect(ime).toContain("noticeBubble.boxClosed()");
   // The bubble is drawn above the bar, outside the keyboard's touchable area, so touches go to the app.
   expect(ime).toContain("outInsets.touchableRegion.set(0, top, decor.width, decor.height)");

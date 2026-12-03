@@ -1120,8 +1120,8 @@ class TitanKeysIme : InputMethodService() {
             haptics.play(Haptic.Autocorrect)
             localUse(SupportStats.Count.Corrections)
         }
-        composer.onWordTyped = { localUse(SupportStats.Count.Words); noticeBubble.wordTyped() }
-        composer.onSwipeTyped = { localUse(SupportStats.Count.Swipes) }
+        composer.onWordTyped = { localUse(SupportStats.Count.Words) }
+        composer.onSwipeTyped = { localUse(SupportStats.Count.Swipes); noticeBubble.typed(NoticeBubble.CHARACTERS) }
         composer.onAutomaticCapital = { localUse(SupportStats.Count.Caps) }
         composer.onFixed = { typed, word -> KeyboardEvents.publish { KeyboardEvent.Fixed(typed, word) } }
         // TitanKeys Debug says why an apostrophe fix was skipped, or a word wasn't followed (#105, #143): adb logcat -s TitanKeysFix.
@@ -2430,7 +2430,7 @@ class TitanKeysIme : InputMethodService() {
         if (!restarting) main.post {
             if (!editing) return@post
             if (::languages.isInitialized) Notices.languageInUse(this, languages.current.isEnglish)
-            noticeBubble.boxOpened(info.packageName == packageName)
+            noticeBubble.boxOpened(info.packageName == packageName || field.exact)
         }
         offerClip()
         // Settings > Setup lists the apps whose Scroll assistant isn't in Sliding Mode 1. The system sets the touchpad's mode
@@ -5582,6 +5582,7 @@ class TitanKeysIme : InputMethodService() {
 
     private fun timedKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (editing) titanTools.active(this)
+        if (event.repeatCount == 0 && event.isPrintingKey) noticeBubble.typed()
         if (keyCode != KeyEvent.KEYCODE_DEL) return keyDown(keyCode, event)
         // A held Backspace repeats, as on a PC: Android's own repeats where they come, else TitanKeys' ([BackspaceRepeat]).
         val handled = keyDown(keyCode, event)

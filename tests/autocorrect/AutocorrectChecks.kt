@@ -2850,7 +2850,8 @@ private fun apostropheFixes(world: Realistic) {
     late.type("so ill call you ")
     must(late.words.heldAnswers.isNotEmpty(), "#105 the model is asked once two words follow")
     late.type("s")
-    late.words.heldAnswers.removeFirst()()
+    // Every answer in order: the ones asked ahead while the last word was typed come first (owner, 2026-12-03).
+    while (late.words.heldAnswers.isNotEmpty()) late.words.heldAnswers.removeFirst()()
     late.settle()
     same(late.text, "so I'll call you s", "An answer after the next key, with its words as they were, goes in")
     late.type("oon ")
@@ -2883,9 +2884,22 @@ private fun apostropheFixes(world: Realistic) {
     val onTime = typist(with = scoring(5.0))
     onTime.words.holdAnswers = true
     onTime.type("so ill call you ")
-    onTime.words.heldAnswers.removeFirst()()
+    // Every answer in order: the ones asked ahead while the last word was typed come first (owner, 2026-12-03).
+    while (onTime.words.heldAnswers.isNotEmpty()) onTime.words.heldAnswers.removeFirst()()
     onTime.settle()
     same(onTime.text, "so I'll call you ", "#105 an answer in time goes straight in")
+    // Asked ahead while "you" was typed: at the Space the answer is already there, and goes in with no new ask (owner, 2026-12-03:
+    // the fix came 0.4 s after the space).
+    val ahead = typist(with = scoring(5.0))
+    ahead.words.holdAnswers = true
+    ahead.type("so ill call you")
+    must(ahead.words.heldAnswers.isNotEmpty(), "The model is asked ahead while the second word is typed")
+    while (ahead.words.heldAnswers.isNotEmpty()) ahead.words.heldAnswers.removeFirst()()
+    ahead.settle()
+    ahead.type(" ")
+    must(ahead.words.heldAnswers.isEmpty(), "At the Space, the answer asked ahead is used, not asked again")
+    ahead.settle()
+    same(ahead.text, "so I'll call you ", "The answer asked ahead goes in at the Space")
     val reset = typist(with = scoring(5.0))
     reset.words.holdAnswers = true
     reset.type("so ill call you ").backspace()

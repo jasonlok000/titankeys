@@ -254,6 +254,10 @@ class Composer(
         var late = 0
         /** The model's answer, kept until the text allows it to go in ([checkApostrophes]). */
         var answer: ApostropheAnswer? = null
+        /** An answer asked for while the last word after it was still being typed, as if a space ended it there ([askAhead]). */
+        var ahead: ApostropheAnswer? = null
+        /** The words after it that [ahead]'s answer is on its way for, or null. */
+        var aheadFor: String? = null
         /** When it began to wait, for [fixStage]'s timings (milliseconds). */
         val since = System.nanoTime() / 1_000_000
     }
@@ -937,6 +941,8 @@ class Composer(
         val ended = if (ending != null) wordEnded(ending, fix, typed, null) ?: return else null
         // Any mark settles a word that waits for its apostrophe, one typed after a space too: "its (" (#73).
         if (ending == null && !letterTap && !letter) checkApostrophes()
+        // A letter of the last word a waiting word needs: the model is asked now, so its answer is ready at the space.
+        if (letter && apostropheTargets.isNotEmpty()) askAhead()
         if (!completed.isNullOrEmpty() || ended?.changed == true) {
             confirmState(snapshot()) { confirmed -> if (confirmed) learnWord(completed, correction) }
             return
@@ -2128,6 +2134,38 @@ class Composer(
         awaitApostropheAt(swiped.word, before.length - swiped.tail.length, anchor)
     }
 
+    /**
+     * The first waiting word whose last needed word is being typed: the model is asked as if a space ended that word here, so
+     * the answer is ready when the space comes, and [checkApostrophes] puts it in at once if the words are the same. Another
+     * letter makes it ask again, once the answer before is back.
+     */
+    private fun askAhead() {
+        val corrector = corrector() ?: return
+        val anchor = snapshot()
+        val before = anchor.before ?: return
+        if (anchor.selected) return
+        for (target in apostropheTargets) {
+            if (target.asking || target.answer != null) continue
+            val offset = locate(target, before) ?: continue
+            val rest = before.takeLast(offset).substring(target.word.length)
+            if (corrector.apostropheFollowing(rest) != ApostropheContext.Following.Wait) continue
+            val guess = corrector.apostropheFollowing("$rest ") as? ApostropheContext.Following.Ready ?: continue
+            if (guess.marked || target.ahead?.after == guess.after) return
+            if (target.aheadFor != null) return
+            target.aheadFor = guess.after
+            val textBefore = before.dropLast(offset)
+            words.background({ corrector.contextApostrophe(textBefore, target.word, guess.after, false) }) { fixed ->
+                target.aheadFor = null
+                if (target !in apostropheTargets) return@background
+                target.ahead = ApostropheAnswer(guess.after, fixed)
+                // The space may have come meanwhile, or more letters: either the answer goes in, or it's asked again.
+                if (!hasPendingInput) checkApostrophes()
+                if (target in apostropheTargets && target.answer == null) askAhead()
+            }
+            return
+        }
+    }
+
     /** Sets [word], at [start] in [anchor]'s text before the cursor, to wait for the words after it, if it's one that may. */
     private fun awaitApostropheAt(word: String, start: Int, anchor: Snapshot) {
         val corrector = corrector() ?: return
@@ -2223,8 +2261,18 @@ class Composer(
                 checkApostrophes()
                 return
             }
-            // Its answer is on its way.
-            if (target.asking) return
+            // Asked ahead with these very words, while the last of them was being typed: that answer is this one (owner, 2026-12-03:
+            // the fix came 0.4 s after the space).
+            val ahead = target.ahead
+            if (answer == null && ahead != null && ahead.after == following.after) {
+                target.ahead = null
+                target.answer = ahead
+                fixStage("answered ahead", target, if (ahead.fixed == null || ahead.fixed == target.word) "keep" else "change")
+                checkApostrophes()
+                return
+            }
+            // Its answer is on its way, asked ahead or now.
+            if (target.asking || answer == null && target.aheadFor == following.after) return
             target.asking = true
             val textBefore = before.dropLast(offset)
             fixStage("asked", target, if (following.marked) "at a mark" else null)

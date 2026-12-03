@@ -2900,6 +2900,9 @@ private fun apostropheFixes(world: Realistic) {
     must(ahead.words.heldAnswers.isEmpty(), "At the Space, the answer asked ahead is used, not asked again")
     ahead.settle()
     same(ahead.text, "so I'll call you ", "The answer asked ahead goes in at the Space")
+    // The owner's phone (2026-12-03): "when i upgraded" kept its small i.
+    same(typist().type("I think the backlight option was off when i upgraded ").text,
+        "I think the backlight option was off when I upgraded ", "A small i after a waiting word gets its capital")
     val reset = typist(with = scoring(5.0))
     reset.words.holdAnswers = true
     reset.type("so ill call you ").backspace()

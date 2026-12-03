@@ -1509,6 +1509,26 @@ private fun autoShift() {
         same(shift, Level.Once, "After the letter, the next sentence start turns it on again")
         same(modifiers.autoShifted, true, "On by itself again")
     }
+    // #192: Shift held over the automatic capital shows Shift, as the letter typed under it is a capital.
+    Keyboard().run {
+        modifiers.autoShift(sentenceStart = true)
+        same(bar()?.autoCapital, true, "The automatic capital's mark")
+        down()
+        same(bar()?.chips, listOf(ModifierBar.SHIFT), "#192: Shift held down shows Shift in its place, not nothing")
+        same(bar()?.held, setOf(ModifierBar.SHIFT), "#192: shown as held")
+        same(bar()?.autoCapital, false, "#192: and not as the automatic mark")
+        same(bar("H")?.hint, "H", "#192: a resting finger shows its key, as with any Shift")
+        up()
+        same(bar(), null, "A push let go without a letter turned the automatic capital off: nothing shows, the letter is lowercase")
+    }
+    Keyboard().run {
+        modifiers.autoShift(sentenceStart = true)
+        down()
+        type()
+        up()
+        same(shift, Level.Off, "#192: a letter typed under the held Shift uses it, and it goes when let go")
+        same(bar(), null, "and the bar shows nothing after it")
+    }
     Keyboard().run {
         modifiers.autoShift(sentenceStart = true)
         modifiers.autoShift(sentenceStart = false)

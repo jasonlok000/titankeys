@@ -44,9 +44,10 @@ data class ModifierBar(
             symbol: (String) -> String?): ModifierBar? {
             val alt = modifiers.alt != Modifiers.Level.Off
             // While Ctrl is down, the automatic Shift does nothing and shows nothing: the bar is Ctrl's alone. Where Shift changes
-            // nothing a key types ([InputMethod.shiftMatters]: Hebrew, Chinese, Japanese), it shows nothing either.
+            // nothing a key types ([InputMethod.shiftMatters]: Hebrew, Chinese, Japanese), it shows nothing either. A Shift held down
+            // shows even where its push turned the automatic one off: the letter typed under it is a capital (#192).
             val shift = if (modifiers.autoShiftWaits || !shiftShows) null else when (modifiers.shift) {
-                Modifiers.Level.Off -> null
+                Modifiers.Level.Off -> SHIFT.takeIf { modifiers.holding(Modifiers.Key.Shift) }
                 Modifiers.Level.Once -> SHIFT
                 Modifiers.Level.Locked -> CAPS
             }

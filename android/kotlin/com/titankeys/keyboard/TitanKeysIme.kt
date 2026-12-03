@@ -434,19 +434,6 @@ class TitanKeysIme : InputMethodService() {
      * already handled a hide, such as Microsoft Teams, otherwise leaves its message box under the strip.
      */
     private val showStrip: Runnable = Runnable {
-        // In a remote desktop the app's own hide isn't answered, and the user's show waits for its hides to go quiet (#176).
-        if (remoteApp) {
-            val wait = remoteShows.ask(SystemClock.uptimeMillis())
-            if (wait == RemoteShows.DROP) {
-                logExact("show left out: the app's own hide")
-                return@Runnable
-            }
-            if (wait > 0) {
-                main.removeCallbacks(remoteShowLater)
-                main.postDelayed(remoteShowLater, wait)
-                return@Runnable
-            }
-        }
         if (!canShowStrip()) {
             if (field.exact) logExact("bar not shown: back $hiddenByBack editing $editing bound ${currentInputBinding != null}")
             return@Runnable
@@ -462,14 +449,8 @@ class TitanKeysIme : InputMethodService() {
         main.postDelayed(forceStrip, SHOW_FALLBACK_MILLIS)
     }
 
-    /** A remote desktop's show, once its hides have gone quiet: see [RemoteShows]. */
-    private val remoteShowLater: Runnable = Runnable { showStrip.run() }
-    private val remoteShows = RemoteShows()
-    private val remoteApp get() = field.exact && ExactTyping.remote(currentInputEditorInfo?.packageName)
-
     /** A cancelled show request can leave the client waiting for a window surface, so the window shows itself if Android's did not. */
     private val forceStrip = Runnable {
-        if (remoteApp && remoteShows.ask(SystemClock.uptimeMillis()) != 0L) return@Runnable
         if (!inputViewShown && canShowStrip()) {
             try {
                 showWindow(true)
@@ -2465,7 +2446,6 @@ class TitanKeysIme : InputMethodService() {
         if (editing) titanTools.opened(this, homeSearch)
         watchStatus()
         if (field.exact) logExact("window shown")
-        if (remoteApp) remoteShows.shown(SystemClock.uptimeMillis())?.let(::logExact)
         if (recycling) {
             recycling = false
             showTeamsEgg()
@@ -2492,7 +2472,6 @@ class TitanKeysIme : InputMethodService() {
         super.onWindowHidden()
         sleepIdleBar()
         if (field.exact) logExact("window hidden: typed $typedInField")
-        if (remoteApp) remoteShows.hidden(SystemClock.uptimeMillis())?.let(::logExact)
         windowHiddenAt = SystemClock.uptimeMillis()
         main.removeCallbacks(recycle)
         if (recycleAwaitsHide) {
@@ -5748,7 +5727,6 @@ class TitanKeysIme : InputMethodService() {
         if (!event.isSystem && !SymWhereHidden.waitsForHold(keyCode == KeyEvent.KEYCODE_SYM, editing, hiddenBox()) { symWhyNot() == null })
             showStripAfterBack()
         // An exact typing app can hide the keyboard by itself, as AnyDesk's own keyboard button does. A key brings the bar back.
-        if (field.exact && !event.isSystem) remoteShows.user()
         if (field.exact && !event.isSystem && !inputViewShown && !hiddenByBack) {
             logExact("bar back for a key")
             main.post(showStrip)
@@ -5791,7 +5769,10 @@ class TitanKeysIme : InputMethodService() {
         // The touchpad hears the physical press now, before the key is typed.
         contact.key(keyCode, true, event.eventTime, event.downTime)
         if (field.exact) exactTouch.key(keyCode, true, event.eventTime, event.downTime)
-        if (field.exact) exactModifierDown(event)
+        if (field.exact && exactModifierDown(event)) {
+            consumedKeys += keyCode
+            return true
+        }
         val carried = carryCtrl(event)
         val repeatOfHold = trackHold(carried)
         // A key press means the finger was pressing, not resting on the touchpad.
@@ -6204,7 +6185,6 @@ class TitanKeysIme : InputMethodService() {
     private fun openExactPanel(symbols: Boolean) {
         val panel = exactPanel ?: return
         if (!editing || !field.exact) return
-        remoteShows.user()
         if (!inputViewShown) main.post(showStrip)
         haptics.play(Haptic.PanelPage)
         panel.open(if (symbols) ExactKeys.Shown.Symbols else ExactKeys.Shown.Keys)
@@ -6296,31 +6276,42 @@ class TitanKeysIme : InputMethodService() {
     /** A long press of the phone's Shift, Alt or Ctrl alone locks it in exact typing: see [ExactTyping.LongLock]. */
     private val exactLocks = ExactTyping.LongLock()
 
-    private fun exactModifierDown(event: KeyEvent) {
-        val key = ExactTyping.barKeyOf(event.keyCode)
-        val locked = when (key) {
-            ExactTyping.BarKey.Shift -> modifiers.shift == Modifiers.Level.Locked
-            ExactTyping.BarKey.Alt -> modifiers.alt == Modifiers.Level.Locked
-            ExactTyping.BarKey.Ctrl -> sticky.level(ExactTyping.BarKey.Ctrl) == ExactTyping.Level.Locked
-            null -> false
+    /** The modifier whose hold time is running, and what locks it when it passes. */
+    private var exactLockCode = 0
+    private val exactLockDue = Runnable {
+        val key = exactLocks.fire(exactLockCode, SystemClock.uptimeMillis(), ExactTyping.exactHold(this)) ?: return@Runnable
+        // The bar's own lock, which every key takes and only that modifier's next press lets go. Its press so far typed nothing,
+        // so the one-key Shift or Alt it turned on goes with its release.
+        sticky.lock(key)
+        modifiers.useHeld()
+        haptics.play(Haptic.ExactLock)
+        logExact("modifier $exactLockCode held alone: $key locked")
+        showModifiers()
+    }
+
+    /** A key down in exact typing. True if it was the press that lets a locked modifier go, which then does nothing else. */
+    private fun exactModifierDown(event: KeyEvent): Boolean {
+        when (exactLocks.down(event.keyCode, event.eventTime, event.repeatCount) { sticky.level(it) == ExactTyping.Level.Locked }) {
+            ExactTyping.LongLock.Down.Arm -> {
+                exactLockCode = event.keyCode
+                main.removeCallbacks(exactLockDue)
+                main.postDelayed(exactLockDue, ExactTyping.exactHold(this).toLong())
+            }
+            ExactTyping.LongLock.Down.Unlock -> {
+                val key = ExactTyping.barKeyOf(event.keyCode) ?: return false
+                sticky.tap(key)
+                haptics.play(Haptic.chipTapped(wasLocked = true))
+                logExact("modifier ${event.keyCode} pressed again: $key let go")
+                updateExactBar()
+                return true
+            }
+            ExactTyping.LongLock.Down.Nothing -> Unit
         }
-        // Ctrl has no lock in [modifiers]: the bar's chip keeps it, and a press of Ctrl or fn lets go of it, as Shift's does.
-        if (key == ExactTyping.BarKey.Ctrl && locked && event.repeatCount == 0) {
-            sticky.tap(ExactTyping.BarKey.Ctrl)
-            updateExactBar()
-        }
-        exactLocks.down(event.keyCode, event.eventTime, event.repeatCount, locked)
+        return false
     }
 
     private fun exactModifierUp(event: KeyEvent) {
-        when (exactLocks.up(event.keyCode, event.eventTime, ExactTyping.exactHold(this))) {
-            ExactTyping.BarKey.Shift -> modifiers.lock(Modifiers.Key.Shift)
-            ExactTyping.BarKey.Alt -> modifiers.lock(Modifiers.Key.Alt)
-            ExactTyping.BarKey.Ctrl -> if (sticky.lock(ExactTyping.BarKey.Ctrl)) haptics.play(Haptic.ExactLock)
-            null -> return
-        }
-        logExact("modifier ${event.keyCode} held alone: locked")
-        showModifiers()
+        exactLocks.up(event.keyCode)
     }
 
     /** The Sym panel the touchpad's resting finger and bottom row reach: exact typing's symbols while they show. */
@@ -6431,7 +6422,8 @@ class TitanKeysIme : InputMethodService() {
             val held = when (key) {
                 ExactTyping.BarKey.Shift -> modifiers.shift
                 ExactTyping.BarKey.Alt -> modifiers.alt
-                ExactTyping.BarKey.Ctrl -> if (modifiers.ctrlHeld) Modifiers.Level.Locked else Modifiers.Level.Off
+                // A Ctrl held down is on for now, not locked: an outline, never the filled look (owner, 2026-12-02).
+                ExactTyping.BarKey.Ctrl -> if (modifiers.ctrlHeld) Modifiers.Level.Once else Modifiers.Level.Off
             }
             when {
                 own == ExactTyping.Level.Locked || held == Modifiers.Level.Locked -> ExactTyping.Level.Locked

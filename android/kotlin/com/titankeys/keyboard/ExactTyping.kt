@@ -82,32 +82,56 @@ object ExactTyping {
     }
 
     /**
-     * In exact typing, a long press of the phone's Shift, Alt or Ctrl (fn as Ctrl) on its own locks it, until it's pressed again
-     * (owner, 2026-12-02). Long is exact typing's hold time ([exactHold]). A press with any other key pressed during it is a
-     * chord, as Shift held for a capital, and locks nothing; nor does the press that turns a lock off. It decides when the
-     * modifier lets go, so a chord after a long wait still counts as a chord.
+     * In exact typing, a long press of the phone's Shift, Alt or Ctrl (fn as Ctrl) on its own locks it (owner, 2026-12-02): the
+     * moment exact typing's hold time ([exactHold]) passes with the key still down, with its haptic and the chip filled. The lock
+     * is the bar's own ([Sticky.lock]), so it goes out with every key, and nothing but the next press of that same modifier lets
+     * it go; that press does nothing else. A press with any other key pressed during it is a chord, as Shift held for a capital,
+     * and locks nothing.
      */
     class LongLock {
-        private class Press(val time: Long, var alone: Boolean)
+        private class Press(val time: Long, var alone: Boolean, var fired: Boolean = false)
         private val presses = HashMap<Int, Press>()
 
-        /**
-         * A key went down at [time]. [wasLocked] says whether its modifier was locked already, so this press unlocks it. A repeat
-         * of a modifier that is down changes nothing.
-         */
-        fun down(code: Int, time: Long, repeat: Int, wasLocked: Boolean) {
-            if (repeat > 0 && code in presses) return
+        /** What a key going down does. */
+        enum class Down {
+            /** Nothing to do here. */
+            Nothing,
+            /** A modifier alone: ask [fire] when the hold time has passed. */
+            Arm,
+            /** The press of a locked modifier: it lets go, and does nothing else. */
+            Unlock,
+        }
+
+        /** A key went down at [time]. [locked] says whether a modifier is locked now. A modifier's own repeats change nothing. */
+        fun down(code: Int, time: Long, repeat: Int, locked: (BarKey) -> Boolean): Down {
+            if (repeat > 0 && code in presses) return Down.Nothing
             presses.remove(code)
             // Any other key makes every modifier down now a chord, and a modifier pressed while another is down is one too.
             val alone = presses.isEmpty()
             for (press in presses.values) press.alone = false
-            if (barKeyOf(code) != null) presses[code] = Press(time, alone = alone && !wasLocked)
+            val key = barKeyOf(code) ?: return Down.Nothing
+            if (locked(key)) {
+                presses[code] = Press(time, alone = false)
+                return Down.Unlock
+            }
+            presses[code] = Press(time, alone)
+            return if (alone) Down.Arm else Down.Nothing
         }
 
-        /** A key let go at [time]. Returns the modifier to lock, or null. */
-        fun up(code: Int, time: Long, holdMillis: Int): BarKey? {
-            val press = presses.remove(code) ?: return null
-            return barKeyOf(code)?.takeIf { press.alone && time - press.time >= holdMillis }
+        /**
+         * The hold time has passed for [code] at [now]: the modifier to lock, if its key is still down, alone, for [holdMillis] or
+         * more, and not locked by this press already. Null otherwise.
+         */
+        fun fire(code: Int, now: Long, holdMillis: Int): BarKey? {
+            val press = presses[code] ?: return null
+            if (!press.alone || press.fired || now - press.time < holdMillis) return null
+            press.fired = true
+            return barKeyOf(code)
+        }
+
+        /** A key let go: its press is over. A lock stays. */
+        fun up(code: Int) {
+            presses.remove(code)
         }
 
         /** The field went: the keys down now count for nothing. */
@@ -212,10 +236,11 @@ object ExactTyping {
     /**
      * The meta state of a key in exact typing: the physical keys' own ([physical]: the key's meta and Shift or Alt kept for one
      * key), a Ctrl that is held, such as fn as Ctrl, and the bar's chips. So a physical Shift and the bar's Esc send Shift + Esc,
-     * and the bar's Ctrl with a physical C sends Ctrl + C.
+     * and the bar's Ctrl with a physical C sends Ctrl + C. Never Caps Lock: a locked Shift goes as Shift held, as Caps Lock with
+     * Shift turned a letter back to lowercase, and the lock looked on but typed nothing different (owner, 2026-12-02).
      */
     fun meta(physical: Int, ctrlHeld: Boolean, sticky: Int): Int =
-        physical or sticky or if (ctrlHeld) BarKey.Ctrl.meta else 0
+        (physical or sticky or if (ctrlHeld) BarKey.Ctrl.meta else 0) and KeyEvent.META_CAPS_LOCK_ON.inv()
 
     private const val PREFERENCES = "typing_settings"
     private const val REAL_ALT = "exact_real_alt"

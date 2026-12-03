@@ -6841,7 +6841,7 @@ class TitanKeysIme : InputMethodService() {
         /** How long the window above the notification shade stays after a field ends. */
         private const val HIGH_GRACE_MILLIS = 2000L
         /** After any key down, how long no swipe trail draws (owner, 2026-12-03). Swipes still type; only the trail waits. */
-        private const val TRAIL_QUIET_MILLIS = 400L
+        private const val TRAIL_QUIET_MILLIS = 250L
         private const val CLIP_FILE = "clipboard-history"
         private const val CLIP_PREFERENCES = "clipboard"
         private const val CLIP_HINT_SHOWN = "hint_shown"

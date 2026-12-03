@@ -112,7 +112,9 @@ private fun bubbleTiming() {
     var picks = 0
     var due: NoticeBoard.Bubble? = NoticeBoard.Bubble("Updated to 3.0.4. Open TitanKeys.", listOf("updated:3.0.4"))
     var barUp = false
-    val bubble = NoticeBubble({ picks++; due }, { barUp }, { seen += it }, { shown = it }, clock::post, clock::cancel)
+    var stale = setOf<String>()
+    val bubble = NoticeBubble({ picks++; due }, { barUp }, { seen += it }, { shown = it }, clock::post, clock::cancel,
+        stillDue = { waiting -> waiting.named.none { it in stale } })
     val words = "Updated to 3.0.4. Open TitanKeys."
 
     // It waits for the bar: never while the keyboard or the bar is hidden (owner, 2026-12-02).
@@ -122,8 +124,10 @@ private fun bubbleTiming() {
     clock.advance(10_000)
     same(shown, null, "Still waiting")
     same(seen, emptyList<String>(), "Never seen while hidden")
+    same(clock.due.isEmpty(), true, "No timer polls while it waits (code review, 2026-12-03)")
     barUp = true
-    clock.advance(NoticeBubble.RETRY_MILLIS)
+    bubble.barShown()
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
     same(shown, words, "The bar shows, so does the bubble")
     clock.advance(NoticeBubble.SEEN_MILLIS)
     same(seen, listOf("updated:3.0.4"), "Up a few seconds, it counts as seen")
@@ -161,6 +165,28 @@ private fun bubbleTiming() {
     bubble.boxOpened(quiet = true)
     clock.advance(1_000)
     same(shown, null, "Never in TitanKeys' own fields or exact typing apps (AnyDesk, terminals)")
+
+    // A waiting bubble whose notice was fixed or dismissed meanwhile is dropped, not shown with old words.
+    due = NoticeBoard.Bubble("Swiping is off in WhatsApp. Open TitanKeys.", listOf("swiping:a"))
+    barUp = false
+    bubble.boxOpened(quiet = false)
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
+    same(shown, null, "Picked, waiting for the bar")
+    due = null
+    stale = setOf("swiping:a")
+    barUp = true
+    bubble.boxOpened(quiet = false)
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
+    same(shown, null, "Fixed meanwhile: dropped")
+    stale = emptySet()
+    // With nothing due, nothing waits for the bar.
+    barUp = false
+    val before = picks
+    bubble.boxOpened(quiet = false)
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
+    same(picks, before + 1, "Asked once")
+    same(clock.due.isEmpty(), true, "Nothing due, nothing scheduled")
+    barUp = true
 
     // Waiting in an exact typing app, it shows in the next ordinary box; a swiped word counts as all its characters.
     due = NoticeBoard.Bubble("Updated to 3.0.4. Open TitanKeys.", listOf("updated:3.0.4"))

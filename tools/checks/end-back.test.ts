@@ -40,7 +40,7 @@ test("Go type something opens the playground under /end, whose Back goes back to
   expect(front).toContain('else if (action === "back") back();');
   // The notices' lines go along (#174); the end's playground has none.
   expect(front).toContain("}, fromEnd, notices.current);");
-  expect(front).toContain('notices.current = result.status === "ready" && !fromEnd ? frontLines(result.data) : [];');
+  expect(front).toContain('notices.current = result.status === "ready" && !fromEnd ? frontLines(result.data, connected) : [];');
   expect(read("lib/titankeys.ts")).toContain('void titankeys(fromEnd ? "playgroundFromEnd" : "playground", { notices });');
   expect(guide).toContain("if (playgroundFromEnd && !settingUp) leavePlayground(PLAYGROUND_BACK)");
 });
@@ -69,5 +69,6 @@ test("the end opens no other page of the app", () => {
   expect(invite).toContain('Connected.pageIntent(this, "/support")');
   const pages = [...guide.replace(leave, "").replace(invite, "").matchAll(/Connected\.pageIntent\(this, (\w+|"[^"]*")\)/g)].map(match => match[1]);
   // The playground's own Guide button is the one other page link, and it's the playground's, not the end's.
-  expect(pages.sort()).toEqual(["BORING_GUIDE", "page"].sort());
+  // And the front playground's buttons with no app screen to tell (it), never the end's (!playgroundFromEnd).
+  expect(pages.sort()).toEqual(["BORING_GUIDE", "it", "page"].sort());
 });

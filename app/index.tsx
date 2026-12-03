@@ -17,6 +17,8 @@ import { WhatsNew } from "../lib/whats-new";
 
 const WIDTH = 596;
 const REOPEN_DELAY_MILLIS = 600;
+/** How long the front page waits, as its window comes to the front, for a playground button's message before reopening it. */
+const WINDOW_DELAY_MILLIS = 200;
 
 function Action({ label, onPress }: { label: string; onPress: () => void }) {
   const accent = useAccent();
@@ -92,8 +94,9 @@ function PhoneWarning() {
 export function FrontPage({ fromEnd = false }: { fromEnd?: boolean }) {
   // The notices' rows at the top of the playground (#174): the same as the top of Settings, as they are when it opens.
   const result = useSnapshot(state);
+  const connected = useSnapshot(connectedState);
   const notices = useRef<string[]>([]);
-  notices.current = result.status === "ready" && !fromEnd ? frontLines(result.data) : [];
+  notices.current = result.status === "ready" && !fromEnd ? frontLines(result.data, connected) : [];
   useEffect(() => {
     let here = true;
     // Set as a playground button moves to its page, so that the app's window coming to the front then opens nothing.
@@ -122,7 +125,10 @@ export function FrontPage({ fromEnd = false }: { fromEnd?: boolean }) {
       }, fromEnd, notices.current);
     };
     open();
-    const stopWindow = onAppWindow(() => { if (here && !leaving) open(); });
+    // A button's message can come just after the app's window is in front again, so the window waits a moment before it asks
+    // for the playground: asked at once, it opened a new playground over the page the button opened (owner, 2026-12-03: Settings
+    // took two presses).
+    const stopWindow = onAppWindow(() => { if (here && !leaving) setTimeout(() => { if (here && !leaving) open(); }, WINDOW_DELAY_MILLIS); });
     return () => {
       here = false;
       stop();

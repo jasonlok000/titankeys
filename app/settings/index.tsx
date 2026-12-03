@@ -3,6 +3,7 @@ import { Field, Row, Screen, Section, replace, setRouteParents, useSnapshot } fr
 import { chevronRight, close } from "ink/icons";
 import { backToFrontPage, checkFeed, state } from "../../lib/titankeys";
 import { noticesText } from "../../lib/connected-text";
+import { connectedState } from "../../lib/connected";
 import { parentOf } from "../../lib/settings-tree";
 import { RESET_NOTE, resetDone } from "./reset-most";
 import { Note } from "../../lib/note";
@@ -46,6 +47,8 @@ const GROUPS: { title: string; note: string; page: SettingPage | "/settings/snip
  */
 export default function Settings() {
   const result = useSnapshot(state);
+  // The News feed's cards count too, as TitanKeys notifications shows them (lib/notice-rows.tsx).
+  const connected = useSnapshot(connectedState);
   const closeAction = { icon: close, onPress: () => replace("/") };
   // Back with nothing under the top of Settings goes where × goes, the front page and its playground, not out of the app.
   useEffect(() => backToFrontPage(() => replace("/")), []);
@@ -57,7 +60,7 @@ export default function Settings() {
   useRecheck(state);
   if (result.status !== "ready") return <Screen title="Settings" rightAction={closeAction} />;
   const settings = result.data;
-  const count = noticeCount(settings);
+  const count = noticeCount(settings, connected);
   return <Screen title="Settings" rightAction={closeAction}>
     {/* No warning rows up here (owner, 2026-12-02, #174): they live in Settings > Notices. Its row is accented with their
         count while there are any, and its line counts them (#182). */}

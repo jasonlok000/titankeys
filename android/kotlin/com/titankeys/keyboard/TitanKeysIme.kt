@@ -1736,6 +1736,9 @@ class TitanKeysIme : InputMethodService() {
 
     private fun holdWindow() {
         window.hide()
+        // The window went, though no onWindowHidden comes: TitanTools hears the keyboard is idle, or its Keys for actions stand
+        // down on the home screen as if you were typing (owner, 2026-12-03).
+        titanTools.idle(this)
         hold.shown()
         holdTries = 0
         watchStatus()

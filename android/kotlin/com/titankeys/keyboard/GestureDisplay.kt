@@ -1004,13 +1004,17 @@ class GestureDisplay(private val changed: () -> Unit = {}) {
         // counting points kept the path until the press lifted, and then it faded (owner, 2026-12-03). A key going down says the
         // touch is a press: a carried touch that has gone less than [PRESS_REACH] from where it landed takes the path with it.
         // Only a finger really drawing keeps it: a fresh swipe, or a carried one that has gone further.
+        // Owner, 2026-12-03 (second check): any key down takes the trail away at once, whatever the touch did; the keyboard then
+        // keeps the trail off for a moment ([TitanKeysIme.TRAIL_QUIET_MILLIS]), so the press's own touch can't draw one again.
         if (scene != Scene.Swipe) return false
-        val press = !leaving && carried && carryReach < PRESS_REACH
-        if (!leaving && !press) return false
+        val press = !leaving
         clear()
         changed()
         return press
     }
+
+    /** For the key-press log: what the trail was doing, with no points or words. */
+    fun trailState() = "scene $scene, leaving $leaving, carried $carried, reach ${"%.3f".format(carryReach)}"
 
     /**
      * The path was carried on by a new touch ([swipeCarriesOn]), which landed at [carryFromX], [carryFromY] and has gone at most

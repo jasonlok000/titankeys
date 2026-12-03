@@ -3696,6 +3696,8 @@ class TitanKeysIme : InputMethodService() {
     private var swipeCarried = false
     /** This touch had carried on the last swipe, then pressed a key, which took the path away: it draws none again (#177). */
     private var touchPressedKey = false
+    /** A key went down: no swipe trail draws until this uptime, so the press's own touch can't start one (owner, 2026-12-03). */
+    private var trailQuietUntil = 0L
 
     /**
      * The strip shows a word swipe's path as it goes. A touch that hasn't gone far enough to be a swipe shows nothing, and neither
@@ -3708,7 +3710,7 @@ class TitanKeysIme : InputMethodService() {
         val travel = contact.travel
         val first = points.firstOrNull()
         val far = swipeCarried && gesture.swiping || travel != null && travel >= Contact.SWIPE_KEYS
-        if (touchPressedKey || inPractice || !swipeTrail || !contact.wordSwipes || altOrPanel || travel == null || !far || first == null
+        if (touchPressedKey || SystemClock.uptimeMillis() < trailQuietUntil || inPractice || !swipeTrail || !contact.wordSwipes || altOrPanel || travel == null || !far || first == null
             || startsDeleteFlick(first.x, first.y) && (isDeleteWordSwipe(points) || flickCrunch.mayBeFlick) || pickFeel.showing) {
             gesture.swipeCancelled()
             swipeShown = 0
@@ -5723,9 +5725,14 @@ class TitanKeysIme : InputMethodService() {
         strip?.gesture?.glowOff()
         // A key press takes a lifted swipe's trail off the bar at once, no fade (#177): every key from the keyboard, as this runs
         // before any path below takes the key. A touch that carried the trail on and pressed this key draws nothing more.
-        if (!touchpad.isGestureKey(event) && strip?.gesture?.keyPressed() == true) {
+        // Owner, 2026-12-03: any key down takes the trail away at once, then no trail draws for [TRAIL_QUIET_MILLIS].
+        if (!touchpad.isGestureKey(event) && event.repeatCount == 0) {
+            val gesture = strip?.gesture
+            val before = gesture?.trailState()
+            if (gesture?.keyPressed() == true) touchPressedKey = true
             swipeCarried = false
-            touchPressedKey = true
+            trailQuietUntil = SystemClock.uptimeMillis() + TRAIL_QUIET_MILLIS
+            if (before != null && before.startsWith("scene Swipe")) showLog("trail: a key down took it ($before)")
         }
         wakeIdleBar()
         // A guide slide that doesn't teach this key yet: it does nothing at all, and its release is kept too.
@@ -6833,6 +6840,8 @@ class TitanKeysIme : InputMethodService() {
         private const val NUDGE_MILLIS = 300L
         /** How long the window above the notification shade stays after a field ends. */
         private const val HIGH_GRACE_MILLIS = 2000L
+        /** After any key down, how long no swipe trail draws (owner, 2026-12-03). Swipes still type; only the trail waits. */
+        private const val TRAIL_QUIET_MILLIS = 400L
         private const val CLIP_FILE = "clipboard-history"
         private const val CLIP_PREFERENCES = "clipboard"
         private const val CLIP_HINT_SHOWN = "hint_shown"

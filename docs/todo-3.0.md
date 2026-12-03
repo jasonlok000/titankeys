@@ -785,3 +785,4 @@ These observations came from source and dictionary reviews. Phone results are st
 ## Website visit counter (2026-11-25)
 
 Owner asked for analytics. site/visit.js counts each page once per tab and taps on the five join/download buttons, by source (referrer name, ?ref= label, fbclid = facebook, or direct), into site_visits on titankeys-support (migration 0003, daily totals only). Live domain only. Privacy page has "This website" (F wording), dated 25 Nov. Read with: boardq.sh "SELECT source, event, SUM(count) FROM site_visits GROUP BY 1,2". Use ?ref=<label> on links in posts.
+- **Deploys done (owner go, 2026-12-03 ~00:40):** contributions Worker 0ae459ba; support board server (300 previews an hour, nightly cron); website on main 50050d9e (site only: #161, privacy); signed feed with the latest block (3.0.3 Play + GitHub) on main f6b10bdd.

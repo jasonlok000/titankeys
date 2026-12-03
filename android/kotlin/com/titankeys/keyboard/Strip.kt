@@ -397,9 +397,20 @@ class Strip(
     var bubble: String? = null
         set(value) {
             if (field == value) return
+            val now = SystemClock.uptimeMillis()
+            if (value != null) {
+                if (field == null && bubbleWords == null) bubbleSince = now
+                bubbleWords = value
+            } else bubbleGone = now
             field = value
             effects?.invalidate()
         }
+
+    /** The bubble's words while it shows or fades out; null once it's gone. */
+    private var bubbleWords: String? = null
+    /** When it began to show, for its fade in and its glow's breathing, and when it went, for its fade out. */
+    private var bubbleSince = 0L
+    private var bubbleGone = 0L
 
     /** A word's menu or a notice about a word, in the place of everything else. */
     var notice: Notice? = null
@@ -1266,7 +1277,7 @@ class Strip(
         val lead = picker?.lead.orEmpty().takeIf { picker != null && noticeRow.visibility == VISIBLE }.orEmpty()
         val next = nextKey.takeIf { showSuggestions }.orEmpty()
         if (lead.isEmpty() && next.isEmpty()) {
-            bubble?.let { drawBubble(canvas, layer, it) }
+            bubbleWords?.let { drawBubble(canvas, layer, it) }
             return
         }
         if (!isShown) return
@@ -1320,12 +1331,24 @@ class Strip(
     }
 
     /**
-     * The notice bubble (#174), in the code line's place and look: the bar's black with its frame, no glow (nothing is being
-     * typed), the words in the bar's notice size and the accent colour, centred over the bar (owner, 2026-12-02), so it reads as
-     * TitanKeys' own note and not as typing. Long words shrink to the bar's width.
+     * The notice bubble (#174), in the code line's place: the bar's black, the words in the bar's notice size and the accent
+     * colour, centred in the bubble and the bubble centred over the bar (owner, 2026-12-02), so it reads as TitanKeys' own note and
+     * not as typing. Long words shrink to the bar's width. Around it a soft accent glow that breathes slowly while it's up, and
+     * the whole fades in as it comes and out as it goes (owner, same day). Cheap: a few antialiased rounded rectangles, redrawn
+     * about [BUBBLE_FRAME_MS] apart only while it shows or fades.
      */
     private fun drawBubble(canvas: Canvas, layer: android.view.View, words: String) {
         if (!isShown) return
+        val now = SystemClock.uptimeMillis()
+        val fade = if (bubble != null) ((now - bubbleSince).toFloat() / BUBBLE_FADE_MS).coerceIn(0f, 1f)
+            else 1f - ((now - bubbleGone).toFloat() / BUBBLE_FADE_MS).coerceIn(0f, 1f)
+        if (bubble == null && fade <= 0f) {
+            bubbleWords = null
+            return
+        }
+        // About a breath every few seconds: the glow swings gently between [GLOW_LOW] and full.
+        val breath = GLOW_LOW + (1f - GLOW_LOW) * (0.5f + 0.5f * kotlin.math.sin(2 * Math.PI * (now - bubbleSince) / BUBBLE_BREATH_MS).toFloat())
+        layer.postInvalidateDelayed(BUBBLE_FRAME_MS)
         getLocationInWindow(stripAt)
         layer.getLocationInWindow(layerAt)
         val x = (stripAt[0] - layerAt[0]).toFloat()
@@ -1342,15 +1365,30 @@ class Strip(
         val radius = dp(CODE_RADIUS_DP).toFloat()
         val above = y - height - dp(CODE_GAP_DP)
         codeBox.set(left, above, left + textWidth * scale + 2 * pad, above + height)
-        menuPaint.color = look.paper or (0xFF shl 24)
+        // The glow: rings growing outward, each fainter, all in the accent, under the bubble.
+        val step = dp(2).toFloat()
+        for (ring in GLOW_RINGS downTo 1) {
+            val spread = ring * step
+            val strength = GLOW_ALPHA * (1f - (ring - 1f) / GLOW_RINGS) * breath * fade
+            glowPaint.color = (look.accent and 0xFFFFFF) or ((255 * strength).toInt().coerceIn(0, 255) shl 24)
+            glowBox.set(codeBox.left - spread, codeBox.top - spread, codeBox.right + spread, codeBox.bottom + spread)
+            canvas.drawRoundRect(glowBox, radius + spread, radius + spread, glowPaint)
+        }
+        menuPaint.color = (look.paper and 0xFFFFFF) or ((255 * fade).toInt() shl 24)
         canvas.drawRoundRect(codeBox, radius, radius, menuPaint)
-        codeText.color = look.accent
+        codeText.color = (look.accent and 0xFFFFFF) or ((255 * fade).toInt() shl 24)
         val baseline = codeBox.top + height / 2 - (codeText.ascent() + codeText.descent()) / 2
+        val centre = codeBox.centerX()
         canvas.save()
-        canvas.scale(scale, scale, left + pad, baseline)
-        canvas.drawText(words, left + pad, baseline, codeText)
+        canvas.scale(scale, scale, centre, baseline)
+        codeText.textAlign = Paint.Align.CENTER
+        canvas.drawText(words, centre, baseline, codeText)
+        codeText.textAlign = Paint.Align.LEFT
         canvas.restore()
     }
+
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowBox = android.graphics.RectF()
 
     /** The buttons that a notice shows, from the left. */
     fun noticeActions(shown: Notice?): List<Action> = when (shown) {
@@ -2140,6 +2178,14 @@ class Strip(
         private const val CODE_GAP_DP = 6
         private const val CODE_PAD_DP = 12
         private const val CODE_RADIUS_DP = 10
+        /** The notice bubble's fade in and out, its glow's breath, and how often it's redrawn while it shows. */
+        private const val BUBBLE_FADE_MS = 250f
+        private const val BUBBLE_BREATH_MS = 3_500.0
+        private const val BUBBLE_FRAME_MS = 50L
+        /** The glow: its rings, the strongest ring's opacity, and the low point of its breath. */
+        private const val GLOW_RINGS = 5
+        private const val GLOW_ALPHA = 0.16f
+        private const val GLOW_LOW = 0.6f
         /** The line's soft orange glow: its reach in dp and its strength. */
         private const val CODE_GLOW_DP = 8
         private const val CODE_GLOW_ALPHA = .6f

@@ -10,8 +10,8 @@ import com.titankeys.connected.Feed
  * This part decides which notice the bubble names, and needs no Android, so tests/notices runs it as it is. The rules (owner,
  * 2026-12-01):
  * - Only ever one bubble, never stacked: with one notice due, its own short words; with more, just how many ("3 TitanKeys
- *   notifications"), and they all count as seen (owner, 2026-12-02). Each notice bubbles at most once a day (it was one bubble a
- *   day in total, so a new notice waited for tomorrow).
+ *   notifications"), and they all count as seen (owner, 2026-12-02). At most one bubble a day in total; the rest wait in TitanKeys
+ *   notifications or for the next day, except what stops typing ([Kind.stopsTyping]), which may bubble whenever it arises.
  * - An update and its new settings are one notice, "Updated to 3.0.4 with 4 new settings" (owner, 2026-12-02).
  * - It counts as seen only after about 3 seconds up; one cut short comes back the next time a box opens.
  * - A notice drops out of the bubble after being seen on 3 days (some on 1); its row stays until it's fixed or left.
@@ -35,6 +35,10 @@ internal object NoticeBoard {
         NewSettings(4, 3),
         /** Something we'd like you to do, such as becoming a tester. [Notice.subject] is the bubble's words. */
         Request(5, 3),
+        ;
+
+        /** Typing doesn't work until it's fixed (importance 1): it may bubble on a day that already had a bubble. */
+        val stopsTyping get() = importance == 1
     }
 
     /** A notice that's current now: [id] is stable across days, such as "swiping:com.whatsapp" or "update:3.0.5". */
@@ -75,10 +79,13 @@ internal object NoticeBoard {
      * The bubble for a box opening on [today] (days since 1970), or null. [seenDays] holds, by id, the days each notice counted
      * as seen in the bubble. A notice is due unless it was left, was seen today, or was seen on its kind's [Kind.bubbleDays].
      */
-    fun bubble(current: List<Notice>, left: Set<String>, seenDays: Map<String, List<Long>>, today: Long): Bubble? {
+    fun bubble(current: List<Notice>, left: Set<String>, seenDays: Map<String, List<Long>>, lastDay: Long?, today: Long): Bubble? {
         val due = sorted(current).filter { notice ->
             val days = seenDays[notice.id].orEmpty()
-            notice.id !in left && today !in days && days.distinct().size < notice.kind.bubbleDays
+            notice.id !in left && today !in days && days.distinct().size < notice.kind.bubbleDays &&
+                // At most one bubble a day in total ([lastDay] is the day one last counted as seen); only what stops typing may
+                // bubble again the same day (owner, 2026-12-02).
+                (lastDay != today || notice.kind.stopsTyping)
         }
         val first = due.firstOrNull() ?: return null
         return if (due.size == 1) Bubble(text(first), listOf(first.id)) else Bubble(count(due.size), due.map { it.id })

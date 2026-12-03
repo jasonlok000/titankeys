@@ -47,30 +47,39 @@ private fun eachNoticeOnceADay() {
     val all = listOf(updated, update, whatsapp, line)
     val day = 20_424L
     // More than one due (owner, 2026-12-02): just how many, no names, and all of them count as seen together.
-    val bubble = NoticeBoard.bubble(all, emptySet(), emptyMap(), day)!!
+    val bubble = NoticeBoard.bubble(all, emptySet(), emptyMap(), null, day)!!
     same(bubble.text, "4 TitanKeys notifications. Open TitanKeys.", "More than one: just how many")
     same(bubble.named, NoticeBoard.sorted(all).map { it.id }, "It stands for every notice due")
     // Each notice at most once a day: seen today, it's out; one due left, it gets its own words.
     val today = all.filter { it.id != line.id }.associate { it.id to listOf(day) }
-    same(NoticeBoard.bubble(all, emptySet(), today, day)!!.text, "Swiping is off in LINE. Open TitanKeys.", "One due: its own words")
-    same(NoticeBoard.bubble(all, emptySet(), today, day)!!.named, listOf(line.id), "And only it counts as seen")
-    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day) }, day), null, "Each at most once a day")
-    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day - 1) }, day)!!.named.size, 4,
+    same(NoticeBoard.bubble(all, emptySet(), today, null, day)!!.text, "Swiping is off in LINE. Open TitanKeys.", "One due: its own words")
+    same(NoticeBoard.bubble(all, emptySet(), today, null, day)!!.named, listOf(line.id), "And only it counts as seen")
+    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day) }, null, day), null, "Each at most once a day")
+    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day - 1) }, null, day)!!.named.size, 4,
         "A new day, each is due again")
     // Seen on three days, it drops out of the bubble.
     val seen = mapOf(whatsapp.id to listOf(day - 3, day - 2, day - 1))
-    same(NoticeBoard.bubble(all, emptySet(), seen, day)!!.text, "3 TitanKeys notifications. Open TitanKeys.",
+    same(NoticeBoard.bubble(all, emptySet(), seen, null, day)!!.text, "3 TitanKeys notifications. Open TitanKeys.",
         "Seen on 3 days, it leaves the count")
     // Two showings on one day count as one day.
-    same(NoticeBoard.bubble(listOf(whatsapp), emptySet(), mapOf(whatsapp.id to listOf(day - 1, day - 1, day - 1)), day)!!.named,
+    same(NoticeBoard.bubble(listOf(whatsapp), emptySet(), mapOf(whatsapp.id to listOf(day - 1, day - 1, day - 1)), null, day)!!.named,
         listOf(whatsapp.id), "One day seen three times is still one day")
     // Left alone, never in the bubble again.
-    same(NoticeBoard.bubble(all, setOf(whatsapp.id, line.id, updated.id), emptyMap(), day)!!.named, listOf(update.id),
+    same(NoticeBoard.bubble(all, setOf(whatsapp.id, line.id, updated.id), emptyMap(), null, day)!!.named, listOf(update.id),
         "Leave it takes it out")
-    same(NoticeBoard.bubble(listOf(whatsapp), setOf(whatsapp.id), emptyMap(), day), null, "Nothing left, no bubble")
+    same(NoticeBoard.bubble(listOf(whatsapp), setOf(whatsapp.id), emptyMap(), null, day), null, "Nothing left, no bubble")
     // Swiping being English only is said once.
-    same(NoticeBoard.bubble(listOf(english), emptySet(), mapOf(english.id to listOf(day - 1)), day), null,
+    same(NoticeBoard.bubble(listOf(english), emptySet(), mapOf(english.id to listOf(day - 1)), null, day), null,
         "English only is said on one day")
+    // At most one bubble a day in total (owner, 2026-12-02): after one today, only what stops typing may bubble.
+    same(NoticeBoard.bubble(listOf(updated, update), emptySet(), emptyMap(), day, day), null, "Today had its bubble")
+    same(NoticeBoard.bubble(listOf(updated, update), emptySet(), emptyMap(), day - 1, day)!!.text, "2 TitanKeys notifications. Open TitanKeys.",
+        "A new day, its one bubble")
+    same(NoticeBoard.bubble(listOf(updated, whatsapp), emptySet(), emptyMap(), day, day)!!.named, listOf(whatsapp.id),
+        "What stops typing may bubble again the same day")
+    same(NoticeBoard.bubble(listOf(whatsapp), emptySet(), mapOf(whatsapp.id to listOf(day)), day, day), null,
+        "But still once a day itself")
+    same(Kind.SwipingOff.stopsTyping && !Kind.Updated.stopsTyping && !Kind.Update.stopsTyping, true, "Only importance 1 stops typing")
     // Days kept: the last three, today once.
     same(NoticeBoard.seen(listOf(1, 2, 3), 4), listOf(2L, 3L, 4L), "The last three days")
     same(NoticeBoard.seen(listOf(3, 4), 4), listOf(3L, 4L), "Today once")
@@ -100,62 +109,64 @@ private fun bubbleTiming() {
     val clock = Clock()
     var shown: String? = null
     val seen = mutableListOf<String>()
+    var picks = 0
     var due: NoticeBoard.Bubble? = NoticeBoard.Bubble("Updated to 3.0.4. Open TitanKeys.", listOf("updated:3.0.4"))
-    var barUp = true
-    val bubble = NoticeBubble({ due }, { barUp }, { seen += it }, { shown = it }, clock::post, clock::cancel)
-    fun open() {
-        bubble.boxOpened(ownApp = false)
-        clock.advance(NoticeBubble.SETTLE_MILLIS)
-    }
+    var barUp = false
+    val bubble = NoticeBubble({ picks++; due }, { barUp }, { seen += it }, { shown = it }, clock::post, clock::cancel)
+    val words = "Updated to 3.0.4. Open TitanKeys."
 
+    // It waits for the bar: never while the keyboard or the bar is hidden (owner, 2026-12-02).
     bubble.boxOpened(ownApp = false)
-    same(shown, null, "Not before the keyboard's window is up")
     clock.advance(NoticeBubble.SETTLE_MILLIS)
-    same(shown, "Updated to 3.0.4. Open TitanKeys.", "It shows as a box opens")
-    clock.advance(2_000)
-    bubble.typed()
-    same(shown, null, "The first key hides it at once")
-    same(seen, emptyList<String>(), "Cut short before 3 s, it isn't seen")
-    clock.advance(20_000)
-    same(seen, emptyList<String>(), "And nothing counts it later")
-
-    open()
-    same(shown, "Updated to 3.0.4. Open TitanKeys.", "Not seen, it comes back as the next box opens")
-    clock.advance(3_000)
-    same(seen, listOf("updated:3.0.4"), "Up 3 s, it counts as seen")
-    same(shown, "Updated to 3.0.4. Open TitanKeys.", "And stays up")
-    clock.advance(7_000)
-    same(shown, null, "Gone after 10 s without typing")
+    same(shown, null, "Bar hidden, no bubble")
+    clock.advance(10_000)
+    same(shown, null, "Still waiting")
+    same(seen, emptyList<String>(), "Never seen while hidden")
+    barUp = true
+    clock.advance(NoticeBubble.RETRY_MILLIS)
+    same(shown, words, "The bar shows, so does the bubble")
+    clock.advance(NoticeBubble.SEEN_MILLIS)
+    same(seen, listOf("updated:3.0.4"), "Up a few seconds, it counts as seen")
+    // No timer: it stays until 5 finished words.
+    clock.advance(60_000)
+    same(shown, words, "No timer takes it down")
+    repeat(NoticeBubble.WORDS - 1) { bubble.wordTyped() }
+    same(shown, words, "Four words, still up")
+    bubble.wordTyped()
+    same(shown, null, "Five words, it goes")
     same(seen.size, 1, "Seen once")
+
+    // A box closing takes it from view; not done, it comes back in the next box, the same bubble, not picked again.
+    due = NoticeBoard.Bubble("2 TitanKeys notifications. Open TitanKeys.", listOf("a", "b"))
+    bubble.boxOpened(ownApp = false)
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
+    same(shown, "2 TitanKeys notifications. Open TitanKeys.", "A new box, the next due")
+    clock.advance(1_000)
+    bubble.wordTyped(); bubble.wordTyped()
+    bubble.boxClosed()
+    same(shown, null, "A box closing hides it")
+    clock.advance(5_000)
+    same(seen.size, 1, "Closed before it counted, not seen")
+    val picked = picks
+    due = null
+    bubble.boxOpened(ownApp = false)
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
+    same(shown, "2 TitanKeys notifications. Open TitanKeys.", "Back in the next box")
+    same(picks, picked, "The same bubble, not picked again")
+    clock.advance(NoticeBubble.SEEN_MILLIS)
+    same(seen, listOf("updated:3.0.4", "a", "b"), "Every notice in it counts as seen")
+    repeat(3) { bubble.wordTyped() }
+    same(shown, null, "Its five words counted across boxes")
 
     bubble.boxOpened(ownApp = true)
     clock.advance(1_000)
     same(shown, null, "Never in TitanKeys' own fields, where Open TitanKeys makes no sense")
 
-    open()
-    clock.advance(1_000)
-    bubble.boxClosed()
-    same(shown, null, "A box closing hides it")
-    clock.advance(5_000)
-    same(seen.size, 1, "Closed before 3 s, not seen")
-
     bubble.boxOpened(ownApp = false)
-    bubble.typed()
     clock.advance(1_000)
-    same(shown, null, "A key before it shows means it never comes")
-
-    barUp = false
-    open()
-    same(shown, null, "With the bar off or hidden, no bubble, so nothing is counted as seen")
-    clock.advance(5_000)
-    same(seen.size, 1, "Still seen once")
-    barUp = true
-
-    due = null
-    open()
     same(shown, null, "Nothing due, nothing shows")
-    bubble.typed()
-    same(shown, null, "A key with nothing up does nothing")
+    bubble.wordTyped()
+    same(shown, null, "A word with nothing up does nothing")
 }
 
 private fun newSettings() {

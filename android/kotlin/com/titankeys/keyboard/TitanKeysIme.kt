@@ -1120,7 +1120,7 @@ class TitanKeysIme : InputMethodService() {
             haptics.play(Haptic.Autocorrect)
             localUse(SupportStats.Count.Corrections)
         }
-        composer.onWordTyped = { localUse(SupportStats.Count.Words) }
+        composer.onWordTyped = { localUse(SupportStats.Count.Words); noticeBubble.wordTyped() }
         composer.onSwipeTyped = { localUse(SupportStats.Count.Swipes) }
         composer.onAutomaticCapital = { localUse(SupportStats.Count.Caps) }
         composer.onFixed = { typed, word -> KeyboardEvents.publish { KeyboardEvent.Fixed(typed, word) } }
@@ -5582,7 +5582,6 @@ class TitanKeysIme : InputMethodService() {
 
     private fun timedKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (editing) titanTools.active(this)
-        noticeBubble.typed()
         if (keyCode != KeyEvent.KEYCODE_DEL) return keyDown(keyCode, event)
         // A held Backspace repeats, as on a PC: Android's own repeats where they come, else TitanKeys' ([BackspaceRepeat]).
         val handled = keyDown(keyCode, event)

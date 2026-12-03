@@ -146,7 +146,9 @@ internal class ExactPanel(
         }
         // Up for the next page, round to the first, as on the Sym panel.
         ExactKeys.Move.PageNext -> shown == ExactKeys.Shown.Symbols && turnPage()
+        // A swipe down closes the panel with the feel of its pages (owner, 2026-12-02: it played nothing).
         ExactKeys.Move.Close -> {
+            pageTurned()
             close()
             false
         }

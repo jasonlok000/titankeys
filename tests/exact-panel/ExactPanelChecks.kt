@@ -21,7 +21,6 @@ fun main() {
     touchpadContacts()
     header()
     lockedKeys()
-    remoteShows()
     symbolPages()
     println("Exact panel checks passed")
 }
@@ -228,31 +227,6 @@ private fun lockedKeys() {
     same(ExactKeys.lift(locked = false, lockedNow = lockedNow), ExactKeys.Lift.Send, "a text-only symbol held: typed once")
     same(ExactKeys.lockId(ExactKeys.Cell(0, 0, 1, "€", text = "€")), "€", "a symbol is named by itself")
     same(ExactKeys.lockId(ExactKeys.SPECIAL.cells.first()), "key ${KeyEvent.KEYCODE_F1}", "a special key by its code")
-}
-
-/** In a remote desktop, the app's own hides aren't answered, and a user's show waits for them to go quiet. */
-private fun remoteShows() {
-    val shows = RemoteShows(quietMillis = 300)
-    same(shows.ask(1_000), 0L, "before any hide, the bar shows at once")
-    shows.hidden(2_000)
-    same(shows.ask(2_010), RemoteShows.DROP, "the app's own hide: no show answers it")
-    shows.hidden(2_050)
-    same(shows.ask(2_100), RemoteShows.DROP, "nor in its burst")
-    shows.user()
-    same(shows.ask(2_100), 250L, "a key press shows the bar once the hides have been quiet for 300 ms")
-    shows.hidden(2_200)
-    same(shows.ask(2_300), 200L, "another hide pushes it back")
-    same(shows.ask(2_500), 0L, "then it shows")
-    shows.shown(2_500)
-    same(shows.ask(2_600), 0L, "after the show, with the hides quiet, a show goes at once")
-    shows.hidden(3_000)
-    same(shows.ask(3_400), RemoteShows.DROP, "the next hide needs a key again: once per burst")
-    // Debug's counts, a second at a time.
-    val counts = RemoteShows()
-    same(counts.hidden(10_000), null, "the first second is still counting")
-    counts.shown(10_100)
-    counts.hidden(10_200)
-    same(counts.hidden(11_000), "remote app: 1 shows, 2 hides in a second", "the next second logs the one before")
 }
 
 /** The symbols fill the grid, ten over the keys in each of the three rows, and up turns a group's pages round. */

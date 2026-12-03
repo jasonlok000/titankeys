@@ -345,33 +345,69 @@ private fun exactRemote(alt: Int, shift: Int, ctrl: Int, symbol: (Int) -> Int) {
 private fun longPressLocks() {
     val hold = ExactTyping.DEFAULT_HOLD_MILLIS
     val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+    val Arm = ExactTyping.LongLock.Down.Arm
+    val Unlock = ExactTyping.LongLock.Down.Unlock
+    val Nothing = ExactTyping.LongLock.Down.Nothing
+    val sticky = ExactTyping.Sticky()
     val lock = ExactTyping.LongLock()
-    lock.down(shift, 1_000, 0, wasLocked = false)
-    same(lock.up(shift, 1_000L + hold, hold), ExactTyping.BarKey.Shift, "Shift held alone for the hold time locks")
-    lock.down(shift, 2_000, 0, wasLocked = false)
-    same(lock.up(shift, 2_000L + hold - 1, hold), null, "a shorter press doesn't")
-    lock.down(shift, 3_000, 0, wasLocked = false)
-    lock.down(KeyEvent.KEYCODE_A, 3_100, 0, wasLocked = false)
-    same(lock.up(shift, 4_000, hold), null, "Shift held for a capital is a chord, however long")
-    lock.down(shift, 5_000, 0, wasLocked = false)
-    lock.down(shift, 5_300, 1, wasLocked = false)
-    same(lock.up(shift, 5_600, hold), ExactTyping.BarKey.Shift, "its own repeats don't make it a chord")
-    lock.down(shift, 6_000, 0, wasLocked = true)
-    same(lock.up(shift, 7_000, hold), null, "the press that unlocks it doesn't lock it again")
+    val locked = { key: ExactTyping.BarKey -> sticky.level(key) == ExactTyping.Level.Locked }
+    // It locks the moment the hold time passes, with the key still down: not at the lift (owner, 2026-12-02).
+    same(lock.down(shift, 1_000, 0, locked), Arm, "Shift alone: its hold time starts")
+    same(lock.fire(shift, 1_000L + hold - 1, hold), null, "not before the hold time")
+    same(lock.fire(shift, 1_000L + hold, hold), ExactTyping.BarKey.Shift, "Shift still down at the hold time: it locks now")
+    sticky.lock(ExactTyping.BarKey.Shift)
+    same(lock.fire(shift, 1_000L + hold + 50, hold), null, "once per press")
+    lock.up(shift)
+    same(sticky.level(ExactTyping.BarKey.Shift), ExactTyping.Level.Locked, "the lift leaves it locked")
+    // End to end: the locked Shift really goes out with every key after it, Shift held around each, no Caps Lock.
+    val shiftOn = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+    for (code in listOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_TAB)) {
+        same(lock.down(code, 2_000, 0, locked), Nothing, "key $code is no modifier")
+        val meta = ExactTyping.meta(0, false, sticky.meta)
+        val plan = ExactTyping.plan(code, 0, meta) { 0 }
+        same(plan.events.map { it.code }, listOf(KeyEvent.KEYCODE_SHIFT_LEFT, code, code, KeyEvent.KEYCODE_SHIFT_LEFT),
+            "key $code goes with Shift down around it")
+        check(plan.events.all { it.meta and shiftOn == shiftOn }, "and Shift in every event's meta")
+        lock.up(code)
+        sticky.used()
+        same(sticky.level(ExactTyping.BarKey.Shift), ExactTyping.Level.Locked, "another key doesn't let it go")
+    }
+    same(ExactTyping.meta(KeyEvent.META_SHIFT_ON or KeyEvent.META_CAPS_LOCK_ON, false, 0) and KeyEvent.META_CAPS_LOCK_ON, 0,
+        "no Caps Lock in exact typing: with Shift it turned letters lowercase")
+    // Another modifier's press doesn't let it go either: only Shift's own.
+    same(lock.down(KeyEvent.KEYCODE_ALT_LEFT, 3_000, 0, locked), Arm, "Alt alone arms its own lock")
+    lock.up(KeyEvent.KEYCODE_ALT_LEFT)
+    same(sticky.level(ExactTyping.BarKey.Shift), ExactTyping.Level.Locked, "Shift stays locked through Alt")
+    same(lock.down(shift, 4_000, 0, locked), Unlock, "the next press of Shift lets it go")
+    sticky.tap(ExactTyping.BarKey.Shift)
+    same(sticky.level(ExactTyping.BarKey.Shift), ExactTyping.Level.Off, "and it's off")
+    same(lock.fire(shift, 4_000L + 2 * hold, hold), null, "that press doesn't lock it again, however long")
+    lock.up(shift)
+    // A chord never locks.
+    same(lock.down(shift, 5_000, 0, locked), Arm, "Shift down")
+    lock.down(KeyEvent.KEYCODE_A, 5_100, 0, locked)
+    same(lock.fire(shift, 5_000L + hold, hold), null, "Shift held for a capital is a chord")
+    lock.up(KeyEvent.KEYCODE_A)
+    lock.up(shift)
+    same(lock.down(shift, 6_000, 0, locked), Arm, "Shift down")
+    same(lock.down(shift, 6_100, 1, locked), Nothing, "its own repeats")
+    same(lock.fire(shift, 6_000L + hold, hold), ExactTyping.BarKey.Shift, "don't make it a chord")
+    lock.up(shift)
+    same(lock.fire(shift, 9_000, hold), null, "after the lift, nothing fires")
+    lock.down(KeyEvent.KEYCODE_CTRL_LEFT, 7_000, 0, locked)
+    same(lock.down(KeyEvent.KEYCODE_SHIFT_RIGHT, 7_100, 0, locked), Nothing, "a modifier pressed during another is a chord")
+    same(lock.fire(KeyEvent.KEYCODE_CTRL_LEFT, 8_000, hold), null, "and so is the first")
+    lock.up(KeyEvent.KEYCODE_SHIFT_RIGHT)
+    lock.up(KeyEvent.KEYCODE_CTRL_LEFT)
     for ((code, key) in listOf(KeyEvent.KEYCODE_ALT_LEFT to ExactTyping.BarKey.Alt, KeyEvent.KEYCODE_CTRL_LEFT to ExactTyping.BarKey.Ctrl,
             KeyEvent.KEYCODE_FUNCTION to ExactTyping.BarKey.Ctrl, KeyEvent.KEYCODE_SHIFT_RIGHT to ExactTyping.BarKey.Shift)) {
-        lock.down(code, 10_000, 0, wasLocked = false)
-        same(lock.up(code, 10_000L + 600, hold), key, "key $code held alone locks $key")
+        lock.down(code, 10_000, 0) { false }
+        same(lock.fire(code, 10_000L + 600, 600), key, "key $code held alone locks $key, at exact typing's own hold time")
+        lock.up(code)
     }
-    lock.down(KeyEvent.KEYCODE_CTRL_LEFT, 11_000, 0, wasLocked = false)
-    lock.down(KeyEvent.KEYCODE_SHIFT_LEFT, 11_100, 0, wasLocked = false)
-    same(lock.up(KeyEvent.KEYCODE_SHIFT_LEFT, 11_800, hold), null, "Ctrl + Shift together: Shift came during Ctrl, a chord")
-    same(lock.up(KeyEvent.KEYCODE_CTRL_LEFT, 11_900, hold), null, "and Ctrl too")
-    lock.down(KeyEvent.KEYCODE_A, 12_000, 0, wasLocked = false)
-    same(lock.up(KeyEvent.KEYCODE_A, 13_000, hold), null, "a letter is no modifier")
-    same(lock.up(shift, 14_000, hold), null, "a release with no press locks nothing")
-    lock.down(shift, 15_000, 0, wasLocked = false)
-    same(lock.up(shift, 15_000L + 600, 600), ExactTyping.BarKey.Shift, "the hold time is exact typing's own: Slow")
-    lock.down(shift, 16_000, 0, wasLocked = false)
-    same(lock.up(shift, 16_000L + 500, 600), null, "shorter than it, no lock")
+    // A locked Ctrl goes with keys too, as fn + C sends Ctrl + C.
+    val ctrls = ExactTyping.Sticky()
+    ctrls.lock(ExactTyping.BarKey.Ctrl)
+    val c = ExactTyping.plan(KeyEvent.KEYCODE_C, 0, ExactTyping.meta(0, false, ctrls.meta)) { 0 }
+    check(c.events.filter { it.code == KeyEvent.KEYCODE_C }.all { it.meta and KeyEvent.META_CTRL_ON != 0 }, "a locked Ctrl goes with C")
 }

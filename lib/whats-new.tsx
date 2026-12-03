@@ -1,4 +1,6 @@
-import { Canvas, CanvasText, Rectangle, Row, Screen, Section, Stack, navigate, openURL } from "ink";
+import { Canvas, CanvasText, Row, Screen, Section, Stack, navigate, openURL, useSnapshot } from "ink";
+import { state } from "./titankeys";
+import { titanToolsText } from "./titantools";
 import { arrowOutward, chevronRight, close } from "ink/icons";
 import { NEW_SETTINGS } from "./new-settings";
 import { notesSince, releaseNotesURL, versionWithDate } from "./release-notes";
@@ -25,10 +27,11 @@ const CHAR_WIDTH = .56 * SUMMARY_SIZE;
  * The release's one-line summary (the "> " line in release-notes.txt) as a card on top of What's new (#180), so the main
  * differences are the first thing you read. F: draft label.
  *
- * A release whose summary names TitanTools (3.0.4 leads with it) shows TitanTools' logo at the card's end, and a tap on the logo
+ * A release whose summary names TitanTools (3.0.4 leads with it) shows TitanTools' logo at the card's end, and a tap on the card
  * opens TitanTools, or gets it, as Settings' TitanTools card does (owner, 2026-12-02). Other releases show none.
  */
 function Highlight({ version, date, summary }: { version: string; date: string; summary: string }) {
+  const result = useSnapshot(state);
   const accent = useAccent();
   const logo = /\bTitanTools\b/.test(summary);
   const textWidth = CARD_WIDTH - 2 * CARD_PAD - (logo ? LOGO + 20 : 0);
@@ -38,7 +41,13 @@ function Highlight({ version, date, summary }: { version: string; date: string; 
   const logoX = CARD_WIDTH - CARD_PAD - LOGO;
   // The version with its release date (owner, 2026-12-02): "3.0.4 IN SHORT · 4 DEC 2026".
   const label = date ? `${version} in short · ${dateText(date)}` : `${version} in short`;
-  return <Stack accessibilityLabel={`${label}. ${summary}`}>
+  // The whole card opens TitanTools, or gets it, as Settings' TitanTools card does (owner, 2026-12-02): a pressable Stack, with
+  // the app's Press haptic like every press, and the card's button words for TalkBack.
+  const installed = result.status === "ready" && result.data.titanTools;
+  const card = logo
+    ? { onPress: () => void openOrGetTitanTools(), accessibilityValue: installed ? titanToolsText.open : titanToolsText.get }
+    : {};
+  return <Stack accessibilityLabel={`${label}. ${summary}`} {...card}>
     <Canvas width={CARD_WIDTH} height={height}>
       <RoundedFill x={1} y={1} width={CARD_WIDTH - 2} height={height - 2} radius={28} fill={SURFACE} smooth />
       <RoundedOutline x={1} y={1} width={CARD_WIDTH - 2} height={height - 2} radius={28} stroke={accent} strokeWidth={1.5} />
@@ -47,7 +56,6 @@ function Highlight({ version, date, summary }: { version: string; date: string; 
       {lines.map((line, index) => <CanvasText key={index} x={CARD_PAD} y={top + index * LINE_HEIGHT} width={textWidth}
         height={LINE_HEIGHT} size={SUMMARY_SIZE} colour={CREAM} align="start">{line}</CanvasText>)}
       {logo && titanToolsLogo(logoX, CARD_PAD, true)}
-      {logo && <Rectangle x={logoX - 10} y={CARD_PAD - 10} width={LOGO + 20} height={LOGO + 20} onPress={() => void openOrGetTitanTools()} />}
     </Canvas>
   </Stack>;
 }

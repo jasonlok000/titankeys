@@ -3,7 +3,7 @@
     {
       "id": "release-3-0-4-play",
       "title": "TitanKeys 3.0.4 is out",
-      "text": "Works great with the new TitanTools app, plus lots of fixes and smoother typing.",
+      "text": "TitanTools, lots of fixes, and some optimizations.",
       "action": {
         "label": "Open Play",
         "url": "https://play.google.com/store/apps/details?id=com.titankeys"
@@ -19,7 +19,7 @@
     {
       "id": "release-3-0-4-github",
       "title": "TitanKeys 3.0.4 is out",
-      "text": "Works great with the new TitanTools app, plus lots of fixes and smoother typing. Get it from Google Play and updates come by themselves.",
+      "text": "TitanTools, lots of fixes, and some optimizations. Get it from Google Play and updates come by themselves.",
       "action": {
         "label": "How to get it",
         "url": "https://everyones-niche.com/titankeys/#get"

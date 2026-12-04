@@ -19,6 +19,10 @@ private class FakeEditor : Editor {
     /** Where the user has moved the cursor to, or null when it follows the typing. */
     var cursor: Int? = null
     val reports = ArrayDeque<Int>()
+    /** The key's time for questions has run out (#201): the app's answers go unread, as in a slow app. */
+    var unanswered = false
+    /** The key's time runs out with its edit: the questions before it were answered, the ones after it aren't. */
+    var cutAfterEdit = false
     private var reported = 0
     private val at get() = cursor ?: text.length
 
@@ -29,11 +33,12 @@ private class FakeEditor : Editor {
 
     override fun identity() = Editor.Identity(owner, "test", 1)
     override fun state(result: (Editor.State?) -> Unit) = result(Editor.State(text.take(at), text.drop(at), at, at))
-    override fun before() = text.take(at)
-    override fun after() = text.drop(at)
+    override fun before() = if (unanswered) null else text.take(at)
+    override fun after() = if (unanswered) null else text.drop(at)
     override fun enter(press: EnterKey.Press) = Editor.Enter.Newline
     override fun replace(count: Int, text: String, after: Int): Boolean {
         this.text = this.text.dropLast(count) + text
+        if (cutAfterEdit) unanswered = true
         report()
         return true
     }
@@ -127,6 +132,7 @@ fun main() {
     exactTyping()
     aClosedFieldIsLetGo()
     accentRowPicks()
+    aSlowAppStillSwaps()
     println("PASS: hold letter checks")
 }
 
@@ -337,4 +343,36 @@ private fun accentRowPicks() {
     bare.composer.ensureLetter("é", "e")
     bare.settle()
     same(bare.text.trimEnd().endsWith("é"), true, "A missing accent with no plain letter before it is typed")
+}
+
+/**
+ * #201: in a slow app (Telegram) a key's questions ran out of time before the text after its edit was read, and the hold then
+ * only vibrated. The hold, outside the key's time, still swaps the letter; a letter that has moved still stays.
+ */
+private fun aSlowAppStillSwaps() {
+    val slow = Typist().type("caf")
+    slow.editor.cutAfterEdit = true
+    slow.composer.type("e")
+    slow.editor.cutAfterEdit = false
+    slow.editor.unanswered = false
+    slow.settle()
+    same(slow.composer.typedKeyIsLast(), true, "A slow app's letter still counts as the last thing typed")
+    var swapped: Boolean? = null
+    slow.composer.replaceLetter("é", keep = true) { swapped = it }
+    slow.settle()
+    same(swapped, true, "A hold in a slow app swaps its letter")
+    same(slow.text, "café", "and the field has the symbol in place of the letter")
+
+    val moved = Typist().type("n")
+    moved.editor.cutAfterEdit = true
+    moved.composer.type("e")
+    moved.editor.cutAfterEdit = false
+    moved.editor.unanswered = false
+    moved.settle()
+    moved.editor.cursor = 1
+    var failed: Boolean? = null
+    moved.composer.replaceLetter("é", keep = true) { failed = it }
+    moved.settle()
+    same(failed, false, "In a slow app, a letter the cursor has left still stays")
+    same(moved.text, "ne", "and nothing changes")
 }

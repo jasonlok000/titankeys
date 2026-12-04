@@ -606,7 +606,8 @@ class Composer(
             return false
         }
         val ours = expectedSelections.indexOf(updated)
-        if (ours >= 0 && updated == selection && anchor != null && snapshot() == anchor) {
+        // An edit whose text went unread (#201) is confirmed by its cursor alone.
+        if (ours >= 0 && updated == selection && anchor != null && (snapshot() == anchor || !anchor.available)) {
             repeat(ours + 1) { expectedSelections.removeFirst() }
             selectionConfirmed = true
             // The app has every edit now: a waiting word can be decided, or its answer go in, at once (owner, 2026-12-02).
@@ -998,7 +999,7 @@ class Composer(
         val letter = typedKey ?: return done(false)
         typedKey = null
         val anchor = snapshot()
-        if (anchor != letter.after || !anchor.available || anchor.before?.endsWith(letter.text) != true) return done(false)
+        if (!stillAfter(letter, anchor) || !anchor.available || anchor.before?.endsWith(letter.text) != true) return done(false)
         manualWord.edit("\b", null, false)
         if (!edit(EditCause.Backspace, letter.text.length, "")) return done(false)
         automaticSpace = letter.automaticSpace
@@ -1031,7 +1032,21 @@ class Composer(
     fun typedKeyIsLast(): Boolean {
         if (hasPendingInput) return true
         val letter = typedKey ?: return false
-        return snapshot() == letter.after
+        return stillAfter(letter, snapshot())
+    }
+
+    /**
+     * Whether the field is still as [letter]'s key left it, so a hold can swap the letter. In a slow app, as Telegram, the key's
+     * questions can run out of time ([ReadBudget]) before the text after its edit is read, and the hold then did nothing but
+     * vibrate (#201). What went unread doesn't count against the hold: the cursor must be where the key left it, with nothing
+     * selected, what was read must match, and the text before the cursor must end with the key's letter.
+     */
+    private fun stillAfter(letter: TypedKey, now: Snapshot): Boolean {
+        val then = letter.after
+        if (then.available) return now == then
+        return now.available && !now.selected && !then.selected && now.selection == then.selection &&
+            (then.before == null || then.before == now.before) && (then.after == null || then.after == now.after) &&
+            now.before?.endsWith(letter.text) == true
     }
 
     fun symbol(symbol: String) {
@@ -1767,6 +1782,14 @@ class Composer(
             selectionConfirmed = false
             confirmState()
             return false
+        }
+        if (anchor.available && (actualBefore == null || actualAfter == null) && previous.start >= 0 && previous.end >= 0) {
+            // A slow app's answers ran out of the key's time after the edit, but were read before it (#201): the cursor is where
+            // the edit leaves it, and the app's report of it is the keyboard's own, not a move of the user's.
+            remembered.clear()
+            expectSelection(previous, count, text.length)
+            editSnapshot = snapshot()
+            return true
         }
         if (!anchor.available || actualBefore == null || actualAfter == null) {
             // Explicit typing still works in editors without readable context; do not invent a cursor.

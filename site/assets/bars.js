@@ -34,7 +34,7 @@
 
   // Two layers crossfade: each scene draws into a fresh one and fades it in over the last.
   const layers = [0, 1].map(() => { const d = document.createElement("div"); d.className = "bar-layer"; root.appendChild(d); return d; });
-  let front = 0, current = "", run = 0;
+  let front = 0, current = "", run = 0, hit = null;
 
   const svg = (h = 88) => el("svg", { viewBox: `0 0 1076 ${h}`, width: "100%", preserveAspectRatio: "xMidYMax meet", "aria-hidden": "true" });
   const bg = (s, h = 88) => el("rect", { width: 1076, height: h, fill: "#000" }, s);
@@ -348,22 +348,35 @@
       bg(s);
       const t = word(s, 538, "Download now", { bold: true });
       const u = el("rect", { x: 538, y: BASE + 10, width: 0, height: 3, fill: ORANGE }, s);
+      // Only the words take a tap (owner, 2026-12-03: the whole strip used to, over the page's own buttons).
+      hit = el("rect", { x: 378, y: 0, width: 320, height: 88, fill: "transparent" }, s);
+      hit.style.cursor = "pointer";
+      hit.addEventListener("click", toGet);
+      showHit();
       await wait(200); if (!alive()) return;
       u.style.transition = "x .5s, width .5s"; u.setAttribute("x", 418); u.setAttribute("width", 240);
     },
   };
 
-  // "Download now" on the bar is a real button: a tap on it goes where the page's Download button goes.
-  root.addEventListener("click", () => {
-    if (current !== "download") return;
+  // "Download now" on the bar is a real button: a tap on its words goes where the page's Download button goes, the steps to get
+  // it. It takes taps only while its part of the page is on screen: past it, the bar stays drawn but the steps' own buttons under
+  // it get the taps. Scrolled to by hand, so a second tap works even when the address already ends in #get.
+  function toGet() {
     const link = document.querySelector(".hero .actions .button");
-    if (link) location.href = link.href;
-  });
+    const target = link && document.querySelector(link.getAttribute("href"));
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth" });
+    history.replaceState(null, "", link.getAttribute("href"));
+  }
+  const showHit = () => {
+    if (!hit) return;
+    const cta = sections.find(s => s.dataset.bar === "download");
+    hit.style.pointerEvents = cta && (seen.get(cta) || 0) > innerHeight / 4 ? "auto" : "none";
+  };
   const show = name => {
     if (name === current || !scenes[name]) return;
     current = name;
-    root.style.pointerEvents = name === "download" ? "auto" : "none";
-    root.style.cursor = name === "download" ? "pointer" : "";
+    if (hit) { hit.remove(); hit = null; }
     const id = ++run, alive = () => id === run;
     const next = layers[1 - front], old = layers[front];
     next.replaceChildren();
@@ -380,7 +393,8 @@
     for (const e of entries) seen.set(e.target, e.intersectionRect.height);
     const best = [...seen].sort((a, b) => b[1] - a[1])[0];
     if (best && best[1] > 0) show(best[0].dataset.bar);
-  }, { threshold: [0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1] });
+    showHit();
+  },{ threshold: [0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1] });
   sections.forEach(s => io.observe(s));
   show("hero");
 })();

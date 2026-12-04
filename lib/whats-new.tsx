@@ -4,6 +4,7 @@ import { titanToolsText } from "./titantools";
 import { arrowOutward, chevronRight, close } from "ink/icons";
 import { NEW_SETTINGS } from "./new-settings";
 import { notesSince, releaseNotesURL, versionWithDate } from "./release-notes";
+import { GO, goURL } from "./go";
 import { dateText, datedVersion, noteLine, wrapWords } from "./release-notes-format";
 import { CREAM, useAccent } from "./brand";
 import { Note } from "./note";
@@ -91,5 +92,6 @@ export function WhatsNew({ version, from, onClose, fresh = [] }: { version: stri
         onPress={() => navigate(NEW_SETTINGS[id].open as never)} />)}
     </Section>}
     <Row title="Full release notes" endIcon={arrowOutward} onPress={() => void openURL(releaseNotesURL(version))} />
+    {GO.whatsNew.map(link => <Row key={link.id} title={link.label} endIcon={arrowOutward} onPress={() => void openURL(goURL(link.id))} />)}
   </Screen>;
 }

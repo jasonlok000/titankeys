@@ -75,10 +75,21 @@ internal object Feed {
         if (feed["version"] != 1.0) throw Invalid("Unknown feed version")
         val issued = time(feed.text("issued"))
         val list = feed.list("entries")
+        val skipped = mutableListOf<String>()
         if (list.size > MAX_ENTRIES) throw Invalid("Too many entries")
-        val entries = list.map { entry(it as? Map<String, Any?> ?: throw Invalid("An entry is not an object")) }
+        // An entry this version can't read (a newer feed's kind of action, page or build) is skipped, not the whole feed, so a
+        // later version's news never blanks an older app's (owner, 2026-12-03, ahead of 3.1's notifications). The signing tool
+        // still refuses a bad entry, so what's skipped here is only what a newer app reads.
+        val entries = list.mapNotNull { item ->
+            try {
+                entry(item as? Map<String, Any?> ?: throw Invalid("An entry is not an object"))
+            } catch (error: Invalid) {
+                skipped += error.message ?: "an entry"
+                null
+            }
+        }
         if (entries.map { it.id }.toSet().size != entries.size) throw Invalid("Two entries have the same id")
-        Contents(issued, entries, latest(feed.objectOrNull("latest")))
+        Contents(issued, entries, latest(feed.objectOrNull("latest"), skipped)).also { lastSkipped = skipped }
     } catch (error: Json.Error) {
         throw Invalid(error.message ?: "The feed is not valid")
     }
@@ -110,20 +121,30 @@ internal object Feed {
 
     /** The "latest" block: `{"play": {"version": "3.0.4"}, "github": {"version": "3.0.4", "url": "https://..."}}`. */
     @Suppress("UNCHECKED_CAST")
-    private fun latest(map: Map<String, Any?>?): Map<String, Latest> {
+    private fun latest(map: Map<String, Any?>?, skipped: MutableList<String>): Map<String, Latest> {
         if (map == null) return emptyMap()
-        return map.entries.associate { (build, value) ->
-            if (build !in BUILDS) throw Invalid("latest has an unknown build: $build")
-            val item = value as? Map<String, Any?> ?: throw Invalid("latest.$build must be an object")
-            val version = item.text("version")
-            if (!VERSION.matches(version)) throw Invalid("Bad latest version for $build")
-            val critical = item["critical"]?.let { it as? Boolean ?: throw Invalid("latest.$build.critical must be true or false") } ?: false
-            val url = item.textOrNull("url")
-            if (url != null && (!url.startsWith("https://") || url.length > 500 || url.any { it <= ' ' }))
-                throw Invalid("latest.$build.url must be an https link")
-            build to Latest(version, critical, url)
-        }
+        // A build this version doesn't know, or one it can't read, is left out, like an entry it can't read.
+        return map.entries.mapNotNull { (build, value) ->
+            try { latestItem(build, value) } catch (error: Invalid) { skipped += error.message ?: "latest.$build"; null }
+        }.toMap()
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun latestItem(build: String, value: Any?): Pair<String, Latest> {
+        if (build !in BUILDS) throw Invalid("latest has an unknown build: $build")
+        val item = value as? Map<String, Any?> ?: throw Invalid("latest.$build must be an object")
+        val version = item.text("version")
+        if (!VERSION.matches(version)) throw Invalid("Bad latest version for $build")
+        val critical = item["critical"]?.let { it as? Boolean ?: throw Invalid("latest.$build.critical must be true or false") } ?: false
+        val url = item.textOrNull("url")
+        if (url != null && (!url.startsWith("https://") || url.length > 500 || url.any { it <= ' ' }))
+            throw Invalid("latest.$build.url must be an https link")
+        return build to Latest(version, critical, url)
+    }
+
+    /** What the last [read] left out, for the debug log and the checks. */
+    @Volatile var lastSkipped: List<String> = emptyList()
+        private set
 
     /** The newest version for [build] when it's newer than [version], else null: the app is up to date, or the feed has none. */
     fun newer(contents: Contents, version: String, build: String): Latest? =

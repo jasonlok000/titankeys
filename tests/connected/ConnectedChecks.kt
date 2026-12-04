@@ -130,7 +130,10 @@ private fun latest() {
     for (bad in listOf(""""latest":{"store":{"version":"3.0.5"}}""", """"latest":{"github":{"version":"three"}}""",
         """"latest":{"github":{"version":"3.0.5","url":"http://x"}}""", """"latest":{"github":{"version":"3.0.5","critical":"yes"}}""",
         """"latest":{"github":"3.0.5"}"""))
-        fails("A bad latest block must make the feed fail: $bad") { Feed.read(feed(ENTRY).dropLast(1) + ",$bad}") }
+        same(Feed.read(feed(ENTRY).dropLast(1) + ",$bad}").latest, emptyMap<String, Feed.Latest>(),
+            "A latest build this version can't read is left out, and the feed still reads: $bad")
+    val mixed = Feed.read(feed(ENTRY).dropLast(1) + ""","latest":{"store":{"version":"3.0.5"},"github":{"version":"3.0.5"}}}""")
+    same(mixed.latest.keys, setOf("github"), "An unknown build next to a known one leaves only the known one")
 }
 
 private fun feedRules() {
@@ -158,9 +161,14 @@ private fun feedRules() {
         ENTRY.replace("\"2.0.0\"", "\"two\""),
         ENTRY.replace("Get it on GitHub.", "x".repeat(601)),
         ENTRY.replace("2026-11-01T00:00:00Z", "soon"),
-        "$ENTRY,$ENTRY",
     )
-    for (text in bad) fails("A bad entry must make the feed fail: $text") { Feed.read(feed(text)) }
+    // An entry this version can't read is skipped, and the rest of the feed still reads (owner, 2026-12-03).
+    for (text in bad) {
+        val read = Feed.read(feed("$text,${ENTRY.replace("\"v2-1\"", "\"good\"")}"))
+        same(read.entries.map { it.id }, listOf("good"), "A bad entry is skipped, the good one kept: $text")
+        must(Feed.lastSkipped.size == 1, "The skipped entry is noted: $text")
+    }
+    fails("Two entries with the same id still make the feed fail") { Feed.read(feed("$ENTRY,$ENTRY")) }
     fails("A feed of another version must fail") { Feed.read(feed(ENTRY).replace("\"version\":1", "\"version\":2")) }
     latest()
     // An envelope signed by another key, or changed after signing, fails whole.

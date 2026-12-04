@@ -106,6 +106,7 @@ object Announcements {
                 val text = Json.parse(envelope).let { (it as Map<*, *>)["feed"] as String }
                 preferences.edit().putString(FEED, text).putLong(ISSUED, feed.issued).apply()
                 Log.d(TAG, "Feed verified: ${feed.entries.size} entries")
+                if (Feed.lastSkipped.isNotEmpty()) Log.w(TAG, "Skipped what this version can't read: ${Feed.lastSkipped.joinToString("; ")}")
             }
         } catch (error: Exception) {
             // A feed that fails its signature or its checks is thrown away whole, and the one kept before stays.

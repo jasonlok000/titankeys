@@ -1,9 +1,9 @@
 {
  "_note": "Where each go/ code leads now (owner, 2026-12-03). The app and News cards know only the codes; change a target here and publish the site. \"<code>@<version>\" gives one app version its own target.",
- "wn-reddit": "https://www.reddit.com/r/unihertz/comments/1y4e6cg/",
- "wn-facebook": "https://everyones-niche.com/titankeys/",
- "test-reddit": "https://www.reddit.com/r/unihertz/comments/1y4e6cg/",
+ "wn-reddit": "https://www.reddit.com/r/unihertz/comments/1ycoxhg/",
+ "wn-facebook": "https://www.facebook.com/share/p/1F6hZUWd6E/",
+ "test-reddit": "https://www.reddit.com/r/unihertz/comments/1ycoxhg/",
  "test": "https://everyones-niche.com/titankeys/test/",
- "gh-reddit": "https://www.reddit.com/r/unihertz/comments/1y4e6cg/",
- "gh-facebook": "https://everyones-niche.com/titankeys/"
+ "gh-reddit": "https://www.reddit.com/r/unihertz/comments/1ycoxhg/",
+ "gh-facebook": "https://www.facebook.com/share/p/1F6hZUWd6E/"
 }

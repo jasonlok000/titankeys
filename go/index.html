@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>TitanKeys</title>
+<meta name="theme-color" content="#EF804E">
+<!-- go/?to=<code>&v=<app version>: sends the visit on to where links.json says the code leads now (owner, 2026-12-03). Counts one view with the
+     code as its source, like site/visit.js: no cookie, no identifier, daily totals only. -->
+</head>
+<body style="font-family: system-ui, sans-serif; background: #1b1b1b; color: #f4ecdf; padding: 24px">
+<p id="say">Opening…</p>
+<script>
+(async () => {
+  const query = new URLSearchParams(location.search);
+  const code = (query.get("to") || "").toLowerCase();
+  // The app's version, when the link gives one: the table can send one version elsewhere ("wn-reddit@3.0.4").
+  const version = /^[0-9][0-9.]{0,15}$/.test(query.get("v") || "") ? query.get("v") : "";
+  const home = "https://everyones-niche.com/titankeys/";
+  let target = home;
+  try {
+    const links = await (await fetch("links.json", { cache: "no-store" })).json();
+    const pick = [version && `${code}@${version}`, code].find(key => key && typeof links[key] === "string" && links[key].startsWith("https://"));
+    if (/^[a-z0-9-]{1,40}$/.test(code) && pick) target = links[pick];
+  } catch {}
+  if (/(^|\.)everyones-niche\.com$/.test(location.hostname) && /^[a-z0-9-]{1,40}$/.test(code)) {
+    const url = `https://titankeys-support.everyones-niche.workers.dev/v1/visit?e=view&p=${encodeURIComponent(location.pathname)}&s=${encodeURIComponent(code)}`;
+    try { navigator.sendBeacon(url) || fetch(url, { method: "POST", mode: "no-cors", keepalive: true }); } catch {}
+  }
+  document.getElementById("say").innerHTML = `Opening… <a href="${target}" style="color:#EF804E">Tap here</a> if nothing happens.`;
+  location.replace(target);
+})();
+</script>
+</body>
+</html>

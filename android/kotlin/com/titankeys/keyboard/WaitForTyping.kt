@@ -39,6 +39,26 @@ object WaitForTyping {
     fun waitsForLauncher(onHome: Boolean, editing: Boolean, restarting: Boolean, exact: Boolean, upOnHome: Boolean): Boolean =
         onHome && editing && !restarting && !exact && !upOnHome
 
+    /**
+     * Whether a launcher's box is for writing, not its home search (#200). Kybd Launcher answers notifications in a box of its
+     * own, which never asks for the keyboard, so the wait for the launcher (#181) kept TitanKeys hidden there. A box with a Send
+     * action, sentence capitals or several lines is for writing: it's no home screen, and TitanKeys shows as in any app. A search
+     * box (Smart Launcher's: plain text, Search action) stays the home screen's. [inputType] and [imeOptions] are EditorInfo's.
+     */
+    fun writingBox(inputType: Int, imeOptions: Int): Boolean {
+        if (inputType and TYPE_MASK_CLASS != TYPE_CLASS_TEXT) return false
+        return imeOptions and IME_MASK_ACTION == IME_ACTION_SEND ||
+            inputType and (TYPE_TEXT_FLAG_CAP_SENTENCES or TYPE_TEXT_FLAG_MULTI_LINE) != 0
+    }
+
+    // From android.text.InputType and android.view.inputmethod.EditorInfo, so that this can be tested without Android.
+    private const val TYPE_MASK_CLASS = 0x0000000f
+    private const val TYPE_CLASS_TEXT = 0x00000001
+    private const val TYPE_TEXT_FLAG_CAP_SENTENCES = 0x00004000
+    private const val TYPE_TEXT_FLAG_MULTI_LINE = 0x00020000
+    private const val IME_MASK_ACTION = 0x000000ff
+    private const val IME_ACTION_SEND = 4
+
     /** What a request to show the keyboard does to a box that waits. */
     enum class AfterShow {
         /** It keeps waiting: the request isn't you, or the launcher, asking. */

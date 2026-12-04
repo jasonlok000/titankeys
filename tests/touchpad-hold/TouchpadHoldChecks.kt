@@ -20,6 +20,7 @@ fun main() {
     theHomeScreenKeepsItsShortcuts()
     aWaitingBoxWaitsForYou()
     aHomeBoxWaitsForItsLauncher()
+    aLauncherReplyBoxIsNoHomeSearch()
     keysPressedAsABoxOpensGoIn()
     launcherLettersTakenOver()
     theSameBoxStartingAgainIsNoNewBox()
@@ -280,6 +281,18 @@ private fun aHomeBoxWaitsForItsLauncher() {
     // shortcuts there (#148).
     same(TouchpadHold.wanted(settingOn = true, editing = false, overlayUp = true, backServiceOn = true, homeFree = true), false,
         "With its shortcuts kept, the home screen's waiting box keeps the status off")
+}
+
+/** #200: a launcher's box for writing, as Kybd Launcher's reply to a notification, is no home search: it never waits for the launcher. */
+private fun aLauncherReplyBoxIsNoHomeSearch() {
+    same(WaitForTyping.writingBox(inputType = 0x4001, imeOptions = 4), true,
+        "Kybd Launcher's reply (text with sentence capitals, Send) is for writing")
+    same(WaitForTyping.writingBox(inputType = 0x1, imeOptions = 0x10000004), true, "A Send action alone is for writing")
+    same(WaitForTyping.writingBox(inputType = 0x20001, imeOptions = 6), true, "and so are several lines")
+    same(WaitForTyping.writingBox(inputType = 0x1, imeOptions = 3), false, "Smart Launcher's search (plain text, Search) stays the home screen's (#181)")
+    same(WaitForTyping.writingBox(inputType = 0x1, imeOptions = 2), false, "and so does a Go box")
+    same(WaitForTyping.writingBox(inputType = 0x1, imeOptions = 0), false, "and a plain box with no action")
+    same(WaitForTyping.writingBox(inputType = 0x4002, imeOptions = 4), false, "A number box is no text, whatever its flags")
 }
 
 /**

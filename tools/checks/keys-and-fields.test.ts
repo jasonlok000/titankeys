@@ -95,7 +95,7 @@ test("#181: a home screen's box is no box until the launcher asks for the keyboa
   const start = body("override fun onStartInput(info: EditorInfo, restarting: Boolean)");
   expect(start).toContain("waitingForLauncher = WaitForTyping.waitsForLauncher(onHome, editing, restarting, exact, upOnHome)");
   // Only TitanKeys up on the home screen already counts as the launcher having asked, read before onHome changes.
-  expect(start.indexOf("val upOnHome = onHome && keyboardUp")).toBeLessThan(start.indexOf("onHome = info.packageName"));
+  expect(start.indexOf("val upOnHome = onHome && keyboardUp")).toBeLessThan(start.indexOf("onHome = launcherBox"));
   // Its keys go on to the launcher, down and up, and Smart Launcher's keys aren't taken for the keyboard meanwhile.
   expect(ime).toContain("if (!editing || waitingForLauncher || keyCode == KeyEvent.KEYCODE_BACK) {\n            if (keyCode == KeyEvent.KEYCODE_SYM)");
   expect(ime).toContain("if (!editing || waitingForLauncher || keyCode == KeyEvent.KEYCODE_BACK) {\n            val heldRelease");
@@ -204,7 +204,11 @@ test("#134 and #148: the settings, their defaults and where they show", () => {
 
 test("#148: the home screen lets go with no field, and the hold is back with the next app", () => {
   const start = body("override fun onStartInput(info: EditorInfo, restarting: Boolean)");
-  expect(start).toContain("onHome = info.packageName != null && info.packageName == launcherPackage()");
+  expect(start).toContain("val launcherBox = info.packageName != null && info.packageName == launcherPackage() &&");
+  // #200: a launcher's box for writing (Kybd Launcher's notification reply) is no home screen.
+  expect(start).toContain("!WaitForTyping.writingBox(info.inputType, info.imeOptions)");
+  expect(start).toContain("onHome = launcherBox");
+  expect(start).toContain("inLauncher = editing && TypingSettings.launcherHidesBar(this) && launcherBox");
   // Each start puts the overlay and the hold where the app in front needs them.
   expect(start.indexOf("onHome =")).toBeLessThan(start.indexOf("updateOverlay(raise = editing)"));
   expect(start.indexOf("onHome =")).toBeLessThan(start.lastIndexOf("updateHold()"));

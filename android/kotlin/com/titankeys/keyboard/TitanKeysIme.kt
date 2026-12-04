@@ -2178,7 +2178,10 @@ class TitanKeysIme : InputMethodService() {
         val keyboardUp = window.window?.decorView?.windowVisibility == View.VISIBLE ||
             lastUp.again(info.packageName, info.fieldId, SystemClock.uptimeMillis())
         val upOnHome = onHome && keyboardUp
-        onHome = info.packageName != null && info.packageName == launcherPackage()
+        // A launcher's box for writing, as Kybd Launcher's reply to a notification, is no home screen: it shows as in any app (#200).
+        val launcherBox = info.packageName != null && info.packageName == launcherPackage() &&
+            !WaitForTyping.writingBox(info.inputType, info.imeOptions)
+        onHome = launcherBox
         // A new box can wait for a key or a tap, as after Back (#134), and an empty home search always does (#148).
         val forTyping = WaitForTyping.waits(TypingSettings.waitForTyping(this),
             onHome && TypingSettings.launcherHidesBar(this) && info.initialSelStart <= 0 && info.initialSelEnd <= 0,
@@ -2212,10 +2215,10 @@ class TitanKeysIme : InputMethodService() {
         // Every field gets a start line with its app; only ones whose typing may be recorded get a session (RawLog.start).
         rawLog = if (editing) RawLog.start(this, info, restarting, textAllowed = !exact && !ownSettings) else null
         composer.log = rawLog
-        inLauncher = editing && TypingSettings.launcherHidesBar(this) && info.packageName == launcherPackage()
+        inLauncher = editing && TypingSettings.launcherHidesBar(this) && launcherBox
         barHidden = info.packageName in TypingSettings.hiddenBarApps(this)
         launcherFieldHasText = inLauncher && info.initialSelStart > 0
-        homeSearch = editing && info.packageName == launcherPackage() && info.initialSelStart <= 0
+        homeSearch = editing && launcherBox && info.initialSelStart <= 0
         contact.releaseKeys()
         clearSettlements()
         modifiers.fieldStarted(restarting, editing, samePosition)

@@ -1,5 +1,7 @@
 {
  "_note": "Where each go/ code leads now (owner, 2026-12-03). The app and News cards know only the codes; change a target here and publish the site. \"<code>@<version>\" gives one app version its own target.",
  "wn-reddit": "https://www.reddit.com/r/unihertz/comments/1y4e6cg/",
- "wn-facebook": "https://everyones-niche.com/titankeys/"
+ "wn-facebook": "https://everyones-niche.com/titankeys/",
+ "test-reddit": "https://www.reddit.com/r/unihertz/comments/1y4e6cg/",
+ "test": "https://everyones-niche.com/titankeys/test/"
 }

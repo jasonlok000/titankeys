@@ -12,10 +12,10 @@ export const GO_BASE = "https://everyones-niche.com/titankeys/go/";
 export const goURL = (id: string, version: string) =>
   `${GO_BASE}?to=${encodeURIComponent(id)}&v=${encodeURIComponent(version)}`;
 
-/** The rows at the end of What's new, under Full release notes. F's words (2026-12-03). */
+/** The rows at the end of What's new, under Full release notes. The owner's words (2026-12-03). */
 export const GO = {
   whatsNew: [
-    { id: "wn-reddit", label: "Say what's next on Reddit" },
-    { id: "wn-facebook", label: "Say what's next on Facebook" },
+    { id: "wn-reddit", label: "Tell me what's next on Reddit" },
+    { id: "wn-facebook", label: "Tell me what's next on Facebook" },
   ],
 } as const;

@@ -344,23 +344,35 @@
       }
     },
 
-    async download(s, alive) {
-      bg(s);
-      const t = word(s, 538, "Download now", { bold: true });
-      const u = el("rect", { x: 538, y: BASE + 10, width: 0, height: 3, fill: ORANGE }, s);
-      // Only the words take a tap (owner, 2026-12-03: the whole strip used to, over the page's own buttons).
-      hit = el("rect", { x: 378, y: 0, width: 320, height: 88, fill: "transparent" }, s);
-      hit.style.cursor = "pointer";
-      hit.addEventListener("click", toGet);
-      showHit();
-      await wait(200); if (!alive()) return;
-      u.style.transition = "x .5s, width .5s"; u.setAttribute("x", 418); u.setAttribute("width", 240);
-    },
+    download(s, alive) { return downloadBar(s, alive, "Download TitanKeys", toGet); },
+    tools(s, alive) { return downloadBar(s, alive, "Download TitanTools", toTools, true); },
   };
 
-  // "Download now" on the bar is a real button: a tap on its words goes where the page's Download button goes, the steps to get
-  // it. It takes taps only while its part of the page is on screen: past it, the bar stays drawn but the steps' own buttons under
-  // it get the taps. Scrolled to by hand, so a second tap works even when the address already ends in #get.
+  // The download bars are real buttons (owner, 2026-12-03): "Download TitanKeys" under the page's closing part goes where the page's
+  // Download button goes, the steps to get it from Play; "Download TitanTools" under TitanTools downloads its APK straight away,
+  // through the page's own APK button so the visit counts it. Only the words take a tap, and only while their part of the page
+  // fills a good share of the screen: past it, the bar stays drawn but the buttons under it get the taps.
+  // TitanTools' bar wears its icon (owner, 2026-12-03: "different enough"): cream over a faint grid, the words in its near-black.
+  async function downloadBar(s, alive, label, go, tools = false) {
+    if (tools) {
+      el("rect", { width: 1076, height: 88, fill: "#FFF1E6" }, s);
+      let grid = "";
+      for (let x = 22; x < 1076; x += 44) grid += `M${x},0 V88 `;
+      for (let y = 0; y <= 88; y += 44) grid += `M0,${y} H1076 `;
+      el("path", { d: grid, stroke: "#E8D9CB", "stroke-width": 2 }, s);
+    } else bg(s);
+    const t = word(s, 538, label, { bold: true, fill: tools ? "#160A04" : CREAM });
+    let width = 360;
+    try { width = t.getComputedTextLength() || width; } catch (e) {}
+    const u = el("rect", { x: 538, y: BASE + 10, width: 0, height: 3, fill: ORANGE }, s);
+    hit = el("rect", { x: 538 - width / 2 - 40, y: 0, width: width + 80, height: 88, fill: "transparent" }, s);
+    hit.style.cursor = "pointer";
+    hit.addEventListener("click", go);
+    showHit();
+    await wait(200); if (!alive()) return;
+    u.style.transition = "x .5s, width .5s"; u.setAttribute("x", 538 - width / 2); u.setAttribute("width", width);
+  }
+  // Scrolled to by hand, so a second tap works even when the address already ends in #get.
   function toGet() {
     const link = document.querySelector(".hero .actions .button");
     const target = link && document.querySelector(link.getAttribute("href"));
@@ -368,10 +380,14 @@
     target.scrollIntoView({ behavior: "smooth" });
     history.replaceState(null, "", link.getAttribute("href"));
   }
+  function toTools() {
+    const link = document.querySelector('#tools a[data-visit="tools"]');
+    if (link) link.click();
+  }
   const showHit = () => {
     if (!hit) return;
-    const cta = sections.find(s => s.dataset.bar === "download");
-    hit.style.pointerEvents = cta && (seen.get(cta) || 0) > innerHeight / 4 ? "auto" : "none";
+    const part = sections.find(s => s.dataset.bar === current);
+    hit.style.pointerEvents = part && (seen.get(part) || 0) > innerHeight / 4 ? "auto" : "none";
   };
   const show = name => {
     if (name === current || !scenes[name]) return;

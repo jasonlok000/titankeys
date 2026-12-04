@@ -345,23 +345,16 @@
     },
 
     download(s, alive) { return downloadBar(s, alive, "Download TitanKeys", toGet); },
-    tools(s, alive) { return downloadBar(s, alive, "Download TitanTools", toTools, true); },
+    tools(s, alive) { return downloadBar(s, alive, "Download TitanTools", toTools); },
   };
 
   // The download bars are real buttons (owner, 2026-12-03): "Download TitanKeys" under the page's closing part goes where the page's
   // Download button goes, the steps to get it from Play; "Download TitanTools" under TitanTools downloads its APK straight away,
   // through the page's own APK button so the visit counts it. Only the words take a tap, and only while their part of the page
   // fills a good share of the screen: past it, the bar stays drawn but the buttons under it get the taps.
-  // TitanTools' bar wears its icon (owner, 2026-12-03: "different enough"): cream over a faint grid, the words in its near-black.
-  async function downloadBar(s, alive, label, go, tools = false) {
-    if (tools) {
-      el("rect", { width: 1076, height: 88, fill: "#FFF1E6" }, s);
-      let grid = "";
-      for (let x = 22; x < 1076; x += 44) grid += `M${x},0 V88 `;
-      for (let y = 0; y <= 88; y += 44) grid += `M0,${y} H1076 `;
-      el("path", { d: grid, stroke: "#E8D9CB", "stroke-width": 2 }, s);
-    } else bg(s);
-    const t = word(s, 538, label, { bold: true, fill: tools ? "#160A04" : CREAM });
+  async function downloadBar(s, alive, label, go) {
+    bg(s);
+    const t = word(s, 538, label, { bold: true });
     let width = 360;
     try { width = t.getComputedTextLength() || width; } catch (e) {}
     const u = el("rect", { x: 538, y: BASE + 10, width: 0, height: 3, fill: ORANGE }, s);

@@ -1,6 +1,6 @@
 # 3.0.4
 
-> TitanTools, lots of fixes, and some optimizations.
+> Works great with the new TitanTools app, plus lots of fixes and smoother typing.
 
 ## New in 3.0.4
 

@@ -1,60 +1,45 @@
 {
   "entries": [
     {
-      "id": "release-3-0-3-play",
-      "title": "TitanKeys 3.0.3 is out",
-      "text": "Sym can stay open, pick your accent colour, and a switch for each gesture. Auto-updates off? Update it in Play.",
+      "id": "release-3-0-4-play",
+      "title": "TitanKeys 3.0.4 is out",
+      "text": "Works great with the new TitanTools app, plus lots of fixes and smoother typing.",
       "action": {
         "label": "Open Play",
         "url": "https://play.google.com/store/apps/details?id=com.titankeys"
       },
-      "from": "2026-12-03T04:42:45Z",
-      "until": "2027-01-02T04:42:45Z",
-      "maxVersion": "3.0.2",
+      "from": "2026-12-04T14:00:00Z",
+      "until": "2027-01-03T14:00:00Z",
+      "maxVersion": "3.0.3",
       "builds": [
         "play"
       ],
       "notify": true
     },
     {
-      "id": "release-3-0-3-github",
-      "title": "TitanKeys 3.0.3 is out",
-      "text": "Sym can stay open, pick your accent colour, and a switch for each gesture. Get it from Google Play and updates come by themselves.",
+      "id": "release-3-0-4-github",
+      "title": "TitanKeys 3.0.4 is out",
+      "text": "Works great with the new TitanTools app, plus lots of fixes and smoother typing. Get it from Google Play and updates come by themselves.",
       "action": {
         "label": "How to get it",
         "url": "https://everyones-niche.com/titankeys/#get"
       },
-      "from": "2026-12-03T04:42:45Z",
-      "until": "2027-01-02T04:42:45Z",
-      "maxVersion": "3.0.2",
+      "from": "2026-12-04T14:00:00Z",
+      "until": "2027-01-03T14:00:00Z",
+      "maxVersion": "3.0.3",
       "builds": [
         "github"
-      ],
-      "notify": true
-    },
-    {
-      "id": "test-2026-11-10",
-      "title": "Test news",
-      "text": "Just testing the news feed. Only TitanKeys Debug sees this. Snooze and Don't show again work like the real thing.",
-      "action": {
-        "label": "Privacy policy",
-        "url": "https://jasonlok000.github.io/titankeys/privacy/"
-      },
-      "from": "2026-11-10T00:00:00Z",
-      "until": "2027-01-31T00:00:00Z",
-      "builds": [
-        "debug"
       ],
       "notify": true
     }
   ],
   "latest": {
     "github": {
-      "version": "3.0.3",
-      "url": "https://github.com/jasonlok000/titankeys/releases/tag/v3.0.3"
+      "version": "3.0.4",
+      "url": "https://github.com/jasonlok000/titankeys/releases/tag/v3.0.4"
     },
     "play": {
-      "version": "3.0.3"
+      "version": "3.0.4"
     }
   }
 }

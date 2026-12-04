@@ -5,13 +5,17 @@
  */
 export const GO_BASE = "https://everyones-niche.com/titankeys/go/";
 
-/** The address for [id]: the go page reads the table and sends the visit on. */
-export const goURL = (id: string) => `${GO_BASE}?to=${encodeURIComponent(id)}`;
+/**
+ * The address for [id] from app [version]: the go page reads the table and sends the visit on. The table can give one version
+ * its own target ("wn-reddit@3.0.4"), else the code's own ("wn-reddit").
+ */
+export const goURL = (id: string, version: string) =>
+  `${GO_BASE}?to=${encodeURIComponent(id)}&v=${encodeURIComponent(version)}`;
 
-/** The rows at the end of What's new, under Full release notes. F: draft words. */
+/** The rows at the end of What's new, under Full release notes. F's words (2026-12-03). */
 export const GO = {
   whatsNew: [
-    { id: "wn-reddit", label: "Tell us what's next on Reddit" },
-    { id: "wn-facebook", label: "Join us on Facebook" },
+    { id: "wn-reddit", label: "Say what's next on Reddit" },
+    { id: "wn-facebook", label: "Say what's next on Facebook" },
   ],
 } as const;

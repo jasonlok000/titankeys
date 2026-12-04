@@ -92,6 +92,6 @@ export function WhatsNew({ version, from, onClose, fresh = [] }: { version: stri
         onPress={() => navigate(NEW_SETTINGS[id].open as never)} />)}
     </Section>}
     <Row title="Full release notes" endIcon={arrowOutward} onPress={() => void openURL(releaseNotesURL(version))} />
-    {GO.whatsNew.map(link => <Row key={link.id} title={link.label} endIcon={arrowOutward} onPress={() => void openURL(goURL(link.id))} />)}
+    {GO.whatsNew.map(link => <Row key={link.id} title={link.label} endIcon={arrowOutward} onPress={() => void openURL(goURL(link.id, version))} />)}
   </Screen>;
 }

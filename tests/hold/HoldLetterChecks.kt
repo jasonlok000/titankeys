@@ -23,6 +23,18 @@ private class FakeEditor : Editor {
     var unanswered = false
     /** The key's time runs out with its edit: the questions before it were answered, the ones after it aren't. */
     var cutAfterEdit = false
+    /** With [cutAfterEdit], how many questions after the edit are still answered before the time runs out. */
+    var answersAfterEdit = 0
+    private var answersLeft = Int.MAX_VALUE
+    private fun answered(): Boolean {
+        if (unanswered) return false
+        if (answersLeft == 0) {
+            unanswered = true
+            return false
+        }
+        if (answersLeft != Int.MAX_VALUE) answersLeft--
+        return true
+    }
     private var reported = 0
     private val at get() = cursor ?: text.length
 
@@ -33,12 +45,17 @@ private class FakeEditor : Editor {
 
     override fun identity() = Editor.Identity(owner, "test", 1)
     override fun state(result: (Editor.State?) -> Unit) = result(Editor.State(text.take(at), text.drop(at), at, at))
-    override fun before() = if (unanswered) null else text.take(at)
-    override fun after() = if (unanswered) null else text.drop(at)
+    override fun before() = if (!answered()) null else text.take(at)
+    override fun after() = if (!answered()) null else text.drop(at)
+    /** The next key starts with its own time again. */
+    fun answerAll() {
+        unanswered = false
+        answersLeft = Int.MAX_VALUE
+    }
     override fun enter(press: EnterKey.Press) = Editor.Enter.Newline
     override fun replace(count: Int, text: String, after: Int): Boolean {
         this.text = this.text.dropLast(count) + text
-        if (cutAfterEdit) unanswered = true
+        if (cutAfterEdit) answersLeft = answersAfterEdit
         report()
         return true
     }
@@ -132,6 +149,7 @@ fun main() {
     exactTyping()
     aClosedFieldIsLetGo()
     accentRowPicks()
+    everyPointTelegramStops()
     aSlowAppStillSwaps()
     println("PASS: hold letter checks")
 }
@@ -354,7 +372,7 @@ private fun aSlowAppStillSwaps() {
     slow.editor.cutAfterEdit = true
     slow.composer.type("e")
     slow.editor.cutAfterEdit = false
-    slow.editor.unanswered = false
+    slow.editor.answerAll()
     slow.settle()
     same(slow.composer.typedKeyIsLast(), true, "A slow app's letter still counts as the last thing typed")
     var swapped: Boolean? = null
@@ -367,7 +385,7 @@ private fun aSlowAppStillSwaps() {
     moved.editor.cutAfterEdit = true
     moved.composer.type("e")
     moved.editor.cutAfterEdit = false
-    moved.editor.unanswered = false
+    moved.editor.answerAll()
     moved.settle()
     moved.editor.cursor = 1
     var failed: Boolean? = null
@@ -375,4 +393,26 @@ private fun aSlowAppStillSwaps() {
     moved.settle()
     same(failed, false, "In a slow app, a letter the cursor has left still stays")
     same(moved.text, "ne", "and nothing changes")
+}
+
+/**
+ * #201 as in the report: Telegram's answers ran out at a different point on each key (5 or 6 questions of the usual 11). Every
+ * point after the edit is tried; the hold swaps its letter at each.
+ */
+private fun everyPointTelegramStops() {
+    val failed = mutableListOf<Int>()
+    for (answers in 0..8) {
+        val slow = Typist().type("caf")
+        slow.editor.cutAfterEdit = true
+        slow.editor.answersAfterEdit = answers
+        slow.composer.type("e")
+        slow.editor.cutAfterEdit = false
+        slow.editor.answerAll()
+        slow.settle()
+        var swapped: Boolean? = null
+        slow.composer.replaceLetter("é", keep = true) { swapped = it }
+        slow.settle()
+        if (swapped != true || slow.text != "café") failed += answers
+    }
+    same(failed, emptyList<Int>(), "Holds after Telegram stopped answering this many questions after the edit")
 }

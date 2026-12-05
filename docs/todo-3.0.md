@@ -73,6 +73,7 @@ against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 - **#207 Malay input method** (3.1; Sofea Ilya Najmuddin, Facebook comment, 2026-12-04). None today; Indonesian is the closest and shares most everyday words. Build it like the other data-only input methods from wordfreq's Malay list (CC BY-SA 4.0). Logged only.
 - **#208 Grammar checking across the whole sentence** (3.1; Nhat Pham, Facebook comment, 2026-12-04). Today only the word before Space is corrected. Same comment: autocorrect and swipe-up fill work but could be better; gestures intuitive. Logged only.
 - **#209 Vietnamese problems** (3.1; Nhat Pham, Facebook comment, 2026-12-04). Many problems, details not yet sent; invited to the Beta group. Run through the language protocol (#124) once they arrive. Logged only.
+- **#210 Exact typing: numbers sometimes don't send in PIN fields** (owner, 2026-12-05). Check against #165's number-only path and #176's missing keys; needs the app and time for a repro. Logged only.
 - **Keyboard shows up in Google Maps** (owner, 2026-11-27): not checked yet, the phone's Tailscale was off. Next time it happens: run `.dev/phone-tools/maps-kb.sh <port>` while the keyboard is showing (focus, IME state, show/hide history).
 
 ## 3.0.3 released (2026-11-25, ~12:35 UTC, owner: "Publish 3.0.3 too", ahead of the 8:45 slot)

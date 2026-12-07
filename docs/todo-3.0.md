@@ -79,6 +79,7 @@ against main and the workers' branches. Last checked: 2026-11-16, 01:20.
 - **#213 Double space gives no period, then flick to pick stops** (report d593f3b5, French in Gmail, with video). Recording: one double space outside the zone; fast upward flicks mostly read as swipes, the rest refused as notStraight or tooSlow. Possible link to the calibration's bend of vertical strokes. Logged only.
 - **#199 QWERTZ** comment added: report 9ba69c0b, a German user asks for Y and Z swapped on a QWERTY phone.
 - **#107 Alt in accented languages** (owner, 2026-12-07; replaces the 12-01 "Alt: symbol only, no row"). Alt + key types the symbol and shows the hold row reversed: symbol first, then the accents; a touch swaps. Holds unchanged. Logged only.
+- **#214 Paste on the bar goes away too easily** (owner, 2026-12-07). Today: 60 s, and any key or touchpad touch ends it for good. Options A-D on the issue. Logged only.
 - **Keyboard shows up in Google Maps** (owner, 2026-11-27): not checked yet, the phone's Tailscale was off. Next time it happens: run `.dev/phone-tools/maps-kb.sh <port>` while the keyboard is showing (focus, IME state, show/hide history).
 
 ## 3.0.3 released (2026-11-25, ~12:35 UTC, owner: "Publish 3.0.3 too", ahead of the 8:45 slot)

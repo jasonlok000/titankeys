@@ -56,6 +56,11 @@ internal enum class SetupPart(val title: String, val body: String, val action: S
     Enable("Turn the keyboard on.", "Flip TitanKeys Keyboard on in the list. You'll come straight back.", "Open the keyboard list",
         "Can't see it? Scroll down. Flip its switch, then press OK twice."),
     Choose("Make it your keyboard.", "Pick TitanKeys Keyboard in the list. That's it.", "Pick TitanKeys"),
+    // Android 17 on the Titan 2 Elite (V02.00.09) drops the keyboard's height unless "Use on-screen keyboard" is on, so apps sit
+    // under the bar (Unihertz's aguiSuppressSoftInputWindow, 2026-12-08). Only there: elsewhere it counts as done (PhoneSetup).
+    // F: draft (2026-12-08): all four lines.
+    OnScreenKeyboard("Turn on the on-screen keyboard.", "Flip Use on-screen keyboard on, or apps slide under the bar.",
+        "Open keyboard settings", "It's on the Physical keyboard page. Flip Use on-screen keyboard on."),
     // TitanKeys' own page where Android allows it, or else a list of all apps (PhoneSetup.pages).
     Overlay("Let it sit over other apps.", "Flip TitanKeys Keyboard's switch on. It keeps the touchpad on the keys.", "Open the page",
         "On the whole list? Find TitanKeys Keyboard, open it and flip the switch."),
@@ -2122,7 +2127,8 @@ internal fun blockedChip(step: GuideStep, lesson: String, lessons: Set<GuideLess
         GuideLesson.Typing.name -> when {
             step.chapter in NOT_TYPING -> "That's typing, not deleting. Typing's done."
             GuideLesson.Alt in open -> "That's a letter alone, not with Alt. Hold Alt."
-            GuideLesson.Ctrl in open -> "That's a letter alone, not with fn held. Keep fn down."
+            // F: draft (2026-12-08): F's "That's a letter alone, not with fn held. Keep fn down." ran past the chip's one line (#203).
+            GuideLesson.Ctrl in open -> "That's a letter alone, not with fn. Keep fn held."
             GuideLesson.HoldSymbol in open -> "That's a press, not a hold. Keep the key down."
             GuideLesson.Sym in open -> "That's typing, not Sym. Press Sym first."
             GuideLesson.BarTap in open -> "That's typing, not the bar. Tap the dancing word."

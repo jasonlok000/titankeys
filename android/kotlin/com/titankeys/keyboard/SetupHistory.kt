@@ -3,7 +3,7 @@ package com.titankeys.keyboard
 /** Setup's settings have stable, independent bits in the saved history. */
 internal enum class SetupSetting(val bit: Int) {
     Keyboard(1), DefaultKeyboard(2), Overlay(4), ScrollAssistant(8),
-    Accessibility(16), Sym(32), Fn(64), Contacts(128);
+    Accessibility(16), Sym(32), Fn(64), Contacts(128), OnScreenKeyboard(256);
 
     companion object {
         val mask = entries.fold(0) { bits, setting -> bits or setting.bit }

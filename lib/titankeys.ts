@@ -36,6 +36,11 @@ export type State = {
   android: string;
   enabled: boolean;
   selected: boolean;
+  /**
+   * Android's "Use on-screen keyboard" is on, or doesn't matter here. Android 17 on the Titan drops the keyboard's height without
+   * it, so apps sit under the bar (PhoneSetup.onScreenKeyboard).
+   */
+  onScreenKeyboard: boolean;
   /** Allowed to display over other apps, which keeps the touchpad with TitanKeys above text selection popups. */
   overlay: boolean;
   /** The Titan's Scroll assistant switch is on, which powers the keyboard touchpad. */
@@ -599,12 +604,13 @@ export const cancelPlayground = () => void titankeys("playgroundCancel");
 export const enableKeyboard = () => titankeys("enable");
 export const chooseKeyboard = () => titankeys("choose");
 export const allowOverlay = () => titankeys("overlay");
+export const openOnScreenKeyboard = () => titankeys("onScreenKeyboard");
 export const openScrollAssistant = () => titankeys("scrollAssistant");
 /** Opens TitanTools; false when it isn't installed (#182). */
 export const openTitanTools = async () => String(await titankeys("openTitanTools")) === "true";
 export const allowBack = () => titankeys("backService");
 /** The same system screens, reached specifically from Settings > Setup. */
-export const openSetupStep = (step: "enable" | "choose" | "overlay" | "scrollAssistant" | "backService" | "shortcutKeys") =>
+export const openSetupStep = (step: "enable" | "choose" | "onScreenKeyboard" | "overlay" | "scrollAssistant" | "backService" | "shortcutKeys") =>
   titankeys(step, { fromSetup: true });
 
 export async function setSetupContacts(on: boolean) {

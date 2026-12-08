@@ -1,3 +1,4 @@
+3.0.5	Ready for Android 17.
 3.0.4	TitanTools, lots of fixes, and some optimizations.
 3.0.3	Sym can stay open, pick your accent colour, and a switch for each gesture.
 3.0.2	

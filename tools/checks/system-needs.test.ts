@@ -13,13 +13,31 @@ const settings = read("app/settings/index.tsx");
 const touchpad = read("app/settings/touchpad.tsx");
 
 test("each need opens the exact system screen through the app's own actions", () => {
-  for (const [id, open] of [["enabled", "enableKeyboard"], ["selected", "chooseKeyboard"], ["overlay", "allowOverlay"],
-    ["scrollAssistant", "openScrollAssistant"], ["backService", "allowBack"], ["fnKey", "openShortcutKeys"], ["symKey", "openShortcutKeys"]])
+  for (const [id, open] of [["enabled", "enableKeyboard"], ["selected", "chooseKeyboard"], ["onScreenKeyboard", "openOnScreenKeyboard"],
+    ["overlay", "allowOverlay"], ["scrollAssistant", "openScrollAssistant"], ["backService", "allowBack"], ["fnKey", "openShortcutKeys"],
+    ["symKey", "openShortcutKeys"]])
     expect(needs).toMatch(new RegExp(`${id}: \\{ id: "${id}",[\\s\\S]*?open: ${open} \\}`));
-  // And those actions are PhoneSetup's pages: Android's keyboard list, the overlay page, Accessibility.
+  // And those actions are PhoneSetup's pages: Android's keyboard list, the overlay page, Accessibility, Physical keyboard.
   const setup = read("android/kotlin/com/titankeys/keyboard/PhoneSetup.kt");
-  for (const screen of ["Settings.ACTION_INPUT_METHOD_SETTINGS", "Settings.ACTION_MANAGE_OVERLAY_PERMISSION", "Settings.ACTION_ACCESSIBILITY_SETTINGS"])
+  for (const screen of ["Settings.ACTION_INPUT_METHOD_SETTINGS", "Settings.ACTION_MANAGE_OVERLAY_PERMISSION", "Settings.ACTION_ACCESSIBILITY_SETTINGS",
+    '"android.settings.HARD_KEYBOARD_SETTINGS"'])
     expect(setup).toContain(screen);
+});
+
+// Android 17 on the Titan (V02.00.09) drops the keyboard's height unless "Use on-screen keyboard" is on, so apps sit under the bar
+// (Unihertz's aguiSuppressSoftInputWindow, 2026-12-08). TitanKeys reads it, asks for it in setup, and leads the notices with it.
+test("Use on-screen keyboard: read only, on Android 17 on the Titan, and asked for wherever the keyboard's needs are", () => {
+  const setup = read("android/kotlin/com/titankeys/keyboard/PhoneSetup.kt");
+  expect(setup).toContain("Settings.Secure.getInt(context.contentResolver, SHOW_IME_WITH_HARD_KEYBOARD, 0) != 0");
+  expect(setup).toContain('Build.VERSION.SDK_INT < ANDROID_17 || PhoneChecks.property("ro.agui.touchpad_function") != "yes"');
+  expect(setup).toContain("SetupPart.OnScreenKeyboard -> onScreenKeyboard(context)");
+  expect(needs).toContain("...when(!s.onScreenKeyboard, NEEDS.onScreenKeyboard)");
+  expect(read("app/settings/setup.tsx")).toContain('openSetupStep("onScreenKeyboard")');
+  expect(read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt")).toContain('.put("onScreenKeyboard", PhoneSetup.onScreenKeyboard(activity))');
+  // Setup asks for it right after choosing the keyboard, on the front page, the playground and the guide alike.
+  const steps = read("android/kotlin/com/titankeys/keyboard/GuideSteps.kt");
+  expect(steps.indexOf("    OnScreenKeyboard(")).toBeGreaterThan(steps.indexOf("    Choose("));
+  expect(steps.indexOf("    OnScreenKeyboard(")).toBeLessThan(steps.indexOf("    Overlay("));
 });
 
 test("each feature's own row says what's off, and Notices leads with what stops typing (#174)", () => {

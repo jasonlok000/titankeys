@@ -6,8 +6,8 @@ import { otherPhone } from "../../lib/front";
 import { Note } from "../../lib/note";
 
 /** Accessibility counts as done after "No thanks", as on the front page and in the guide (lib/front.ts, PhoneSetup.missing). */
-const steps = ({ enabled, selected, overlay, scrollAssistant, backService, backDeclined }: State) =>
-  [enabled, selected, overlay, scrollAssistant, backService || backDeclined];
+const steps = ({ enabled, selected, onScreenKeyboard, overlay, scrollAssistant, backService, backDeclined }: State) =>
+  [enabled, selected, onScreenKeyboard, overlay, scrollAssistant, backService || backDeclined];
 
 /** The phone's own settings, which TitanKeys reads but never changes (PhoneChecks.kt). */
 const phoneSteps = ({ symKey, fnKey, outsideSlidingMode }: State) => [symKey, fnKey, outsideSlidingMode.length === 0];
@@ -43,6 +43,8 @@ export default function Setup() {
     <Section title="Steps">
       <Field label="Turn on TitanKeys Keyboard" onPress={() => void openSetupStep("enable")}>{status(settings.enabled)}</Field>
       <Field label="Make TitanKeys your keyboard" onPress={() => void openSetupStep("choose")}>{status(settings.selected)}</Field>
+      {/* Android 17 on the Titan only; elsewhere it reads as on and stays out of the way (PhoneSetup.onScreenKeyboard). */}
+      {!settings.onScreenKeyboard && <Field label="Turn on Use on-screen keyboard" onPress={() => void openSetupStep("onScreenKeyboard")}>{status(false)}</Field>}
       <Field label="Allow display over other apps" onPress={() => void openSetupStep("overlay")}>{status(settings.overlay)}</Field>
       {/* Android may refuse TitanKeys' own page and show its whole list instead (PhoneSetup.open). */}
       {!settings.overlay && settings.overlayOnList && <Note>{overlayListNote}</Note>}

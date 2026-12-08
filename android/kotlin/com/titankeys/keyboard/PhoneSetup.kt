@@ -26,9 +26,23 @@ internal object PhoneSetup {
     /** Phones without the touchpad have no Scroll assistant, so there it counts as on. */
     fun scrollAssistant() = TypingSettings.phoneScrollAssistant()
 
+    /**
+     * Android 17 on the Titan (firmware V02.00.09) throws the keyboard's height away while a hardware keyboard is in use, unless
+     * Android's "Use on-screen keyboard" is on: apps then sit under the bar instead of moving up (Unihertz's
+     * aguiSuppressSoftInputWindow in InputMethodService, 2026-12-08). Read only: TitanKeys never changes it. Earlier Android, and
+     * phones without the Titan's keyboard, count as on.
+     */
+    fun onScreenKeyboard(context: Context) = onScreenKeyboardReading(context) != false
+
+    /** null where the setting doesn't matter: before Android 17, or on another phone. */
+    private fun onScreenKeyboardReading(context: Context): Boolean? =
+        if (Build.VERSION.SDK_INT < ANDROID_17 || PhoneChecks.property("ro.agui.touchpad_function") != "yes") null
+        else Settings.Secure.getInt(context.contentResolver, SHOW_IME_WITH_HARD_KEYBOARD, 0) != 0
+
     fun done(context: Context, part: SetupPart) = when (part) {
         SetupPart.Enable -> enabled(context)
         SetupPart.Choose -> selected(context)
+        SetupPart.OnScreenKeyboard -> onScreenKeyboard(context)
         SetupPart.Overlay -> overlay(context)
         SetupPart.ScrollAssistant -> scrollAssistant()
         SetupPart.Back -> BackService.enabled(context)
@@ -99,6 +113,7 @@ internal object PhoneSetup {
             SetupSetting.Sym -> PhoneChecks.keyCheck(context, PhoneChecks.Key.Sym)?.ok
             SetupSetting.Fn -> PhoneChecks.keyCheck(context, PhoneChecks.Key.Fn)?.ok
             SetupSetting.Contacts -> PhoneNameSource.contactsAllowed(context)
+            SetupSetting.OnScreenKeyboard -> onScreenKeyboardReading(context)
         }
     } catch (_: SecurityException) {
         null
@@ -117,6 +132,7 @@ internal object PhoneSetup {
     fun mask(part: SetupPart) = when (part) {
         SetupPart.Enable -> SetupSetting.Keyboard.bit
         SetupPart.Choose -> SetupSetting.DefaultKeyboard.bit
+        SetupPart.OnScreenKeyboard -> SetupSetting.OnScreenKeyboard.bit
         SetupPart.Overlay -> SetupSetting.Overlay.bit
         SetupPart.ScrollAssistant -> SetupSetting.ScrollAssistant.bit
         SetupPart.Back -> SetupSetting.Accessibility.bit
@@ -159,6 +175,8 @@ internal object PhoneSetup {
     fun pages(context: Context, part: SetupPart): List<Intent> = when (part) {
         SetupPart.Enable -> listOf(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         SetupPart.Choose -> emptyList()
+        // The Physical keyboard page, where the switch is; Android's keyboard list where a phone has no such page.
+        SetupPart.OnScreenKeyboard -> listOf(Intent(HARD_KEYBOARD_SETTINGS), Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         // Since Android 11 ACTION_MANAGE_OVERLAY_PERMISSION ignores the package and opens the list. The hidden per-app action
         // opens TitanKeys' own page from adb; an app may not be allowed to start it.
         SetupPart.Overlay -> listOf(
@@ -209,6 +227,15 @@ internal object PhoneSetup {
 
     /** The parts whose own page Android may refuse, for a list instead. */
     private val LISTED = setOf(SetupPart.Overlay, SetupPart.Back)
+
+    /** Settings.ACTION_HARD_KEYBOARD_SETTINGS, by its value; the phone opens Settings > System > Keyboard > Physical keyboard. */
+    private const val HARD_KEYBOARD_SETTINGS = "android.settings.HARD_KEYBOARD_SETTINGS"
+
+    /** Settings.Secure.SHOW_IME_WITH_HARD_KEYBOARD: "Use on-screen keyboard". Hidden in the SDK, readable by any app. */
+    private const val SHOW_IME_WITH_HARD_KEYBOARD = "show_ime_with_hard_keyboard"
+
+    /** Android 17's API level: the SDK TitanKeys compiles with has no name for it. */
+    private const val ANDROID_17 = 37
 
     /** Hidden in Android's Settings: the overlay page for one app. */
     private const val MANAGE_APP_OVERLAY_PERMISSION = "android.settings.MANAGE_APP_OVERLAY_PERMISSION"

@@ -647,9 +647,10 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
                     GuideActivity.cancelPlayground()
                     "null"
                 }
-                "enable", "overlay", "scrollAssistant", "backService" -> {
+                "enable", "onScreenKeyboard", "overlay", "scrollAssistant", "backService" -> {
                     val part = when (operation) {
                         "enable" -> SetupPart.Enable
+                        "onScreenKeyboard" -> SetupPart.OnScreenKeyboard
                         "overlay" -> SetupPart.Overlay
                         "scrollAssistant" -> SetupPart.ScrollAssistant
                         else -> SetupPart.Back
@@ -815,6 +816,7 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
             .put("android", Build.VERSION.RELEASE)
             .put("enabled", PhoneSetup.enabled(activity))
             .put("selected", PhoneSetup.selected(activity))
+            .put("onScreenKeyboard", PhoneSetup.onScreenKeyboard(activity))
             .put("overlay", PhoneSetup.overlay(activity))
             .put("scrollAssistant", PhoneSetup.scrollAssistant())
             .put("backService", BackService.enabled(activity))

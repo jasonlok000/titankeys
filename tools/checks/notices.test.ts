@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { IMPORTANCE, TOP_ROWS, allRows, behindLine, names, noticeRows } from "../../lib/notices";
 import { NEW, NEW_SETTINGS, badge, groupBadge, newOn } from "../../lib/new-settings";
 import { newsText, noticesText } from "../../lib/connected-text";
-import { noteLine, parseReleaseNotes, wrapWords } from "../../lib/release-notes-format";
+import { noteLine, parseReleaseHistory, parseReleaseNotes, wrapWords } from "../../lib/release-notes-format";
 import { TITANTOOLS_PAGE, titanToolsText } from "../../lib/titantools";
 import { latestBlock, releaseUrl } from "../announcements/release";
 import { problems } from "../announcements/feed";
@@ -34,7 +34,7 @@ test("rows of a kind merge at the top and stay apart on Settings > Notices", () 
   expect(top.map(row => row.line)).toEqual([
     "No swiping in WhatsApp and LINE. Set it to Sliding Mode 1.",
     "TitanKeys 3.0.5 is out.",
-    "Updated to 3.0.4: what's new, 3 new settings.",
+    "Updated to 3.0.4 (4 Dec 2026): what's new, 3 new settings.",
   ]);
   expect(top[0].buttons.map(button => button.label)).toEqual(["Open Scroll assistant", "Dismiss"]);
   expect(top[0].buttons[1].action).toEqual({ kind: "leave", ids: ["swiping:com.whatsapp", "swiping:jp.naver.line.android"] });
@@ -317,7 +317,7 @@ test("What's new: the summary as a highlight card on top, then the sections, eve
   // The whole card is the press area (owner, 2026-12-02), with the TitanTools card's words for TalkBack.
   expect(whatsNew).toContain("{ onPress: () => void openOrGetTitanTools(), accessibilityValue: installed ? titanToolsText.open : titanToolsText.get }");
   expect(whatsNew).toContain("return <Stack accessibilityLabel={`${label}. ${summary}`} {...card}>");
-  expect(/\bTitanTools\b/.test(parseReleaseNotes(read("release-notes.txt")).summary)).toBe(true);
+  expect(/\bTitanTools\b/.test(parseReleaseHistory(read("release-history.txt")).find(item => item.version === "3.0.4")!.summary)).toBe(true);
   expect(whatsNew).toContain("<Note key={note.title}>{`• ${noteLine(note)}`}</Note>");
   const notes = parseReleaseNotes("# 1.0.2\n> Quicker, calmer.\n## New\n- Search: Finds things.\n- Plain");
   expect(notes.summary).toBe("Quicker, calmer.");

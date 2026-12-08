@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Field } from "ink";
-import { allowBack, allowOverlay, chooseKeyboard, enableKeyboard, onAppWindow, openScrollAssistant, openShortcutKeys, type State,
-  update } from "./titankeys";
+import { allowBack, allowOverlay, chooseKeyboard, enableKeyboard, onAppWindow, openOnScreenKeyboard, openScrollAssistant,
+  openShortcutKeys, type State, update } from "./titankeys";
 import { Note } from "./note";
 
 /**
@@ -18,6 +18,8 @@ const NEEDS = {
     open: enableKeyboard },
   selected: { id: "selected", line: "TitanKeys isn't your keyboard right now, so none of this works yet.", button: "Make TitanKeys your keyboard",
     open: chooseKeyboard },
+  onScreenKeyboard: { id: "onScreenKeyboard", line: "Use on-screen keyboard is off, so apps slide under the bar.",
+    button: "Turn on Use on-screen keyboard", open: openOnScreenKeyboard },
   overlay: { id: "overlay", line: "Display over other apps is off, so the touchpad can't reach TitanKeys.", button: "Allow display over other apps",
     open: allowOverlay },
   scrollAssistant: { id: "scrollAssistant", line: "The phone's Scroll assistant is off, so the touchpad doesn't type.",
@@ -34,7 +36,8 @@ const NEEDS = {
 /** The features that a phone setting can stop, each with what it needs that's off now. Empty when all is on. */
 export const needs = {
   /** The keyboard as a whole: Settings' Setup row. */
-  keyboard: (s: State): Need[] => [...when(!s.enabled, NEEDS.enabled), ...when(s.enabled && !s.selected, NEEDS.selected)],
+  keyboard: (s: State): Need[] => [...when(!s.enabled, NEEDS.enabled), ...when(s.enabled && !s.selected, NEEDS.selected),
+    ...when(!s.onScreenKeyboard, NEEDS.onScreenKeyboard)],
   /** Everything the touchpad does: swiping, the cursor, Space taps, flicks. */
   touchpad: (s: State): Need[] => [...when(!s.overlay, NEEDS.overlay), ...when(!s.scrollAssistant, NEEDS.scrollAssistant)],
   /** Scroll assistant off in TitanKeys, which blocks the phone's scrolling outside text fields (TouchpadHold.wanted). */

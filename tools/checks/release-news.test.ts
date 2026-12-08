@@ -78,7 +78,7 @@ test("What's new shows every version since the one someone had, newest first", (
   const current = parseReleaseNotes(read("release-notes.txt")).version;
   expect(notesSince(null).map(item => item.version)).toEqual([current]);
   expect(notesSince(current).map(item => item.version)).toEqual([current]);
-  expect(notesSince("3.0.2").map(item => item.version)).toEqual([current, "3.0.3"]);
-  expect(notesSince("3.0.1").map(item => item.version)).toEqual([current, "3.0.3", "3.0.2"]);
-  expect(notesSince("3.0.0").map(item => item.version)).toEqual([current, "3.0.3", "3.0.2", "3.0.1"]);
+  expect(notesSince("3.0.2").map(item => item.version)).toEqual([current, "3.0.4", "3.0.3"]);
+  expect(notesSince("3.0.1").map(item => item.version)).toEqual([current, "3.0.4", "3.0.3", "3.0.2"]);
+  expect(notesSince("3.0.0").map(item => item.version)).toEqual([current, "3.0.4", "3.0.3", "3.0.2", "3.0.1"]);
 });

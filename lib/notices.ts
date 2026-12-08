@@ -129,6 +129,7 @@ export const needRow = (need: Need): NoticeRow => ({ key: need.id, ids: [], impo
 const NEED_TITLES: Record<string, string> = {
   enabled: "TitanKeys is off",
   selected: "TitanKeys isn't your keyboard",
+  onScreenKeyboard: "Use on-screen keyboard is off",
   overlay: "Display over other apps is off",
   scrollAssistant: "Scroll assistant is off",
   backService: "Accessibility is off",

@@ -26,6 +26,7 @@ internal object Notices {
     /** Every notice that's current, left or not, most important first. Reads only preferences and the package list. */
     fun current(context: Context): List<NoticeBoard.Notice> {
         val notices = mutableListOf<NoticeBoard.Notice>()
+        if (!PhoneSetup.onScreenKeyboard(context)) notices += NoticeBoard.Notice(ON_SCREEN_KEYBOARD_ID, NoticeBoard.Kind.OnScreenKeyboardOff)
         if (TypingSettings.swipeTyping(context)) {
             for ((app, name) in PhoneChecks.outsideSlidingApps(context))
                 notices += NoticeBoard.Notice("swiping:$app", NoticeBoard.Kind.SwipingOff, name)
@@ -124,6 +125,7 @@ internal object Notices {
         TypingSettings.inputMethods(context).split(',').map { it.trim() }.any { it.isNotEmpty() && it != InputMethod.ENGLISH_ID }
 
     const val ENGLISH_ONLY_ID = "english-only"
+    const val ON_SCREEN_KEYBOARD_ID = "on-screen-keyboard"
 
     private fun preferences(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 }

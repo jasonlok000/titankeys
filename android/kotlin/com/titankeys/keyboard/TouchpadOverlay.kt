@@ -2,6 +2,7 @@ package com.titankeys.keyboard
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -64,9 +65,7 @@ class TouchpadOverlay(
             override fun dispatchTouchEvent(event: MotionEvent) = touchpad(event)
             override fun dispatchGenericMotionEvent(event: MotionEvent) = touchpad(event)
         }
-        val params = WindowManager.LayoutParams(1, 1, type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT).apply {
+        val params = WindowManager.LayoutParams(1, 1, type, flags(Build.VERSION.SDK_INT), PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
             // Below the obscuring limit, so touches on apps under this pixel are never blocked.
             alpha = .5f
@@ -93,5 +92,18 @@ class TouchpadOverlay(
 
     companion object {
         const val TITLE = "TitanKeysInputMethodTouchpad"
+
+        /**
+         * The window's flags on Android [sdk]. Android 17's firmware skips a window that can't be touched when it looks for the
+         * "InputMethod" window, so a touchpad gesture with no field went on to the app and scrolled it (the owner's phone,
+         * 2026-12-08). There the window can be touched, which costs one pixel of screen under the status bar. Before 17 it stays
+         * as it was.
+         */
+        fun flags(sdk: Int): Int {
+            val notFocusable = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            return if (sdk >= ANDROID_17) notFocusable else notFocusable or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+
+        private const val ANDROID_17 = 37
     }
 }

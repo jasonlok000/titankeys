@@ -226,7 +226,7 @@ export type State = {
 };
 
 /** The kinds of notice, as Notices.kt names them (NoticeBoard.Kind). */
-export type NoticeKind = "swipingOff" | "update" | "enterBlocked" | "englishOnly" | "updated" | "newSettings" | "request";
+export type NoticeKind = "swipingOff" | "onScreenKeyboardOff" | "update" | "enterBlocked" | "englishOnly" | "updated" | "newSettings" | "request";
 
 /** One current notice (#174): [subject] is an app's name or a version, [count] how many new settings. */
 export type Notice = { id: string; kind: NoticeKind; subject: string; critical: boolean; count: number };

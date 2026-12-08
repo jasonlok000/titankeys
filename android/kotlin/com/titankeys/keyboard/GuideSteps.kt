@@ -59,8 +59,8 @@ internal enum class SetupPart(val title: String, val body: String, val action: S
     // Android 17 on the Titan 2 Elite (V02.00.09) drops the keyboard's height unless "Use on-screen keyboard" is on, so apps sit
     // under the bar (Unihertz's aguiSuppressSoftInputWindow, 2026-12-08). Only there: elsewhere it counts as done (PhoneSetup).
     // F: draft (2026-12-08): all four lines.
-    OnScreenKeyboard("Turn on the on-screen keyboard.", "Flip Use on-screen keyboard on, or apps slide under the bar.",
-        "Open keyboard settings", "It's on the Physical keyboard page. Flip Use on-screen keyboard on."),
+    OnScreenKeyboard("Turn on the on-screen keyboard.", "Turn on Use on-screen keyboard, or apps slide under the bar.",
+        "Open keyboard settings", "It's on the Physical keyboard page. Turn on Use on-screen keyboard."),
     // TitanKeys' own page where Android allows it, or else a list of all apps (PhoneSetup.pages).
     Overlay("Let it sit over other apps.", "Flip TitanKeys Keyboard's switch on. It keeps the touchpad on the keys.", "Open the page",
         "On the whole list? Find TitanKeys Keyboard, open it and flip the switch."),

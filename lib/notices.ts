@@ -16,7 +16,7 @@ import { versionWithDate } from "./release-notes";
  * with their own buttons and no "Leave it": nothing works until they're on.
  */
 export const IMPORTANCE: Record<NoticeKind, number> = {
-  swipingOff: 1, update: 2, enterBlocked: 3, englishOnly: 3, updated: 4, newSettings: 4, request: 5,
+  swipingOff: 1, onScreenKeyboardOff: 1, update: 2, enterBlocked: 3, englishOnly: 3, updated: 4, newSettings: 4, request: 5,
 };
 
 /** How many rows the top of the front page and Settings shows before "Show all (N)". */
@@ -71,6 +71,10 @@ function row(group: Notice[], latestUrl: string): NoticeRow {
       return make("warning", `No swiping in ${apps}`, "Set it to Sliding Mode 1 in Scroll assistant.",
         `No swiping in ${apps}. Set it to Sliding Mode 1.`,
         [{ label: "Open Scroll assistant", action: { kind: "scrollAssistant" } }, leave(ids)]);
+    // Shown in the app as Setup's need row instead (needRow): this case is for completeness; noticeRows leaves it out.
+    case "onScreenKeyboardOff":
+      return make("warning", "Use on-screen keyboard is off", "Turn on Use on-screen keyboard, or apps slide under the bar.",
+        "Use on-screen keyboard is off, so apps slide under the bar.", [leave(ids)]);
     case "update":
       return make("update", `TitanKeys ${first.subject} is out`, first.critical ? "It has an important fix." : "Get the latest fixes.",
         first.critical ? `TitanKeys ${first.subject} is out, with an important fix.` : `TitanKeys ${first.subject} is out.`,
@@ -110,7 +114,8 @@ const groupOf = (notice: Notice) => notice.kind === "newSettings" ? "updated" : 
  */
 export function noticeRows(notices: readonly Notice[], latestUrl = "", merge = true): NoticeRow[] {
   const groups = new Map<string, Notice[]>();
-  for (const notice of notices) {
+  // Use on-screen keyboard has Setup's need row in the app; the notice is for the bar's bubble.
+  for (const notice of notices.filter(each => each.kind !== "onScreenKeyboardOff")) {
     const key = merge || groupOf(notice) === "updated" ? groupOf(notice) : notice.id;
     groups.set(key, [...groups.get(key) ?? [], notice]);
   }

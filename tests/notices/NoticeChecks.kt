@@ -72,10 +72,24 @@ private fun eachNoticeOnceADay() {
     same(NoticeBoard.bubble(listOf(english), emptySet(), mapOf(english.id to listOf(day - 1)), null, day), null,
         "English only is said on one day")
     // At most one bubble a day in total (owner, 2026-12-02): after one today, only what stops typing may bubble.
-    same(NoticeBoard.bubble(listOf(updated, update), emptySet(), emptyMap(), day, day), null, "Today had its bubble")
+    val updatedSeen = mapOf(updated.id to listOf(day - 1))
+    same(NoticeBoard.bubble(listOf(updated, update), emptySet(), updatedSeen, day, day), null, "Today had its bubble")
+    // An update starts the count again (owner, 2026-12-08): its first bubble shows on a day that already had one, but only once.
+    same(NoticeBoard.bubble(listOf(updated, update), emptySet(), emptyMap(), day, day)!!.named, listOf(updated.id),
+        "An update's first bubble skips the day's limit")
+    same(NoticeBoard.bubble(listOf(updated), emptySet(), mapOf(updated.id to listOf(day)), day, day), null,
+        "And once it's seen, the day's limit holds again")
+    // Use on-screen keyboard off stops typing on Android 17: it bubbles again the same day, and on more days than the rest.
+    val keyboardOff = Notice("on-screen-keyboard", Kind.OnScreenKeyboardOff)
+    same(NoticeBoard.text(keyboardOff), "Use on-screen keyboard is off. Open TitanKeys.", "Its words")
+    same(NoticeBoard.bubble(listOf(keyboardOff, update), emptySet(), emptyMap(), day, day)!!.named, listOf(keyboardOff.id),
+        "Use on-screen keyboard off skips the day's limit")
+    same(NoticeBoard.bubble(listOf(keyboardOff), emptySet(), mapOf(keyboardOff.id to listOf(day - 3, day - 2, day - 1)), day, day)!!.named,
+        listOf(keyboardOff.id), "It comes back after three days, until it's fixed")
+    same(Kind.OnScreenKeyboardOff.stopsTyping, true, "It counts as stopping typing")
     same(NoticeBoard.bubble(listOf(updated, update), emptySet(), emptyMap(), day - 1, day)!!.text, "2 TitanKeys notifications. Open TitanKeys.",
         "A new day, its one bubble")
-    same(NoticeBoard.bubble(listOf(updated, whatsapp), emptySet(), emptyMap(), day, day)!!.named, listOf(whatsapp.id),
+    same(NoticeBoard.bubble(listOf(updated, whatsapp), emptySet(), updatedSeen, day, day)!!.named, listOf(whatsapp.id),
         "What stops typing may bubble again the same day")
     same(NoticeBoard.bubble(listOf(whatsapp), emptySet(), mapOf(whatsapp.id to listOf(day)), day, day), null,
         "But still once a day itself")

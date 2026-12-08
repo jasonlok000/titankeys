@@ -23,6 +23,11 @@ internal object NoticeBoard {
     enum class Kind(val importance: Int, val bubbleDays: Int) {
         /** Swiping is off in an app: it isn't on Sliding Mode 1 (#142). [Notice.subject] is the app's name. */
         SwipingOff(1, 3),
+        /**
+         * Android 17 on the Titan: "Use on-screen keyboard" is off, so apps sit under the bar ([PhoneSetup.onScreenKeyboard]). It
+         * stops typing, so it skips the one-a-day limit, and it comes back each day until it's fixed (owner, 2026-12-08).
+         */
+        OnScreenKeyboardOff(1, 9),
         /** A newer TitanKeys is out (#137). [Notice.subject] is its version. */
         Update(2, 3),
         /** Enter can't send in an app that blocks keyboards (#145). [Notice.subject] is the app's name. */
@@ -57,6 +62,7 @@ internal object NoticeBoard {
     /** The notice's own words, before the count and "Open TitanKeys.". */
     fun words(notice: Notice): String = when (notice.kind) {
         Kind.SwipingOff -> "Swiping is off in ${notice.subject}"
+        Kind.OnScreenKeyboardOff -> "Use on-screen keyboard is off"
         Kind.Update -> "TitanKeys ${notice.subject} is out"
         Kind.EnterBlocked -> "Enter can't send in ${notice.subject}"
         Kind.EnglishOnly -> "Swiping is English only for now"
@@ -85,7 +91,8 @@ internal object NoticeBoard {
             notice.id !in left && today !in days && days.distinct().size < notice.kind.bubbleDays &&
                 // At most one bubble a day in total ([lastDay] is the day one last counted as seen); only what stops typing may
                 // bubble again the same day (owner, 2026-12-02).
-                (lastDay != today || notice.kind.stopsTyping)
+                // An update starts the count again: its first bubble shows even on a day that had one (owner, 2026-12-08).
+                (lastDay != today || notice.kind.stopsTyping || notice.kind == Kind.Updated && days.isEmpty())
         }
         val first = due.firstOrNull() ?: return null
         return if (due.size == 1) Bubble(text(first), listOf(first.id)) else Bubble(count(due.size), due.map { it.id })

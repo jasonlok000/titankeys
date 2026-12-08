@@ -200,7 +200,10 @@ private fun publishedFeed() {
         val changed = text.copyOf().also { it[at] = (it[at].toInt() xor 1).toByte() }
         bothVerify(FEED_KEY, changed, signature, false, "the published feed with byte $at changed")
     }
-    fails("A changed published feed must fail whole") { Feed.open(envelope.replace("Test news", "Fake news"), FEED_KEY) }
+    // Whatever the feed holds now: its first title, changed (it once held a "Test news" card).
+    val title = contents.entries.first().title
+    must(envelope.contains(title), "The published feed's text holds its first title")
+    fails("A changed published feed must fail whole") { Feed.open(envelope.replace(title, "$title!"), FEED_KEY) }
 }
 
 private fun seal(openTool: String?) {

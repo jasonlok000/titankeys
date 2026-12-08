@@ -34,6 +34,11 @@ private fun words() {
     // The update and its new settings are one notice (owner, 2026-12-02), with What's new's count.
     same(NoticeBoard.text(updated.copy(count = 4)), "Updated to 3.0.4 with 4 new settings. Open TitanKeys.", "Updated, with its settings")
     same(NoticeBoard.text(updated.copy(count = 1)), "Updated to 3.0.4 with 1 new setting. Open TitanKeys.", "One new setting")
+    // Its summary says what the update is for (owner, 2026-12-08).
+    same(NoticeBoard.text(updated.copy(subject = "3.0.5", summary = "Works on Android 17 now.")),
+        "Updated to 3.0.5. Works on Android 17 now. Open TitanKeys.", "Updated, with its summary")
+    same(NoticeBoard.text(updated.copy(summary = "Works on Android 17 now")), "Updated to 3.0.4. Works on Android 17 now. Open TitanKeys.",
+        "A summary without its full stop gets one")
     same(NoticeBoard.count(3), "3 TitanKeys notifications. Open TitanKeys.", "More than one: just how many")
     same(NoticeBoard.text(english), "Swiping is English only for now. Open TitanKeys.", "Swiping in another language")
     same(NoticeBoard.text(Notice("enter:com.reddit.frontpage", Kind.EnterBlocked, "Reddit")),

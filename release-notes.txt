@@ -1,6 +1,6 @@
 # 3.0.5
 
-> Ready for Android 17.
+> Works on Android 17 now.
 
 ## Fixed in 3.0.5
 

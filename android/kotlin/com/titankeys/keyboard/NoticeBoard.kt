@@ -47,7 +47,9 @@ internal object NoticeBoard {
     }
 
     /** A notice that's current now: [id] is stable across days, such as "swiping:com.whatsapp" or "update:3.0.5". */
-    data class Notice(val id: String, val kind: Kind, val subject: String = "", val critical: Boolean = false, val count: Int = 0)
+    data class Notice(val id: String, val kind: Kind, val subject: String = "", val critical: Boolean = false, val count: Int = 0,
+        /** An update's one-line summary from its notes, said after "Updated to" (owner, 2026-12-08: say it works now). */
+        val summary: String = "")
 
     /** What the bubble says, and the notices it stands for, which all count as seen once it was up long enough. */
     data class Bubble(val text: String, val named: List<String>)
@@ -76,7 +78,11 @@ internal object NoticeBoard {
     }
 
     /** One notice's bubble: "Swiping is off in WhatsApp. Open TitanKeys." */
-    fun text(notice: Notice): String = words(notice) + ". " + OPEN
+    fun text(notice: Notice): String =
+        words(notice) + ". " + (if (notice.kind == Kind.Updated && notice.summary.isNotBlank()) sentence(notice.summary) + " " else "") + OPEN
+
+    /** A summary as one sentence: its own full stop, or one added. */
+    private fun sentence(text: String) = text.trim().let { if (it.last() in ".!?") it else "$it." }
 
     /** More than one due: just how many, no names (owner, 2026-12-02): "3 TitanKeys notifications. Open TitanKeys." */
     fun count(due: Int): String = "$due TitanKeys notifications. " + OPEN

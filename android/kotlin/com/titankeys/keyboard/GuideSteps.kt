@@ -2122,7 +2122,7 @@ internal fun blockedChip(step: GuideStep, lesson: String, lessons: Set<GuideLess
         GuideLesson.Typing.name -> when {
             step.chapter in NOT_TYPING -> "That's typing, not deleting. Typing's done."
             GuideLesson.Alt in open -> "That's a letter alone, not with Alt. Hold Alt."
-            GuideLesson.Ctrl in open -> "That's a letter alone, not with fn. Hold fn."
+            GuideLesson.Ctrl in open -> "That's a letter alone, not with fn held. Keep fn down."
             GuideLesson.HoldSymbol in open -> "That's a press, not a hold. Keep the key down."
             GuideLesson.Sym in open -> "That's typing, not Sym. Press Sym first."
             GuideLesson.BarTap in open -> "That's typing, not the bar. Tap the dancing word."

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { navigate, openURL } from "ink";
-import type { ConnectedState } from "./connected";
+import { navigate } from "ink";
+import { type ConnectedState, openLink } from "./connected";
 import { type State, leaveNotices, openScrollAssistant, settingsOpened } from "./titankeys";
 import { needs } from "./system-needs";
 import { type NoticeAction, TOP_ROWS, allRows } from "./notices";
@@ -42,7 +42,7 @@ export function runNotice(action: NoticeAction) {
   switch (action.kind) {
     case "leave": return void leaveNotices(action.ids);
     case "page": return navigate(action.path);
-    case "url": return void openURL(action.url);
+    case "url": return void openLink(action.url);
     case "scrollAssistant": return void openScrollAssistant();
     case "need": return void action.need.open();
   }

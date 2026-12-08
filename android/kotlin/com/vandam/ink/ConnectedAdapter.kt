@@ -50,6 +50,10 @@ internal class ConnectedAdapter(private val activity: MainActivity) : NativeAdap
                     allowNotifications()
                     "null"
                 }
+                "openStore" -> {
+                    openStore(data.getString("url"))
+                    "null"
+                }
                 "contribute" -> {
                     Contributions.enabled(activity, data.getBoolean("on"))
                     "null"
@@ -249,6 +253,21 @@ internal class ConnectedAdapter(private val activity: MainActivity) : NativeAdap
      * Asks Android for the notification permission. Once the user has said no, Android shows no more prompts, so the app's
      * notification settings open instead.
      */
+    /**
+     * A Play Store page opens in the Play Store app, which has the Update and Open buttons; a Chrome tab shows Play's web page
+     * without them (#206). With no Play Store, the link opens as any other.
+     */
+    private fun openStore(url: String) {
+        val id = android.net.Uri.parse(url).getQueryParameter("id") ?: throw IllegalArgumentException("No app in $url")
+        val store = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id"))
+            .setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            activity.startActivity(store)
+        } catch (_: android.content.ActivityNotFoundException) {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
     private fun allowNotifications() {
         val preferences = activity.getSharedPreferences("connected", Context.MODE_PRIVATE)
         val granted = activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

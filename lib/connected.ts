@@ -1,4 +1,4 @@
-import { resource } from "ink";
+import { openURL, resource } from "ink";
 import { callNative, onNativeMessage } from "ink/native";
 
 /** What a touch on an announcement does: open a web page (url) or a page in the app (page). One of the two is empty. */
@@ -49,6 +49,9 @@ async function run(operation: string, payload: object = {}) {
 
 export const setAnnouncements = (on: boolean) => run("announcements", { on });
 export const allowNotifications = () => run("allowNotifications");
+/** Opens a link; a Play Store page opens in the Play Store app, with its Update button (#206). */
+export const openLink = (url: string) =>
+  /^https:\/\/play\.google\.com\/store\/apps\/details\?/.test(url) ? connected("openStore", { url }) : openURL(url);
 export const dismissEntry = (id: string) => run("dismissEntry", { id });
 export const setContribute = (on: boolean) => run("contribute", { on });
 export const declineContributions = () => run("declineContributions");

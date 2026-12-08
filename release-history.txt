@@ -1,5 +1,48 @@
 <!-- Earlier versions' notes, newest first. Preparing a release moves release-notes.txt here (#121). -->
 
+# 3.0.4 (2026-12-04)
+
+> TitanTools, lots of fixes, and some optimizations.
+
+## New in 3.0.4
+
+- Restructured settings: TitanKeys notifications at the top, then Languages and nine groups.
+- Each language's fixes and punctuation have their own page.
+- TitanKeys notifications: a short note shows above the bar for a few seconds when something needs you, like swiping off in an app or a new version.
+- Every notification is in Settings > TitanKeys notifications, and new settings wear a New badge.
+- Wait for me to start typing: a switch that lets the keys scroll a chat until you press a key or tap the box.
+- Number boxes: the keys type numbers straight away, with a Num chip on the bar.
+- Flick up on the keys to pick a word from the bar, while swipe typing is off.
+- Record a bug can record your screen, and you watch the video before anything is sent.
+- French spacing: each region's own spaces before marks and inside « ». France and Switzerland space ? ! : ;, Canada only :.
+- With Scroll assistant off, Keep the home screen's shortcuts brings back the home screen's letter shortcuts and Space to home.
+- TitanTools is a known word, and TitanKeys and TitanTools start as favourites.
+
+## Fixes in 3.0.4
+
+- Typing stays quick in busy apps, even after days of running.
+- No more crash when Android Auto connects.
+- Enter that sends now sends exactly what you typed: only a new line fixes the last word.
+- With Scroll assistant off, keys stay blocked after Back in apps like YouTube.
+- A swiped word after a full stop gets its capital.
+- "im" becomes "I'm" again with Cantonese on.
+- The bar no longer flashes in-between words as you type.
+- Chinese shows its code row from the first key, even where the bar is hidden.
+- In exact typing, holding a key gives its symbol in every language.
+- Favourites keep their own capitals.
+- The word menu shows the spelling that's saved.
+- The delete flick also starts from K and the edges the guide shows.
+- Sharing turned on before 3.0 asks once more, so its daily totals can reach us.
+- The swipe trail no longer sticks when a box closes mid-swipe, and any key press clears it at once.
+- Apostrophe fixes like "ill" to "I'll" come faster after Space and after a swiped word.
+- Undoing a fix once no longer stops it for the rest of the message.
+- Apostrophe fixes keep working in apps that refresh their box as you type.
+- A small "i" that slipped through, like a swiped one, gets its capital once you type the next word.
+- Tapping an accent closes the accent row.
+- The key preview is easier to read.
+- The report form starts fresh after you send.
+- Every form says we read every message.
+
 # 3.0.3 (2026-11-25)
 
 > Sym can stay open, pick your accent colour, and a switch for each gesture.

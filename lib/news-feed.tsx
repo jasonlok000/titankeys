@@ -1,6 +1,6 @@
-import { Field, Section, Stack, navigate, openURL, useAction } from "ink";
+import { Field, Section, Stack, navigate, useAction } from "ink";
 import { Toggle } from "./app-haptics";
-import { type ConnectedState, type NewsEntry, allowNotifications, dismissEntry, setAnnouncements } from "./connected";
+import { type ConnectedState, type NewsEntry, allowNotifications, dismissEntry, openLink, setAnnouncements } from "./connected";
 import { newsText as text } from "./connected-text";
 import { Note } from "./note";
 import { NoticeCard } from "./notice-card";
@@ -14,7 +14,7 @@ import { NoticeCard } from "./notice-card";
 export function NewsCard({ entry }: { entry: NewsEntry }) {
   const action = entry.action;
   return <NoticeCard icon="news" title={entry.title} text={entry.text} onDismiss={() => void dismissEntry(entry.id)}
-    action={action ? { label: action.label, onPress: () => { if (action.url) void openURL(action.url); else navigate(action.page as never); } } : undefined} />;
+    action={action ? { label: action.label, onPress: () => { if (action.url) void openLink(action.url); else navigate(action.page as never); } } : undefined} />;
 }
 
 /** The feed's own settings: Show news, and Android's notification permission while it's missing. */

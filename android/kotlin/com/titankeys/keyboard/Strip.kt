@@ -676,7 +676,10 @@ class Strip(
         // Shift, Alt and Ctrl take the whole bar. The Shift that a sentence start turned on only gets a small mark: see [drawAutoCapital].
         val bar = modifierChips?.takeIf { it.replacesWords }
         autoCapital = modifierChips?.autoCapital == true && bar == null
-        val offer = clip.takeIf { showSuggestions && confirm == null && bar == null && demo == null }
+        // In a number box the Num chip shares the bar with the clip, so a copied number, code or phone number is still one tap away
+        // (#194). Shift, Alt and Ctrl still take the whole bar.
+        val numberBar = bar != null && bar.chips == listOf(ModifierBar.NUM)
+        val offer = clip.takeIf { showSuggestions && confirm == null && (bar == null || numberBar) && demo == null }
         val chosen = selected.takeIf { showSuggestions && confirm == null && bar == null && offer == null && demo == null }
         setBackgroundColor(if (!showSuggestions) Color.TRANSPARENT else look.paper)
         // Each side item keeps from the screen's rounded corners at its own lowest point, low in the bar where the corners curve in:
@@ -741,7 +744,7 @@ class Strip(
         clipView.setPadding(dp(6) + reserve, 0, dp(6), 0)
         val preview = offer?.let { ClipboardHistory.preview(it, CLIP_PREVIEW_LENGTH) }.orEmpty()
         val icon = Math.round(wordPixels() * CLIP_ICON_SCALE)
-        val clipRoom = (width - paddingLeft - paddingRight - clipView.paddingLeft - clipView.paddingRight - icon - clipText.compoundDrawablePadding).toFloat()
+        val clipRoom = ((width - paddingLeft - paddingRight) / (if (bar != null) 2 else 1) - clipView.paddingLeft - clipView.paddingRight - icon - clipText.compoundDrawablePadding).toFloat()
         val clipFit = if (clipRoom > 0 && preview.isNotEmpty()) StripFit.fit(listOf(preview), clipRoom, 0f, ::measureWord).single() else null
         val clipScale = clipFit?.scale ?: 1f
         clipText.text = if (clipFit == null) preview else ClipboardHistory.ends(preview, clipRoom) { measureWord(it) * clipScale }

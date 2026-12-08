@@ -24,9 +24,9 @@ from phone import accent_count, back, open_page, screen, tap, title_right_edge
 
 # The form's "What's it about?" label, under its title.
 LABEL = (92, 495, 400, 531)
-# Ink draws Settings without views to find, so the rows go by place: Send feedback's first and second rows. Each has the title
-# its form must show, by where the title ends.
-ROWS = [("Report a bug", 455, lambda edge: edge < 650), ("Suggest an idea", 598, lambda edge: edge > 710)]
+# Ink draws Settings without views to find, so the rows go by place: Send feedback's first and third rows (Record a bug, second
+# since 3.0.4, opens its own page, not the form). Each has the title its form must show, by where the title ends.
+ROWS = [("Report a bug", 455, lambda edge: edge < 650), ("Suggest an idea", 741, lambda edge: edge > 710)]
 UNOBSERVABLE = 77
 
 

@@ -53,12 +53,25 @@ internal object Notices {
         val preferences = preferences(context)
         // The cheap check first: most boxes open just after one that had nothing due.
         val now = android.os.SystemClock.uptimeMillis()
-        if (now < quietUntil) return null
+        // Use on-screen keyboard off is read before the quiet time, so it's warned of at the first box after it's turned off.
+        val keyboardOffDue = now - keyboardOffShown >= KEYBOARD_OFF_MILLIS && !PhoneSetup.onScreenKeyboard(context)
+        if (now < quietUntil && !keyboardOffDue) return null
         val current = current(context)
-        val seen = current.associate { it.id to NoticeBoard.readDays(preferences.getString(SEEN + it.id, null)) }
+        val seen = current.associate { notice ->
+            val days = NoticeBoard.readDays(preferences.getString(SEEN + notice.id, null))
+            // Seen more than an hour ago, it counts as not seen today, so it bubbles again (owner, 2026-12-08).
+            notice.id to if (notice.id == ON_SCREEN_KEYBOARD_ID && keyboardOffDue) days.filter { it != today() } else days
+        }
         val lastDay = preferences.getLong(LAST_DAY, -1L).takeIf { it >= 0 }
         return NoticeBoard.bubble(current, left(context), seen, lastDay, today()).also { if (it == null) quietUntil = now + QUIET_MILLIS }
     }
+
+    /**
+     * When the bubble naming Use on-screen keyboard off last counted as seen ([android.os.SystemClock.uptimeMillis]). While the
+     * setting stays off it bubbles again after [KEYBOARD_OFF_MILLIS], not once a day: apps sit under the bar until it's fixed.
+     */
+    private var keyboardOffShown = Long.MIN_VALUE / 2
+    private const val KEYBOARD_OFF_MILLIS = 60 * 60 * 1000L
 
     /** Nothing was due: boxes opening before this ([android.os.SystemClock.uptimeMillis]) don't look again. */
     private var quietUntil = 0L
@@ -66,6 +79,7 @@ internal object Notices {
 
     /** The bubble naming [id] stayed up long enough to count: seen today, and today has had its bubble. */
     fun seen(context: Context, id: String) {
+        if (id == ON_SCREEN_KEYBOARD_ID) keyboardOffShown = android.os.SystemClock.uptimeMillis()
         val preferences = preferences(context)
         val today = today()
         val days = NoticeBoard.seen(NoticeBoard.readDays(preferences.getString(SEEN + id, null)), today)

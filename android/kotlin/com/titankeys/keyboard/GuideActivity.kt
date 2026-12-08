@@ -5358,8 +5358,14 @@ class GuideActivity : Activity() {
         fun due(context: Context) = !context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(SHOWN, false)
 
         fun start(activity: Activity) {
-            activity.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean(SHOWN, true).apply()
-            activity.startActivity(Intent(activity, GuideActivity::class.java))
+            val preferences = activity.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            val again = preferences.getBoolean(SHOWN, false)
+            preferences.edit().putBoolean(SHOWN, true).apply()
+            // Someone who has had the guide gets only the setup steps still to do, as a repair, not the whole guide again: an
+            // update can add a step, as 3.0.5 did with Android 17's Use on-screen keyboard (owner, 2026-12-08).
+            val parts = if (again) PhoneSetup.missing(activity).fold(0) { bits, part -> bits or PhoneSetup.mask(part) } else 0
+            val intent = Intent(activity, GuideActivity::class.java)
+            activity.startActivity(if (parts != 0) intent.putExtra(REPAIR, parts) else intent)
         }
 
         /** Opens the guide at its end screen, as it was left: the app's /end page, as Back uncovers it. See [openFromEnd]. */

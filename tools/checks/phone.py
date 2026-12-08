@@ -161,7 +161,10 @@ def open_page(href, wait=2):
 
 
 def current_keyboard():
-    return shell("settings", "get", "secure", "default_input_method").strip()
+    """The chosen keyboard, written out in full: Android keeps it short ("com.titankeys/.keyboard.TitanKeysIme") when it can."""
+    chosen = shell("settings", "get", "secure", "default_input_method").strip()
+    package, _, name = chosen.partition("/")
+    return f"{package}/{package}{name}" if name.startswith(".") else chosen
 
 
 @contextmanager

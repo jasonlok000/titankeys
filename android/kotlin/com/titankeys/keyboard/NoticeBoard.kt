@@ -25,7 +25,7 @@ internal object NoticeBoard {
         SwipingOff(1, 3),
         /**
          * Android 17 on the Titan: "Use on-screen keyboard" is off, so apps sit under the bar ([PhoneSetup.onScreenKeyboard]). It
-         * stops typing, so it skips the one-a-day limit, and it comes back each day until it's fixed (owner, 2026-12-08).
+         * stops typing, so it skips the one-a-day limit, and it comes back each hour until it's fixed (Notices.bubble; owner, 2026-12-08).
          */
         OnScreenKeyboardOff(1, 9),
         /** A newer TitanKeys is out (#137). [Notice.subject] is its version. */

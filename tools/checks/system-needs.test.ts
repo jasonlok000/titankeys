@@ -33,6 +33,9 @@ test("Use on-screen keyboard: read only, on Android 17 on the Titan, and asked f
   expect(setup).toContain("SetupPart.OnScreenKeyboard -> onScreenKeyboard(context)");
   expect(needs).toContain("...when(!s.onScreenKeyboard, NEEDS.onScreenKeyboard)");
   expect(read("app/settings/setup.tsx")).toContain('openSetupStep("onScreenKeyboard")');
+  // Settings > Setup shows it on Android 17 Titans always, Done or To do, and nowhere else (owner, 2026-12-08).
+  expect(read("app/settings/setup.tsx")).toContain("{(settings.onScreenKeyboardStep || !settings.onScreenKeyboard) && <Field");
+  expect(read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt")).toContain('.put("onScreenKeyboardStep", PhoneSetup.onScreenKeyboardApplies(activity))');
   expect(read("android/kotlin/com/vandam/ink/AppNativeAdapters.kt")).toContain('.put("onScreenKeyboard", PhoneSetup.onScreenKeyboard(activity))');
   // Setup asks for it right after choosing the keyboard, on the front page, the playground and the guide alike.
   const steps = read("android/kotlin/com/titankeys/keyboard/GuideSteps.kt");

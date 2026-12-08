@@ -43,8 +43,9 @@ export default function Setup() {
     <Section title="Steps">
       <Field label="Turn on TitanKeys Keyboard" onPress={() => void openSetupStep("enable")}>{status(settings.enabled)}</Field>
       <Field label="Make TitanKeys your keyboard" onPress={() => void openSetupStep("choose")}>{status(settings.selected)}</Field>
-      {/* Android 17 on the Titan only; elsewhere it reads as on and stays out of the way (PhoneSetup.onScreenKeyboard). */}
-      {!settings.onScreenKeyboard && <Field label="Turn on Use on-screen keyboard" onPress={() => void openSetupStep("onScreenKeyboard")}>{status(false)}</Field>}
+      {/* Android 17 on the Titan only, Done or To do like the rest (owner, 2026-12-08); elsewhere its shortcut lands nowhere, so
+          it stays out (PhoneSetup.onScreenKeyboardApplies). */}
+      {(settings.onScreenKeyboardStep || !settings.onScreenKeyboard) && <Field label="Turn on Use on-screen keyboard" onPress={() => void openSetupStep("onScreenKeyboard")}>{status(settings.onScreenKeyboard)}</Field>}
       <Field label="Allow display over other apps" onPress={() => void openSetupStep("overlay")}>{status(settings.overlay)}</Field>
       {/* Android may refuse TitanKeys' own page and show its whole list instead (PhoneSetup.open). */}
       {!settings.overlay && settings.overlayOnList && <Note>{overlayListNote}</Note>}

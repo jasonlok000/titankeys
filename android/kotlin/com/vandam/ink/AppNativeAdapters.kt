@@ -817,6 +817,7 @@ private class TitanKeysAdapter(private val activity: MainActivity) : NativeAdapt
             .put("enabled", PhoneSetup.enabled(activity))
             .put("selected", PhoneSetup.selected(activity))
             .put("onScreenKeyboard", PhoneSetup.onScreenKeyboard(activity))
+            .put("onScreenKeyboardStep", PhoneSetup.onScreenKeyboardApplies(activity))
             .put("overlay", PhoneSetup.overlay(activity))
             .put("scrollAssistant", PhoneSetup.scrollAssistant())
             .put("backService", BackService.enabled(activity))

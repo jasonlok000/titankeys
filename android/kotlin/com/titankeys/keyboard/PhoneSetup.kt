@@ -34,6 +34,9 @@ internal object PhoneSetup {
      */
     fun onScreenKeyboard(context: Context) = onScreenKeyboardReading(context) != false
 
+    /** The setting matters on this phone: Android 17 or later on the Titan. Settings > Setup shows its step only here. */
+    fun onScreenKeyboardApplies(context: Context) = onScreenKeyboardReading(context) != null
+
     /** null where the setting doesn't matter: before Android 17, or on another phone. */
     private fun onScreenKeyboardReading(context: Context): Boolean? =
         if (Build.VERSION.SDK_INT < ANDROID_17 || PhoneChecks.property("ro.agui.touchpad_function") != "yes") null

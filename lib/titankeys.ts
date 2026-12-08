@@ -41,6 +41,8 @@ export type State = {
    * it, so apps sit under the bar (PhoneSetup.onScreenKeyboard).
    */
   onScreenKeyboard: boolean;
+  /** The setting matters on this phone (Android 17 or later on the Titan), so Settings > Setup always shows its step. */
+  onScreenKeyboardStep?: boolean;
   /** Allowed to display over other apps, which keeps the touchpad with TitanKeys above text selection popups. */
   overlay: boolean;
   /** The Titan's Scroll assistant switch is on, which powers the keyboard touchpad. */

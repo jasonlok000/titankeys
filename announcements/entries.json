@@ -1,32 +1,32 @@
 {
   "entries": [
     {
-      "id": "release-3-0-4-play",
-      "title": "TitanKeys 3.0.4 is out",
-      "text": "TitanTools, lots of fixes, and some optimizations.",
+      "id": "release-3-0-5-play",
+      "title": "TitanKeys 3.0.5 is out",
+      "text": "Works on Android 17 now. Auto-updates off? Update it in Play.",
       "action": {
         "label": "Open Play",
         "url": "https://play.google.com/store/apps/details?id=com.titankeys"
       },
-      "from": "2026-12-04T14:00:00Z",
-      "until": "2027-01-03T14:00:00Z",
-      "maxVersion": "3.0.3",
+      "from": "2026-12-08T17:44:19Z",
+      "until": "2027-01-07T17:44:19Z",
+      "maxVersion": "3.0.4",
       "builds": [
         "play"
       ],
       "notify": true
     },
     {
-      "id": "release-3-0-4-github",
-      "title": "TitanKeys 3.0.4 is out",
-      "text": "TitanTools, lots of fixes, and some optimizations. Get it from Google Play and updates come by themselves.",
+      "id": "release-3-0-5-github",
+      "title": "TitanKeys 3.0.5 is out",
+      "text": "Works on Android 17 now. Get it from Google Play and updates come by themselves.",
       "action": {
         "label": "How to get it",
         "url": "https://everyones-niche.com/titankeys/#get"
       },
-      "from": "2026-12-04T14:00:00Z",
-      "until": "2027-01-03T14:00:00Z",
-      "maxVersion": "3.0.3",
+      "from": "2026-12-08T17:44:19Z",
+      "until": "2027-01-07T17:44:19Z",
+      "maxVersion": "3.0.4",
       "builds": [
         "github"
       ],
@@ -65,8 +65,8 @@
   ],
   "latest": {
     "github": {
-      "version": "3.0.4",
-      "url": "https://github.com/jasonlok000/titankeys/releases/tag/v3.0.4"
+      "version": "3.0.5",
+      "url": "https://github.com/jasonlok000/titankeys/releases/tag/v3.0.5"
     },
     "play": {
       "version": "3.0.4"

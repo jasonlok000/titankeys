@@ -68,8 +68,11 @@ test("Back declined with Not now counts as done, as the guide's own setup counts
 test("with setup done, the guide opens once by itself, then never again", () => {
   expect(frontChoice({ ...done, guideDue: true })).toBe("guide");
   // The guide marks itself shown as it opens (GuideActivity.start), so any way out of it lands on the front page.
-  expect(read("android/kotlin/com/titankeys/keyboard/GuideActivity.kt"))
-    .toContain("activity.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean(SHOWN, true).apply()");
+  const guide = read("android/kotlin/com/titankeys/keyboard/GuideActivity.kt");
+  expect(guide).toContain("preferences.edit().putBoolean(SHOWN, true).apply()");
+  // Opened again (a setup step lost or added, as 3.0.5's Use on-screen keyboard), it repairs only the steps left (2026-12-08).
+  expect(guide).toContain("val parts = if (again) PhoneSetup.missing(activity).fold(0) { bits, part -> bits or PhoneSetup.mask(part) } else 0");
+  expect(guide).toContain("activity.startActivity(if (parts != 0) intent.putExtra(REPAIR, parts) else intent)");
 });
 
 test("the front page reads the state again when its window comes to the front, and once as it first shows (#71)", () => {

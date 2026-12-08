@@ -61,7 +61,7 @@ test("the app's keyboard only around the checks that type, and the phone's keybo
 test("feedback checks that both rows open the report form, by its label and its title, read only while the app is in front", () => {
   const check = read("tools/checks/feedback.py");
   expect(check).toContain('("Report a bug", 455, lambda edge: edge < 650)');
-  expect(check).toContain('("Suggest an idea", 598, lambda edge: edge > 710)');
+  expect(check).toContain('("Suggest an idea", 741, lambda edge: edge > 710)');
   expect(check).toContain("accent_count(pixels, *LABEL) > 100 and title_fits(title_right_edge(pixels))");
   // Ink pages have no views for uiautomator, so the form goes by its look; the screen is read only behind the guard.
   const screen = body(phone, "screen");

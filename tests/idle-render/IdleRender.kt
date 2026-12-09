@@ -261,13 +261,53 @@ internal object IdleRender {
             val x = bar.edge + game.lineX * bar.scale
             points("the finish line", Line2D.Float(x, game.lineTop * bar.scale, x, game.lineBottom * bar.scale), 1.5f * bar.scale)
         }
+        if (game is Lights) {
+            if (game.wireAlpha * 0x88 / 255f >= SHOWS) points("the wire", wireShape(bar, game), Lights.LINE / 2 * bar.scale)
+            for ((i, l) in stringLines(bar, game).withIndex()) if (game.strings[i] * 0x88 / 255f >= SHOWS) points("a string", l, Lights.LINE / 2 * bar.scale)
+        }
+        if (game is Tree) {
+            for (f in game.flakes) if (f.alpha * f.bright * game.snow >= SHOWS)
+                points("a snowflake", Ellipse2D.Float(bar.edge + (f.x - f.r) * bar.scale, (f.y - f.r) * bar.scale, 2 * f.r * bar.scale, 2 * f.r * bar.scale), 0f)
+            if (game.trunk * 0x88 / 255f >= SHOWS) points("the trunk", trunkShape(bar, game), 0f)
+            if (game.rays >= SHOWS) for (s in rayLines(bar, game)) points("a ray", s, Tree.RAY_LINE / 2 * bar.scale)
+        }
         return found
+    }
+
+    /** The Christmas tree's trunk, from its top to the floor, in the strip's pixels. */
+    private fun trunkShape(bar: Bar, tree: Tree) = Rectangle2D.Float(bar.edge + (tree.trunkX - Tree.TRUNK_HALF) * bar.scale, tree.trunkTop * bar.scale,
+        2 * Tree.TRUNK_HALF * bar.scale, (Idle.FLOOR - tree.trunkTop) * bar.scale)
+
+    /** The fairy lights' wire as strung so far, and the strings, in the strip's pixels. */
+    private fun wireShape(bar: Bar, lights: Lights) = java.awt.geom.Path2D.Float().apply {
+        for (j in 0..48) {
+            val x = lights.wireLeft + (lights.wireEnd - lights.wireLeft) * j / 48
+            val px = bar.edge + x * bar.scale
+            val py = lights.wireY(x) * bar.scale
+            if (j == 0) moveTo(px, py) else lineTo(px, py)
+        }
+    }
+    private fun stringLines(bar: Bar, lights: Lights): List<Line2D.Float> {
+        val r = FloatArray(4)
+        return lights.glyphs.indices.map { i ->
+            lights.string(i, r)
+            Line2D.Float(bar.edge + r[0] * bar.scale, r[1] * bar.scale, bar.edge + r[2] * bar.scale, r[3] * bar.scale)
+        }
+    }
+
+    /** The star's rays, in the strip's pixels. */
+    private fun rayLines(bar: Bar, tree: Tree): List<Line2D.Float> {
+        val r = FloatArray(4)
+        return (0 until Tree.RAYS).map { k ->
+            tree.ray(k, r)
+            Line2D.Float(bar.edge + r[0] * bar.scale, r[1] * bar.scale, bar.edge + r[2] * bar.scale, r[3] * bar.scale)
+        }
     }
 
     /** A game to play: [kind], then after [comeBackAt] ms, if not over, the way home [way] (or the one comeBack picks). */
     class Scenario(val name: String, val kind: IdlePlayer.Kind, val comeBackAt: Float?, val way: IdlePlayer.Way?) {
         /** Whether the floor shows: in a game that uses it (the figure's, Race, the Firework) or a way home that does (Drop, Firework). */
-        val floor = kind in setOf(IdlePlayer.Kind.Bowling, IdlePlayer.Kind.Juggle, IdlePlayer.Kind.Race, IdlePlayer.Kind.Firework) ||
+        val floor = kind in setOf(IdlePlayer.Kind.Bowling, IdlePlayer.Kind.Juggle, IdlePlayer.Kind.Race, IdlePlayer.Kind.Firework, IdlePlayer.Kind.Tree) ||
             way == IdlePlayer.Way.Drop || way == IdlePlayer.Way.Firework
     }
 
@@ -290,6 +330,11 @@ internal object IdleRender {
         // A loop left alone goes home by itself after LOOP_MILLIS.
         Scenario("drift-alone", IdlePlayer.Kind.Drift, null, null),
         Scenario("juggle-alone", IdlePlayer.Kind.Juggle, null, null),
+        // The Christmas tree goes home by its own way, when you come back or by itself.
+        Scenario("tree", IdlePlayer.Kind.Tree, 6000f, null),
+        Scenario("tree-alone", IdlePlayer.Kind.Tree, null, null),
+        Scenario("lights", IdlePlayer.Kind.Lights, 6000f, null),
+        Scenario("lights-alone", IdlePlayer.Kind.Lights, null, null),
     )
 
     /** Plays [scenario] on [bar] with [seed], calling [frame] with the time and the player before the first update and after each. */
@@ -393,6 +438,26 @@ internal object IdleRender {
             g.color = withAlpha(ACCENT, 1 - s.life / s.max)
             g.fill(Ellipse2D.Float(s.x - 2, s.y - 2, 4f, 4f))
         }
+        if (game is Lights) {
+            g.transform = saved
+            g.stroke = BasicStroke(Lights.LINE * bar.scale, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+            if (game.wireAlpha > .01f) { g.color = withAlpha(MUTED, game.wireAlpha); g.draw(wireShape(bar, game)) }
+            for ((i, l) in stringLines(bar, game).withIndex()) if (game.strings[i] > .01f) { g.color = withAlpha(MUTED, game.strings[i]); g.draw(l) }
+            g.translate(bar.edge.toDouble(), 0.0)
+            g.scale(bar.scale.toDouble(), bar.scale.toDouble())
+        }
+        if (game is Tree) {
+            for (f in game.flakes) {
+                val a = f.alpha * f.bright * game.snow
+                if (a <= .01f) continue
+                g.color = withAlpha(INK, a)
+                g.fill(Ellipse2D.Float(f.x - f.r, f.y - f.r, 2 * f.r, 2 * f.r))
+            }
+            if (game.trunk > .01f) {
+                g.color = withAlpha(MUTED, game.trunk)
+                g.fill(Rectangle2D.Float(game.trunkX - Tree.TRUNK_HALF, game.trunkTop, 2 * Tree.TRUNK_HALF, Idle.FLOOR - game.trunkTop))
+            }
+        }
         val rope = game as? JumpRope
         val behind = rope != null && sin(rope.ropeAngle) < 0
         fun ropeNow() {
@@ -416,7 +481,8 @@ internal object IdleRender {
         fun glyphNow(glyph: Glyph) {
             if (glyph.alpha <= .01f) return
             g.transform = saved
-            g.color = withAlpha(if (glyph.accent || glyph.arrow) ACCENT else INK, glyph.alpha)
+            g.color = if (glyph.tint != 0 && !glyph.arrow) withAlpha(Color(glyph.tint, true), glyph.alpha)
+                else withAlpha(if (glyph.accent || glyph.arrow) ACCENT else INK, glyph.alpha)
             g.fill(glyphShape(bar, glyph))
             g.translate(bar.edge.toDouble(), 0.0)
             g.scale(bar.scale.toDouble(), bar.scale.toDouble())
@@ -431,6 +497,12 @@ internal object IdleRender {
             player.glyphs.forEach { glyphNow(it) }
         }
         if (!behind) ropeNow()
+        if (game is Tree && game.rays > .01f) {
+            g.transform = saved
+            g.color = withAlpha(ACCENT, game.rays)
+            g.stroke = BasicStroke(Tree.RAY_LINE * bar.scale, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+            for (l in rayLines(bar, game)) g.draw(l)
+        }
         g.transform = saved
     }
 

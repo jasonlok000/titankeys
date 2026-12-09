@@ -112,6 +112,8 @@ internal object BackupFile {
         // Whether TitanKeys asked Android for Contacts on this phone (#87): Android's answer stays with the phone too.
         "contacts_permission" to Store.Left("it follows what Android was asked on this phone"),
         "easter_egg" to Store.Left("it counts this phone's boots"),
+        // Which idle games this phone showed and when (IdleSchedule): a new phone may show them again.
+        "idle_games" to Store.Left("it's which idle games this phone has shown"),
         "support_stats" to Store.Left("the two-week card and its typing counts belong to this phone"),
         // The notices left alone and the days each showed (#174): they're about this phone's apps and this install's updates.
         "notices" to Store.Left("they're about this phone's apps and this install's updates"),

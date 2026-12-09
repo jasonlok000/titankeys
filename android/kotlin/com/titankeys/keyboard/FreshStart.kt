@@ -35,6 +35,8 @@ internal object FreshStart {
         "refused_fixes", "favourite_words", "snippets", "autocorrect_learning", "emoji", "easter_egg", "clipboard", "phone_checks",
         // The dictionary words the word menu's Unsave took out, and the one-time repair of saved words' case having run.
         "unsaved_words", "word_case",
+        // Which idle games were seen, and on which day, as IdleSchedule keeps them: a fresh start may show them again.
+        "idle_games",
         // What the other input methods learned: LanguageLearning.
         "language_learning",
         // That the guide was seen, the release notes, the update notice and the other-phone warning: all as on a new install.

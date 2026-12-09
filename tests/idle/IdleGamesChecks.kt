@@ -44,44 +44,48 @@ fun main() {
     }
     check(IdlePlayer.choose(emptyList(), Random(1)) == null, "With no letters nothing plays")
 
-    // The chance: most idle times nothing plays at all.
+    // The chance (owner, 2026-12-08: "I want it to be rare like once per day at most or even rarer"): 1 in 50 rolls.
     val random = Random(11)
-    val plays = (1..20_000).count { IdlePlayer.shouldPlay(random) }
-    check(plays in 4_600..5_400, "About a quarter of idle times start a game, not ${plays / 200}%")
+    val plays = (1..50_000).count { IdlePlayer.shouldPlay(random) }
+    check(plays in 880..1_120, "About one idle time in 50 starts a game, not $plays in 50000")
+    check(IdlePlayer.PLAY_CHANCE == 1f / 50 && IdlePlayer.UNSEEN_CHANCE == 1f / 5, "1 in 50, and 1 in 5 for a seasonal game not seen yet")
 
-    // The rarity: common, uncommon and rare, as the weights in one table say.
+    // The rarity: common, uncommon and rare, as the weights in one table say. Out of season no seasonal game plays.
+    val everyday = IdlePlayer.Kind.entries.filter { it.season == null }
     val counts = IdlePlayer.Kind.entries.associateWith { 0 }.toMutableMap()
     val picker = Random(3)
     val all = bar("going", "the", "and")
     repeat(60_000) { val kind = IdlePlayer.choose(all, picker)!!; counts[kind] = counts[kind]!! + 1 }
-    val total = IdlePlayer.Kind.entries.sumOf { it.weight }
-    for (kind in IdlePlayer.Kind.entries) {
+    check(IdlePlayer.Kind.entries.filter { it.season != null }.all { counts[it] == 0 }, "Out of season, no seasonal game plays: $counts")
+    val total = everyday.sumOf { it.weight }
+    for (kind in everyday) {
         val expected = 60_000f * kind.weight / total
         check(abs(counts[kind]!! - expected) < expected * .12f, "$kind is picked about as often as its weight says: ${counts[kind]} for $expected")
     }
-    val common = IdlePlayer.Kind.entries.filter { !it.loops }
-    val rare = IdlePlayer.Kind.entries.filter { it.loops }
+    val common = everyday.filter { !it.loops }
+    val rare = everyday.filter { it.loops }
     check(common.toSet() == setOf(IdlePlayer.Kind.Bowling, IdlePlayer.Kind.Race, IdlePlayer.Kind.Firework), "Bowling, Race and Firework play once")
     check(common.minOf { counts[it]!! } > rare.maxOf { counts[it]!! },
         "Bowling, Race and Firework are common, the loops Drift, Pong, Jump rope and Juggling rare: $counts")
     check(IdlePlayer.LOOP_MILLIS == 30_000f, "A loop plays 30 seconds at most")
 
     // The idle periods (owner, 2026-11-13: "it triggers only on the 3 min mark of idle. Not resetting. The chance of triggering is
-    // 1/4... no two same animations in a row. Also no two triggers in a row").
+    // 1/4... no two same animations in a row. Also no two triggers in a row"; 2026-12-08, #215: 30 seconds and 1 in 10, as his
+    // screen goes off after two minutes).
     val clock = IdleClock()
-    check(IdleClock.MILLIS == 180_000L, "The roll is at exactly three minutes")
+    check(IdleClock.MILLIS == 30_000L, "The roll is at exactly 30 seconds")
     check(!clock.roll(1_000_000), "No roll before any input")
     clock.input(10_000)
-    check(!clock.roll(10_000 + IdleClock.MILLIS - 1), "Not a moment before 3:00")
-    check(clock.roll(10_000 + IdleClock.MILLIS), "One roll at 3:00")
+    check(!clock.roll(10_000 + IdleClock.MILLIS - 1), "Not a moment before 0:30")
+    check(clock.roll(10_000 + IdleClock.MILLIS), "One roll at 0:30")
     var later = 0
     for (t in 10_000 + IdleClock.MILLIS + 1..10_000 + 4 * 3_600_000L step 1_000) if (clock.roll(t)) later++
     check(later == 0, "However long the idle lasts, nothing more rolls in that period, not $later times")
-    // Input resets the clock: a key at 2:59 starts a new period, which rolls 3:00 after it, not at the old mark.
+    // Input resets the clock: a key at 0:29 starts a new period, which rolls 0:30 after it, not at the old mark.
     clock.input(500_000)
     clock.input(500_000 + IdleClock.MILLIS - 1_000)
-    check(!clock.roll(500_000 + IdleClock.MILLIS), "Input before 3:00 moves the roll")
-    check(clock.roll(500_000 + 2 * IdleClock.MILLIS - 1_000), "to 3:00 after the last input")
+    check(!clock.roll(500_000 + IdleClock.MILLIS), "Input before 0:30 moves the roll")
+    check(clock.roll(500_000 + 2 * IdleClock.MILLIS - 1_000), "to 0:30 after the last input")
     clock.input(2_000_000)
     check(clock.roll(2_000_000 + IdleClock.MILLIS), "A new period after a roll rolls again")
     clock.input(3_000_000)
@@ -89,37 +93,114 @@ fun main() {
     check(!clock.roll(3_000_000 + IdleClock.MILLIS), "Hidden or with the screen off, no period runs")
     val ime = java.io.File("android/kotlin/com/titankeys/keyboard/TitanKeysIme.kt").readText()
     check(ime.contains("main.postDelayed(idleBar, IDLE_BAR_MILLIS)") && ime.contains("IDLE_BAR_MILLIS = IdleClock.MILLIS"),
-        "The keyboard posts its roll for exactly 3:00, with no random extra")
+        "The keyboard posts its roll for exactly 0:30, with no random extra")
     check(!ime.contains("idleEnded"), "A game that ends by itself starts no new wait")
 
-    // The periods in a row: a quarter play, never two running, never the same game twice running.
+    // The periods in a row, out of season and never watched: one in 50 play, never two running, never the same game twice running.
+    val day = java.time.LocalDate.of(2027, 3, 1)
     val schedule = IdleSchedule()
     val rolls = Random(5)
     val played = ArrayList<IdlePlayer.Kind?>()
-    repeat(40_000) {
-        val kind = if (schedule.trigger(rolls)) IdlePlayer.choose(all, rolls) { schedule.allows(it) } else null
+    repeat(200_000) { n ->
+        val kind = if (schedule.trigger(rolls, day.plusDays(n % 28L))) IdlePlayer.choose(all, rolls) { schedule.allows(it) } else null
         kind?.let { schedule.played(it) }
         played += kind
     }
     for (i in 1 until played.size) check(played[i] == null || played[i - 1] == null, "Period $i: no game in the period after a game")
     val kinds = played.filterNotNull()
     for (i in 1 until kinds.size) check(kinds[i] != kinds[i - 1], "Game $i: never the same game twice running, not ${kinds[i]} again")
-    val games = kinds.size
-    // A quarter of the periods that may play: p / (1 + p) = 20%.
-    check(games in 7_400..8_600, "About one period in five plays: $games games in 40000")
-    check(IdlePlayer.Kind.entries.all { kind -> kinds.any { it == kind } }, "Every game still turns up")
-    // The period after a game is held back whatever the roll: it never even rolls.
-    val held = IdleSchedule()
-    held.played(IdlePlayer.Kind.Race)
+    // A fiftieth of the periods that may play: p / (1 + p) = 1.96%.
+    check(kinds.size in 3_600..4_250, "About one period in 51 plays: ${kinds.size} games in 200000")
+    check(everyday.all { kind -> kinds.any { it == kind } }, "Every everyday game still turns up")
+
+    // Seen (owner, 2026-12-08: "like if he interrupts or touches his phone"): a game you came back to, during it or within 10 s
+    // after it ended, with the screen on. Then nothing more plays that day; the next day may.
     val sure = object : Random() { override fun nextBits(bitCount: Int) = 0 }
-    check(!held.trigger(sure), "The period after a game doesn't play, even on a winning roll")
-    check(held.trigger(sure), "and the one after that may")
+    val memory = IdleSchedule.Memory()
+    val daily = IdleSchedule(memory)
+    check(daily.trigger(sure, day), "A winning roll plays")
+    daily.played(IdlePlayer.Kind.Race)
+    daily.activity(5_000)
+    check(memory.seenDay == day.toEpochDay(), "Coming back while it played: seen")
+    check(!daily.trigger(sure, day) && !daily.trigger(sure, day) && !daily.trigger(sure, day), "Seen once, nothing more plays that day")
+    check(daily.trigger(sure, day.plusDays(1)), "The next day it may again")
+    // Unseen: ran out with no touch for 10 s, or the screen went off. It doesn't use up the day.
+    val unwatched = IdleSchedule(IdleSchedule.Memory())
+    check(unwatched.trigger(sure, day)); unwatched.played(IdlePlayer.Kind.Race)
+    unwatched.ended(100_000); unwatched.activity(100_000 + IdleSchedule.SEEN_AFTER_MILLIS + 1)
+    unwatched.trigger(sure, day)
+    check(unwatched.trigger(sure, day), "A game that ran out unwatched doesn't use up the day")
+    unwatched.played(IdlePlayer.Kind.Bowling)
+    unwatched.ended(200_000); unwatched.activity(200_000 + IdleSchedule.SEEN_AFTER_MILLIS)
+    unwatched.trigger(sure, day)
+    check(!unwatched.trigger(sure, day), "Coming back within 10 s after it ended: seen")
+    val dark = IdleSchedule(IdleSchedule.Memory())
+    check(dark.trigger(sure, day)); dark.played(IdlePlayer.Kind.Race); dark.screenOff(); dark.activity(1_000)
+    dark.trigger(sure, day)
+    check(dark.trigger(sure, day), "A game with the screen going off wasn't seen, even if a key comes after")
+    // The keyboard tells the schedule: a key or touch, the screen off, a game over by itself, the window hidden with the screen on.
+    val imeText = java.io.File("android/kotlin/com/titankeys/keyboard/TitanKeysIme.kt").readText()
+    for (line in listOf("idleSchedule.activity(SystemClock.uptimeMillis())", "idleSchedule.screenOff()",
+        "words.onIdleEnded = { idleSchedule.ended(SystemClock.uptimeMillis()) }", "if (idleSchedule.trigger(random, today))"))
+        check(line in imeText, "The keyboard counts what was seen: $line")
+    check(imeText.substringAfter("    private fun wakeIdleBar(cut: Boolean = true) {").substringBefore("    }").contains("idleSchedule.activity("),
+        "Every input that wakes the bar counts as coming back")
+
+    // The seasons (owner, 2026-12-08, #216), by the phone's date: Christmas 1 to 26 December, New Year 31 December to 6 January.
+    check(Season.on(11, 30) == null && Season.on(12, 1) == Season.Christmas && Season.on(12, 26) == Season.Christmas, "Christmas starts 1 December")
+    check((27..30).all { Season.on(12, it) == null }, "Nothing between Boxing Day and New Year's Eve")
+    check(Season.on(12, 31) == Season.NewYear && (1..6).all { Season.on(1, it) == Season.NewYear } && Season.on(1, 7) == null,
+        "New Year runs from 31 December to 6 January, over the new year")
+    check((1..12).sumOf { m -> (1..31).count { d -> Season.on(m, d) != null } } == 26 + 7, "No season outside those dates")
+    val christmasKinds = IdlePlayer.Kind.entries.filter { it.season == Season.Christmas }
+    check(christmasKinds.toSet() == setOf(IdlePlayer.Kind.Tree, IdlePlayer.Kind.Lights) && christmasKinds.all { it.loops },
+        "Christmas has the tree and the fairy lights, which loop")
+    check(Season.NewYear.key(IdlePlayer.Kind.Tree, java.time.LocalDate.of(2027, 1, 3)) == "Tree-2026" &&
+        Season.Christmas.key(IdlePlayer.Kind.Tree, java.time.LocalDate.of(2026, 12, 3)) == "Tree-2026", "A season is kept by the year it started")
+    // In season the seasonal games come first (owner: "seasonal is prioritized over the normal games"), never twice running.
+    repeat(2_000) { seed ->
+        check(IdlePlayer.choose(all, Random(seed), Season.Christmas) in christmasKinds, "Seed $seed: in season a seasonal game plays")
+        check(IdlePlayer.choose(all, Random(seed), Season.NewYear) !in christmasKinds, "Seed $seed: no Christmas game at New Year")
+        check(IdlePlayer.choose(all, Random(seed), Season.Christmas) { it != IdlePlayer.Kind.Tree } == IdlePlayer.Kind.Lights,
+            "Seed $seed: with the tree out, the lights")
+        check(IdlePlayer.choose(all, Random(seed), Season.Christmas, { it == IdlePlayer.Kind.Lights }) == IdlePlayer.Kind.Lights,
+            "Seed $seed: the one not seen yet goes first")
+    }
+    check(!fits(IdlePlayer.Kind.Tree, "hi", "ok", "a") && fits(IdlePlayer.Kind.Tree, "hi", "ok", "as"), "The tree needs six letters")
+    check(!fits(IdlePlayer.Kind.Lights, "hi", "a") && fits(IdlePlayer.Kind.Lights, "hi", "ok"), "The lights need four letters")
+    // A December: unseen Christmas games roll at 1 in 5 and come first, until each is seen once; then the rare rate. Seen at most
+    // once a day. Every play here is watched.
+    val december = IdleSchedule(IdleSchedule.Memory())
+    val decemberRolls = Random(21)
+    val firstSeen = HashMap<IdlePlayer.Kind, Int>()
+    val perDay = IntArray(26)
+    val decemberGames = ArrayList<IdlePlayer.Kind>()
+    for (d in 1..26) repeat(40) { n ->
+        val date = java.time.LocalDate.of(2026, 12, d)
+        val now = (d * 100L + n) * 60_000
+        if (!december.trigger(decemberRolls, date)) return@repeat
+        val kind = IdlePlayer.choose(all, decemberRolls, Season.Christmas, { december.unseen(it) }) { december.allows(it) }!!
+        december.played(kind); december.activity(now)
+        decemberGames += kind; perDay[d - 1]++
+        firstSeen.putIfAbsent(kind, d)
+    }
+    check(perDay.all { it <= 1 }, "At most one seen game a day: ${perDay.toList()}")
+    check(firstSeen[IdlePlayer.Kind.Tree] != null && firstSeen[IdlePlayer.Kind.Lights] != null && maxOf(firstSeen[IdlePlayer.Kind.Tree]!!, firstSeen[IdlePlayer.Kind.Lights]!!) <= 2,
+        "Both Christmas games are seen on the first two days: $firstSeen")
+    check(decemberGames.all { it in christmasKinds }, "In December every game is a Christmas one")
+    for (i in 1 until decemberGames.size) check(decemberGames[i] != decemberGames[i - 1], "December game $i: never the same game twice running")
+    check(decemberGames.size in 4..20, "After both are seen, the rare rate: ${decemberGames.size} games in December's 26 days")
+    // The period after a game is held back whatever the roll: it never even rolls.
+    val held = IdleSchedule(IdleSchedule.Memory())
+    held.played(IdlePlayer.Kind.Race)
+    check(!held.trigger(sure, day), "The period after a game doesn't play, even on a winning roll")
+    check(held.trigger(sure, day), "and the one after that may")
     check(!held.allows(IdlePlayer.Kind.Race) && held.allows(IdlePlayer.Kind.Firework), "The last game can't play next, any other can")
     check(IdlePlayer.choose(bar("x"), Random(1)) { held.allows(it) } != null, "With Race out, a bar that fits others plays one")
 
     val ways = HashSet<String>()
     fun home(glyphs: List<Glyph>, what: String) {
-        for (g in glyphs) check(g.x == g.homeX && g.y == g.homeY && g.scale == 1f && g.alpha == 1f && g.rot == 0f && !g.accent,
+        for (g in glyphs) check(g.x == g.homeX && g.y == g.homeY && g.scale == 1f && g.alpha == 1f && g.rot == 0f && !g.accent && g.tint == 0,
             "$what: ${g.char} is back in its word exactly")
     }
 
@@ -159,9 +240,11 @@ fun main() {
                 time += 33
             }
             val juggling = player.game is Juggle
+            val tree = player.game is OwnWayHome
             while (!player.returning) { check(player.update(33f), "$what: goes home by its normal way"); time += 33 }
             check(time < IdlePlayer.LOOP_MILLIS + 200, "$what: after a minute it goes home by itself")
-            check(if (juggling) player.game is Drop else player.game is Exit, "$what: by its normal exit, not ${player.game::class.simpleName}")
+            check(if (juggling) player.game is Drop else if (tree) player.game is OwnWayHome else player.game is Exit,
+                "$what: by its normal exit, not ${player.game::class.simpleName}")
             while (player.update(33f)) { time += 33; check(time < IdlePlayer.LOOP_MILLIS + 12_000, "$what: the way home ends") }
             home(glyphs, what)
             continue
@@ -176,6 +259,7 @@ fun main() {
         val way = player.game
         ways += way::class.simpleName!!
         if (juggling) check(way is Drop, "$what: the juggler drops the letters")
+        else if (kind.season != null) check(way is OwnWayHome, "$what: a seasonal game's letters go home by its own way")
         else if (withFigure) check(way is Exit, "$what: a game with the figure goes home quickly, and the figure with it")
         player.comeBack()
         check(player.game === way, "$what: coming back again changes nothing")
@@ -238,6 +322,24 @@ fun main() {
         }
         (player.game as? Race)?.let { r -> check(r.lineTop - 1.5f >= Idle.TOP && r.lineBottom + 1.5f <= Idle.FLOOR, "$what: the finish line stays inside") }
         (player.game as? Firework)?.let { f -> for (spark in f.sparks) check(spark.y + 2 <= Idle.FLOOR, "$what: a spark goes out at the floor") }
+        (player.game as? Lights)?.let { lights ->
+            if (lights.wireAlpha > 0) for (x in listOf(lights.wireLeft, (lights.wireLeft + lights.wireRight) / 2, lights.wireRight))
+                check(lights.wireY(x) - Lights.LINE / 2 >= Idle.TOP && lights.wireY(x) + Lights.LINE / 2 <= Idle.FLOOR, "$what: the wire hangs inside the bar")
+            check(lights.wireLeft >= 0 && lights.wireRight <= width, "$what: the wire's ends are inside the bar")
+        }
+        (player.game as? Tree)?.let { tree ->
+            for (f in tree.flakes) if (f.alpha * tree.snow > .01f)
+                check(f.y + f.r <= Idle.FLOOR + .01f && f.y - f.r >= Idle.TOP - .01f, "$what: a snowflake falls inside the bar, not at ${f.y}")
+            if (tree.trunk > 0) check(tree.trunkTop < Idle.FLOOR, "$what: the trunk stands on the floor")
+            if (tree.rays > 0) {
+                val ray = FloatArray(4)
+                for (k in 0 until Tree.RAYS) {
+                    tree.ray(k, ray)
+                    for (y in listOf(ray[1], ray[3])) check(y - Tree.RAY_LINE / 2 >= Idle.TOP - .01f && y + Tree.RAY_LINE / 2 <= Idle.FLOOR,
+                        "$what: the star's rays stay inside the bar, not at $y")
+                }
+            }
+        }
     }
     val lineBars = listOf(listOf("going", "the", "jumpy"), listOf("Hello", "and", "World"), listOf("my", "pig", "jog"))
     for (s in sizes) for (seed in 1..6) for (words in lineBars) for (kind in IdlePlayer.Kind.entries) for (way in listOf(null) + IdlePlayer.Way.entries) {
@@ -261,7 +363,7 @@ fun main() {
     // floor plays (the figure's, Race, the Firework, Juggling's Drop), fading in and out with it, and never at rest. It spans 80% of
     // the room between the corners ("I like 80%… have the animations all be animated for that"): whatever touches the floor while
     // it shows touches it over the line. On the Titan 2 Elite that's 85 to 785 of the game's 870.
-    val floorKinds = setOf(IdlePlayer.Kind.Bowling, IdlePlayer.Kind.Juggle, IdlePlayer.Kind.Race, IdlePlayer.Kind.Firework)
+    val floorKinds = setOf(IdlePlayer.Kind.Bowling, IdlePlayer.Kind.Juggle, IdlePlayer.Kind.Race, IdlePlayer.Kind.Firework, IdlePlayer.Kind.Tree)
     val span = 85f..785f
     fun overLine(player: IdlePlayer, what: String) {
         if (player.floor <= 0f) return
@@ -269,6 +371,11 @@ fun main() {
             check(g.x - g.side() >= span.start - .5f && g.x + g.side() <= span.endInclusive + .5f, "$what: ${g.char} touches the floor past the line, at ${g.x}")
         player.game.figure?.takeIf { it.alpha > .16f && it.feet + Figure.LINE / 2 >= Idle.FLOOR - .5f }?.let { f ->
             check(f.x - f.stride >= span.start - .5f && f.x + f.stride <= span.endInclusive + .5f, "$what: the figure stands past the line, at ${f.x}")
+        }
+        (player.game as? Tree)?.let { tree ->
+            for (f in tree.flakes) if (f.alpha * tree.snow > .01f)
+                check(f.x - f.r >= span.start && f.x + f.r <= span.endInclusive, "$what: snow falls and melts over the line, not at ${f.x}")
+            check(tree.trunkX - Tree.TRUNK_HALF >= span.start && tree.trunkX + Tree.TRUNK_HALF <= span.endInclusive, "$what: the trunk stands on the line")
         }
     }
     for (s in sizes) for (seed in 1..4) for (kind in IdlePlayer.Kind.entries) for (way in listOf(null) + IdlePlayer.Way.entries) {
@@ -326,8 +433,9 @@ fun main() {
     val wait = imeSource.substringAfter("    private fun waitIdleBar() {").substringBefore("    }")
     check("main.postDelayed(idleBar, IDLE_BAR_MILLIS)" in wait && "idleBarAllowed()" !in wait, "#33: every period posts its roll")
     val roll = imeSource.substringAfter("    private val idleBar = Runnable {").substringBefore("    private val idleClock")
-    check(roll.indexOf("if (!idleBarAllowed()) return@Runnable") in 0 until roll.indexOf("idleSchedule.trigger(random)"),
+    check(roll.indexOf("if (!idleBarAllowed()) return@Runnable") in 0 until roll.indexOf("idleSchedule.trigger(random, today)"),
         "#33: the roll asks whether the bar may play before it counts")
+    check("startIdleBar(random = random, schedule = idleSchedule, season = Season.on(today.monthValue, today.dayOfMonth))" in roll, "#216: the roll knows today's season")
 
     // Bug hunt #34: a restart of the same field restarted the period and cut a game. It's no input: it keeps both, unless no period
     // runs, as after the keyboard was hidden.

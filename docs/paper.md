@@ -890,7 +890,10 @@ Three spots that never move: the middle word lives in your muscle memory, and it
 
 Leave the bar alone and, now and then, it plays with your words: Bowling, Race, Firework, Pong, Jump rope, Juggle or Drift. Touch anything and the words go back.
 
-- **The rule.** Exactly 3 minutes after your last input, one roll with a 1 in 4 chance, and none after it in that idle period. The period after a game can't play, and the same game never plays twice running. The once-only games (Bowling, Race, Firework) are common, and the looping ones rare.
+- **The rule.** Exactly 30 seconds after your last input, one roll with a 1 in 50 chance, and none after it in that idle period. The period after a game can't play, the same game never plays twice running, and once you've seen a game nothing more plays that day. The once-only games (Bowling, Race, Firework) are common, and the looping ones rare.
+- **Seen.** A game counts as seen only if the screen stayed on and you came back while it played or within 10 seconds after: a key, a touch, the bar, a new field, or leaving the keyboard. One that runs out unwatched, or with the screen going off, doesn't use up the day.
+- **Why it changed again.** With 3 minutes and 1 in 4, the owner never saw a game: his screen goes off after 2 minutes (#215). Since 3.1 the roll comes at 30 seconds, and the owner asked for "once per day at most or even rarer". A day with 35 rolls (about half an hour of pauses with the keyboard up) sees a game about half the time.
+- **Seasonal games.** Some games play only in their dates, by the phone's own date (`Season`, #216): the Christmas tree and the fairy lights from 1 to 26 December, and New Year from 31 December to 6 January (no game yet). In season a game that plays is always a seasonal one, never twice running. Until each seasonal game has been seen once that season, rolls play at 1 in 5 and it goes first, so most people see both in their first two days of December.
 - **Why it changed.** An earlier rule (a wait of 3 to 4.5 minutes, then 25%, again and again) averaged about 15 untouched minutes before the first game, so nobody ever saw one. A simulation of the rules compared it with a 60-90 s, 50% proposal (about 2.5 minutes). The chosen rule is a single roll at 3 minutes instead.
 - **The floor.** The screen's edge blends into the border, so a figure standing on it looked like it was standing on nothing. Games that use a floor show a 1 dp line in the text's cream at 55%, 80% of the room between the corners, centred, with hard ends. It sits at 2.56 dp over the screen's edge (`Idle.FLOOR`), the same margin the bar's text keeps, and everything that stands, lands, rolls or runs stays over it. Only the idle games get a visible line. Everything else keeps the invisible optical line.
 
@@ -1268,7 +1271,7 @@ Paths starting with `docs/`, `android/`, `site/`, `tools/` or `licences/` are in
 | 8.2 | 8 dp first try; 1118 / 2048; about 3 px; 26.6 / 43.8 px; the px table; 42 to about 32 dp; 2 dp; 1 dp; 2.56 dp and 4 px; 3 dp arrow; 12 dp trail | `keyboard/StripFit.kt`; `docs/owner-decisions-2.1.md` |
 | 8.3 | 40 to 60, 67, 75 px; 66, 75, 89 px; 5.3, 3.0, 0.6 px; radius 100, margin 4 | `docs/owner-decisions-2.1.md`; `keyboard/Corners.kt` |
 | 8.4 | 70% | `keyboard/StripFit.kt` |
-| 8.6 | 3 minutes, 1 in 4, game list, 15 / 2.5 minutes, 80%, 55%, 1 dp, 2.56 dp | `keyboard/IdleGames.kt`; `docs/owner-decisions-2.1.md`; `release-notes.txt` |
+| 8.6 | 30 seconds, 1 in 50, 1 in 5, 10 seconds, 35 rolls, 3 minutes, 1 in 4, game list, season dates, 15 / 2.5 minutes, 80%, 55%, 1 dp, 2.56 dp | `keyboard/IdleGames.kt`; `docs/owner-decisions-2.1.md`; `release-notes.txt` |
 | 8.7 | About 200 px | `docs/design-v2.md` |
 | 9 | Rulebook, families, ladder (62, 75, 90 ms; 760 ms; 80 ms), gate, dot timing, hit formula, zones | `docs/haptics.md` |
 | 9.1 | No strength control, five ready-made effects | `docs/haptics.md`; Baseline `report/haptics-design.md` |

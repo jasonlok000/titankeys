@@ -10,7 +10,7 @@ import kotlin.math.sin
 
 /**
  * Draws [IdlePlayer]'s game on the bar: the letters in the words' own look and typeface, the figure, the rope, the sparks and the
- * finish line in thin lines. The game is in the bar's own units, 88 high, which [scale] turns into the bar's pixels. Nothing here
+ * finish line in thin lines, and the Christmas tree's snow, trunk and star's rays, and the fairy lights' wire. The game is in the bar's own units, 88 high, which [scale] turns into the bar's pixels. Nothing here
  * is made per frame. tests/idle-render draws the same in AWT, to check every frame against the screen's outline.
  */
 internal class IdleDrawing {
@@ -23,6 +23,10 @@ internal class IdleDrawing {
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dashes = DashPathEffect(floatArrayOf(6f, 6f), 0f)
     private val path = Path()
+    private val ray = FloatArray(4)
+    private companion object {
+        const val WIRE_STEPS = 48
+    }
 
     /**
      * [typefaces] are the bar's words' typefaces, left to right, as a [Glyph.word] counts them: the best word, in the middle, is
@@ -42,6 +46,39 @@ internal class IdleDrawing {
             dot.color = look.accent
             for (s in game.sparks) { dot.alpha = ((1 - s.life / s.max).coerceIn(0f, 1f) * 255).toInt(); canvas.drawCircle(s.x, s.y, 2f, dot) }
         }
+        val tree = game as? Tree
+        // The snow falls behind the tree, and the trunk stands under it.
+        if (tree != null) {
+            dot.color = look.ink
+            for (f in tree.flakes) {
+                val a = f.alpha * f.bright * tree.snow
+                if (a <= .01f) continue
+                dot.alpha = (a.coerceIn(0f, 1f) * 255).toInt()
+                canvas.drawCircle(f.x, f.y, f.r, dot)
+            }
+            if (tree.trunk > .01f) {
+                dot.color = look.muted; dot.alpha = (tree.trunk.coerceIn(0f, 1f) * 255).toInt()
+                canvas.drawRect(tree.trunkX - Tree.TRUNK_HALF, tree.trunkTop, tree.trunkX + Tree.TRUNK_HALF, Idle.FLOOR, dot)
+            }
+            dot.alpha = 255
+        }
+        // The fairy lights' wire, strung from the left, and the strings the letters hang on.
+        if (game is Lights && game.wireAlpha > .01f) {
+            line.color = look.muted; line.alpha = (game.wireAlpha.coerceIn(0f, 1f) * 255).toInt(); line.strokeWidth = Lights.LINE
+            path.reset()
+            for (j in 0..WIRE_STEPS) {
+                val x = game.wireLeft + (game.wireEnd - game.wireLeft) * j / WIRE_STEPS
+                if (j == 0) path.moveTo(x, game.wireY(x)) else path.lineTo(x, game.wireY(x))
+            }
+            canvas.drawPath(path, line)
+            for (i in game.glyphs.indices) {
+                if (game.strings[i] <= .01f) continue
+                line.alpha = (game.strings[i].coerceIn(0f, 1f) * 255).toInt()
+                game.string(i, ray)
+                canvas.drawLine(ray[0], ray[1], ray[2], ray[3], line)
+            }
+            line.alpha = 255
+        }
         val rope = game as? JumpRope
         // The rope behind the letters while it swings at the back, and in front of them at the front.
         val behind = rope != null && sin(rope.ropeAngle) < 0
@@ -55,6 +92,14 @@ internal class IdleDrawing {
             for (g in player.glyphs) glyph(canvas, g, look)
         }
         if (rope != null && !behind) rope(canvas, rope, look, false)
+        if (tree != null && tree.rays > .01f) {
+            line.color = look.accent; line.alpha = (tree.rays.coerceIn(0f, 1f) * 255).toInt(); line.strokeWidth = Tree.RAY_LINE
+            for (k in 0 until Tree.RAYS) {
+                tree.ray(k, ray)
+                canvas.drawLine(ray[0], ray[1], ray[2], ray[3], line)
+            }
+            line.alpha = 255
+        }
         canvas.restore()
     }
 
@@ -81,7 +126,7 @@ internal class IdleDrawing {
     private fun glyph(canvas: Canvas, g: Glyph, look: Look) {
         if (g.alpha <= .01f) return
         if (g.arrow) { arrow(canvas, g, look); return }
-        letter.color = if (g.accent) look.accent else look.ink
+        letter.color = if (g.tint != 0) g.tint else if (g.accent) look.accent else look.ink
         letter.alpha = (g.alpha.coerceIn(0f, 1f) * 255).toInt()
         letter.textSize = g.size * g.scale
         letter.typeface = typefaces.getOrNull(g.word) ?: typefaces.firstOrNull()

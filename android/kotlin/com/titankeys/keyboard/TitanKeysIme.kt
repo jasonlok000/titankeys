@@ -1240,7 +1240,7 @@ class TitanKeysIme : InputMethodService() {
         barSize = FixedScale.listen(this) { main.post(::followBarSize) }
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), RECEIVER_NOT_EXPORTED)
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
-        // The debug build can start the idle scene at once, so that a phone check need not wait three minutes. That build is not
+        // The debug build can start the idle scene at once, so that a phone check need not wait for the roll. That build is not
         // marked debuggable, so its own package name tells it apart.
         if (packageName.endsWith(DEBUG_PACKAGE_SUFFIX)) {
             registerReceiver(idleBarTrigger, IntentFilter(IDLE_BAR_ACTION), RECEIVER_EXPORTED)
@@ -1386,10 +1386,13 @@ class TitanKeysIme : InputMethodService() {
     }
 
     // The idle games on the bar (an Easter egg, see IdlePlayer): an idle period starts with each key, touch or swipe, a new field or
-    // the keyboard opening, and the screen coming back on. Exactly three minutes in, while plain words show, it rolls once, and
+    // the keyboard opening, and the screen coming back on. Exactly 30 seconds in, while plain words show, it rolls once, and
     // that's all for the period, however long it lasts (owner, 2026-11-13: "it triggers only on the 3 min mark of idle. Not
-    // resetting."). Any input ends a game at once. It stays off with exact typing, in apps where the bar hides, in fields with no
-    // suggestions, with the bar or the screen off, with the Sym panel open, and with Android's animations off.
+    // resetting."; 2026-12-08, #215: 30 seconds, as his screen goes off after two minutes), rarely, and at most one seen game a day
+    // (IdleSchedule). In a season (Season, by the phone's date) a game that plays is the season's own, sooner until it's seen
+    // (#216). Any input ends a game at once. It stays off with
+    // exact typing, in apps where the bar hides, in fields with no suggestions, with the bar or the screen off, with the Sym panel
+    // open, and with Android's animations off.
 
     /**
      * The idle period's one roll, at [IDLE_BAR_MILLIS]: most times nothing plays, and nothing more rolls until the next period; see
@@ -1402,40 +1405,69 @@ class TitanKeysIme : InputMethodService() {
         // count, as one that input ended doesn't.
         if (!idleBarAllowed()) return@Runnable
         val random = Random(System.nanoTime())
-        if (idleSchedule.trigger(random)) startIdleBar(random = random, schedule = idleSchedule)
+        val today = java.time.LocalDate.now()
+        if (idleSchedule.trigger(random, today)) startIdleBar(random = random, schedule = idleSchedule, season = Season.on(today.monthValue, today.dayOfMonth))
     }
     private val idleClock = IdleClock()
-    private val idleSchedule = IdleSchedule()
+    /** What the idle games keep across restarts: the day a game was last seen, and the seasonal games seen (see [IdleSchedule]). */
+    private val idleMemory by lazy {
+        object : IdleSchedule.Memory() {
+            val preferences = getSharedPreferences(IDLE_PREFERENCES, MODE_PRIVATE)
+            init {
+                seenDay = preferences.getLong(IDLE_SEEN_DAY, Long.MIN_VALUE)
+                seenSeasonal += preferences.getStringSet(IDLE_SEEN_SEASONAL, emptySet()).orEmpty()
+            }
+            override fun save() {
+                preferences.edit().putLong(IDLE_SEEN_DAY, seenDay).putStringSet(IDLE_SEEN_SEASONAL, HashSet(seenSeasonal)).apply()
+            }
+        }
+    }
+    private val idleSchedule by lazy { IdleSchedule(idleMemory) }
     private var idleBarTriggerRegistered = false
     /**
      * The debug build's trigger, from adb. It always starts a game, with no roll of the chance, and it doesn't count toward
      * [IdleSchedule]'s rules: a demo neither keeps the next period from playing nor keeps its game from playing next. With no
      * extra the game is picked by rarity among the ones the letters fit. The extra "game" picks one by name or by the demo's
-     * number (1 drift, 2 pong, 3 bowling, 5 rope, 6 firework, 7 race, 8 juggle), if the letters fit it; the extra "return" sends the
-     * running game home by one way (shell, firework, drop, exit), as coming back would.
+     * number (1 drift, 2 pong, 3 bowling, 5 rope, 6 firework, 7 race, 8 juggle, 9 tree, 10 lights), or a season's first by its season (christmas),
+     * on any day, if the letters fit it; the extra "season" (christmas, newyear, none) makes a pick by rarity as if it were that
+     * season, which is today's without it; the extra "return" sends the running game home by one way (shell, firework, drop,
+     * exit), or by the one coming back would pick (home); the extra "forget" forgets which games the real idle periods saw.
      */
     private val idleBarTrigger = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val game = intent.getStringExtra("game")?.lowercase()
             val way = intent.getStringExtra("return")?.lowercase()
+            val seasonName = intent.getStringExtra("season")?.lowercase()
+            if (intent.getStringExtra("forget") != null) {
+                // Forgets what the real idle periods saw, so the next roll is as on a new day, the seasonal games unseen.
+                idleMemory.seenDay = Long.MIN_VALUE; idleMemory.seenSeasonal.clear(); idleMemory.save()
+                Log.i("TitanKeys", "Idle bar: forgot the seen games")
+                return
+            }
             main.post {
                 if (way != null) {
                     val chosen = IdlePlayer.Way.entries.firstOrNull { it.name.lowercase() == way || it.number.toString() == way && it.number > 0 }
-                    val sent = chosen != null && strip?.comeBackFromIdle(chosen) == true
-                    Log.i("TitanKeys", if (sent) "Idle bar: going home by $chosen" else "Idle bar: no game is playing, or no way home is called $way")
+                    val sent = (chosen != null || way == "home") && strip?.comeBackFromIdle(chosen) == true
+                    Log.i("TitanKeys", if (sent) "Idle bar: going home by ${chosen ?: "the game's own way"}" else "Idle bar: no game is playing, or no way home is called $way")
                     return@post
                 }
                 val kind = game?.let { name ->
-                    IdlePlayer.Kind.entries.firstOrNull { it.name.lowercase() == name || it.number.toString() == name || name == "rope" && it == IdlePlayer.Kind.JumpRope }
+                    IdlePlayer.Kind.entries.firstOrNull { it.name.lowercase() == name || it.number.toString() == name || name == "rope" && it == IdlePlayer.Kind.JumpRope ||
+                        it.season?.name?.lowercase() == name }
                 }
                 if (game != null && kind == null) {
                     Log.i("TitanKeys", "Idle bar: no game called $game. Shell (4) is a way home: use the extra return")
                     return@post
                 }
+                val season = if (seasonName == null) Season.today() else Season.entries.firstOrNull { it.name.lowercase() == seasonName }
+                if (seasonName != null && seasonName != "none" && season == null) {
+                    Log.i("TitanKeys", "Idle bar: no season called $seasonName")
+                    return@post
+                }
                 // A game that plays now starts again as the one asked for.
                 strip?.stopIdle()
-                val started = startIdleBar(kind)
-                Log.i("TitanKeys", if (started) "Idle bar: started ${kind ?: "a game picked by rarity"}"
+                val started = startIdleBar(kind, season = season)
+                Log.i("TitanKeys", if (started) "Idle bar: started ${kind ?: "a game picked by rarity${season?.let { " in $it" } ?: ""}"}"
                     else "Idle bar: not started, as no plain words show, the letters do not fit ${kind ?: "any game"}, or it is off here")
             }
         }
@@ -1508,15 +1540,19 @@ class TitanKeysIme : InputMethodService() {
         getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != true
 
     private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = sleepIdleBar()
+        override fun onReceive(context: Context, intent: Intent) {
+            // A game playing, or just over, with the screen going off wasn't seen.
+            idleSchedule.screenOff()
+            sleepIdleBar()
+        }
     }
 
     // Exact typing and an app where the bar hides (both from Settings) keep it off, as do fields with no suggestions or fixes.
     private fun idleBarAllowed() = editing && inputViewShown && !panelOpen && !field.exact && !barHidden && field.suggestions &&
         field.autocorrect && showSuggestions() && ValueAnimator.areAnimatorsEnabled() && getSystemService(PowerManager::class.java).isInteractive
 
-    private fun startIdleBar(kind: IdlePlayer.Kind? = null, random: Random = Random(System.nanoTime()), schedule: IdleSchedule? = null) =
-        idleBarAllowed() && strip?.startIdle(random, kind, schedule) == true
+    private fun startIdleBar(kind: IdlePlayer.Kind? = null, random: Random = Random(System.nanoTime()), schedule: IdleSchedule? = null,
+        season: Season? = null) = idleBarAllowed() && strip?.startIdle(random, kind, schedule, season) == true
 
     /**
      * Input starts a new idle period. Coming back, with a finger on the touchpad or a touch on the bar, sends the idle game's letters
@@ -1524,6 +1560,8 @@ class TitanKeysIme : InputMethodService() {
      */
     private fun wakeIdleBar(cut: Boolean = true) {
         main.removeCallbacks(idleBar)
+        // You came back: a game playing, or just over, was seen.
+        idleSchedule.activity(SystemClock.uptimeMillis())
         if (cut) strip?.stopIdle() else strip?.comeBackFromIdle()
         // A demonstration from the guide gives the bar back as soon as you act.
         strip?.stopDemo()
@@ -1927,6 +1965,7 @@ class TitanKeysIme : InputMethodService() {
             openClipboard = { enqueue { openClipboardPage() } },
         )
         strip = words
+        words.onIdleEnded = { idleSchedule.ended(SystemClock.uptimeMillis()) }
         // TitanKeys Debug logs what the bar shows while log.tag.TitanKeysBar is D, for the phone checks (BarLog).
         if (packageName.endsWith(DEBUG_PACKAGE_SUFFIX)) words.log = { shown ->
             if (android.util.Log.isLoggable(BarLog.TAG, android.util.Log.DEBUG)) {
@@ -2563,6 +2602,8 @@ class TitanKeysIme : InputMethodService() {
         clearKeyPreview()
         strip?.gesture?.swipeCancelled()
         super.onWindowHidden()
+        // You left while a game played, with the screen on: you saw it.
+        if (strip?.idling == true && getSystemService(PowerManager::class.java).isInteractive) idleSchedule.activity(SystemClock.uptimeMillis())
         sleepIdleBar()
         if (field.exact) logExact("window hidden: typed $typedInField")
         windowHiddenAt = SystemClock.uptimeMillis()
@@ -6769,6 +6810,9 @@ class TitanKeysIme : InputMethodService() {
         private const val HELD_TAP_LOOK_MILLIS = 30L
         /** How long with no input before the idle scene starts on the bar. */
         private const val IDLE_BAR_MILLIS = IdleClock.MILLIS
+        private const val IDLE_PREFERENCES = "idle_games"
+        private const val IDLE_SEEN_DAY = "seen_day"
+        private const val IDLE_SEEN_SEASONAL = "seen_seasonal"
         /** The debug build starts the idle scene at once on this broadcast, from adb. */
         private const val IDLE_BAR_ACTION = "com.titankeys.debug.IDLE_BAR"
         private const val PANEL_ACTION = "com.titankeys.debug.PANEL"

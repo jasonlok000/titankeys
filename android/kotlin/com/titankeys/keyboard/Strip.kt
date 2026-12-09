@@ -1879,6 +1879,8 @@ class Strip(
     private var idleEdge = 0
 
     val idling get() = idle != null
+    /** Called when an idle game ends by itself, not cut by input: the keyboard counts whether you saw it. */
+    var onIdleEnded: (() -> Unit)? = null
     /** The idle games' floor: 1 dp high. See [IdleDrawing.floor]. */
     private val floorThick = FixedScale.fixedPx(context, 1f)
 
@@ -1887,9 +1889,11 @@ class Strip(
 
     /**
      * Starts an idle game with the words on the bar, if plain words show: [kind], or one picked by rarity among the games the
-     * letters fit and [schedule] allows. Returns false if there is nothing to play with, or the letters do not fit [kind].
+     * letters fit and [schedule] allows, or most times [season]'s game. Returns false if there is nothing to play with, or the
+     * letters do not fit [kind].
      */
-    internal fun startIdle(random: kotlin.random.Random, kind: IdlePlayer.Kind? = null, schedule: IdleSchedule? = null): Boolean {
+    internal fun startIdle(random: kotlin.random.Random, kind: IdlePlayer.Kind? = null, schedule: IdleSchedule? = null,
+        season: Season? = null): Boolean {
         if (idle != null || !isShown || !showSuggestions || modifiers?.replacesWords == true || notice != null || clip != null || selected != null
             || gesture.showing) return false
         val scale = idleScale
@@ -1922,7 +1926,7 @@ class Strip(
                 wordViews.first().paint.textSize / scale, arrow = true))
         }
         val game = kind?.takeIf { IdlePlayer.fits(it, glyphs) }
-            ?: (if (kind == null) IdlePlayer.choose(glyphs, random) { schedule?.allows(it) != false } else null) ?: return false
+            ?: (if (kind == null) IdlePlayer.choose(glyphs, random, season, { schedule?.unseen(it) == true }) { schedule?.allows(it) != false } else null) ?: return false
         schedule?.played(game)
         // The floor's line in the game's units, so the games stand, land and run on it.
         val floorLeft = (floorLeft() - idleEdge) / scale
@@ -1958,7 +1962,7 @@ class Strip(
         idleFrameAt = now
         if (speed <= 0f || !player.update(dt / speed)) {
             // A game that ends by itself starts no new idle period: only input does, so nothing more plays until then.
-            post { if (idle === player) stopIdle() }
+            post { if (idle === player) { stopIdle(); onIdleEnded?.invoke() } }
             return
         }
         // The floor, under the game: its bottom at the game's floor, its share of the room between the curved corners, centred.

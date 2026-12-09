@@ -119,7 +119,7 @@ It works right out of the box, and a friendly guide sets it up. If you like twea
 - **Hold a word on the bar for its menu.** I moves it up a step and O moves it down: Blocked, Not saved, Saved, Favourite. Favourite puts it first among similar words, in suggestions, swipes and fixes. P or Backspace closes the menu.
 - **Fix the word you selected.** Select one word in your text and the bar shows it underlined, ready for the same menu.
 - **Settings > Your words** lists your saved and blocked words, with export and import.
-- **Idle games.** Leave the bar alone for three minutes and it may start playing with your words. Touch anything and it all goes back.
+- **Idle games.** Leave the bar alone for half a minute and it may start playing with your words. Touch anything and it all goes back.
 
 ### Power stuff
 

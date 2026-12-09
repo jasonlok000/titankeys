@@ -441,9 +441,12 @@ object PickFlick {
     /** The top of the bottom row, in touchpad space. */
     const val BOTTOM_ROW_TOP = .75f
     /** At least this far up, in rows. */
-    const val MIN_ROWS = .8f
-    /** At most this far across for each row up, in keys: close to straight up. */
-    const val SLOPE = .4f
+    const val MIN_ROWS = .7f
+    /**
+     * At most this far across for each row up, in keys: up, give or take about 35 degrees. Generous (owner, 2026-12-08, #213): fast
+     * series of flicks failed as not straight, and the touchpad calibration bends upward strokes sideways at the sides.
+     */
+    const val SLOPE = .7f
     /** At most this long a path, in keys and rows: a flick, not a word. */
     const val MAX_PATH_KEYS = 2f
     /**
@@ -453,10 +456,10 @@ object PickFlick {
      * [MAX_PATH_KEYS] and went on as a word swipe. The bottom row keeps words out; the shape's other rules are unchanged.
      */
     const val MAX_PATH_FROM_BOTTOM_KEYS = 3.5f
-    /** It gets where it ends within this time. */
-    const val MAX_MILLIS = 200L
-    /** How much longer than a straight line its path may be. */
-    const val WANDER = 1.15f
+    /** It gets where it ends within this time (#213: 200 ms refused relaxed flicks as too slow). */
+    const val MAX_MILLIS = 350L
+    /** How much longer than a straight line its path may be (#213: was 1.15). */
+    const val WANDER = 1.5f
 
     /** The longest path a flick that starts at [first] may have. */
     fun maxPath(first: Sample) = if (first.y >= BOTTOM_ROW_TOP) MAX_PATH_FROM_BOTTOM_KEYS else MAX_PATH_KEYS

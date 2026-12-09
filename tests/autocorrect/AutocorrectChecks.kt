@@ -122,6 +122,8 @@ private class FakeEditor : Editor {
     var lag = false
     /** The app shows each edit at once, but answers the keyboard's state question only later ([flush]), as one that reports by cursor updates. */
     var slowState = false
+    /** The next this many state questions get no answer, as ConnectionEditor's while a cursor report is still due (#213, Gmail). */
+    var busyStates = 0
     private val queued = ArrayDeque<() -> Unit>()
     private val waitingStates = ArrayDeque<() -> Unit>()
 
@@ -146,6 +148,11 @@ private class FakeEditor : Editor {
 
     override fun identity() = Editor.Identity(owner, "test", fieldId)
     override fun state(result: (Editor.State?) -> Unit) {
+        if (busyStates > 0) {
+            busyStates--
+            result(null)
+            return
+        }
         val answer = { result(if (unreadable || after() == null) null else Editor.State(before()!!, after()!!, start, end)) }
         if (slowState) {
             waitingStates += answer
@@ -765,6 +772,18 @@ private fun composerFlow(world: Realistic) {
     typed("get dome food ").also {
         same(it.externalChanges, 0, "The app's report of a second-check fix is not taken for an outside change")
         same(it.quickSpace().text, "get some food. ", "A quick second Space after a second-check fix makes a full stop")
+    }
+    // A read-back after the first Space that gets no answer keeps the full stop: in Gmail, double Space after a fixed or freshly
+    // typed word typed two spaces (#213).
+    Typist(world).also {
+        it.type("bizzare")
+        it.editor.busyStates = 1
+        same(it.type(" ").quickSpace().text, "bizarre. ", "A quick second Space after a fix whose read-back went unanswered makes a full stop")
+    }
+    Typist(world).also {
+        it.type("hello")
+        it.editor.busyStates = 1
+        same(it.type(" ").quickSpace().text, "hello. ", "A quick second Space after a word whose read-back went unanswered makes a full stop")
     }
     typed("she is he best ").also {
         same(it.text, "she is the best ", "A second-check fix can change the length of the text")

@@ -170,7 +170,16 @@ class Composer(
                                     val endContact: Float) : PendingInput
     private class PendingText(var text: String, val letterTap: Boolean, val autoCapital: Boolean) : PendingInput
     private class PendingEdit(val action: () -> Unit, val transferable: Boolean = false, val leaves: Boolean = false) : PendingInput
-    private class FullStop(val time: Long, val snapshot: Snapshot)
+    private class FullStop(val time: Long, val snapshot: Snapshot) {
+        /**
+         * The second Space comes where the first left the cursor: the same text before it, ending in the first Space, with nothing
+         * selected. The text decides, not the whole snapshot: an app's read-back after the first Space (to learn or check the word)
+         * can go unanswered or come back with a cursor report still on its way, and that once cost the full stop in Gmail, after
+         * every freshly typed or fixed word (#213).
+         */
+        fun matches(anchor: Snapshot) = anchor == snapshot ||
+            !anchor.selected && anchor.before != null && anchor.before == snapshot.before && anchor.before.endsWith(" ")
+    }
     /**
      * One Backspace puts [restored] back in place of [replaced], which ends the text in [snapshot]. [spacing] marks the spaces
      * that went in after a mark, which Backspace takes out again. [unspaced] marks a typed space that Space moved from before a
@@ -1139,7 +1148,7 @@ class Composer(
             }
             !field.fullStops || anchor.selected -> if (!edit(EditCause.Space, 0, " ")) return
             !repeated && pending != null && time - pending.time in 0..FULL_STOP_MILLIS && autoPunctuation()
-                && anchor.available && anchor == pending.snapshot && fullStopMark().isNotEmpty() -> {
+                && anchor.available && pending.matches(anchor) && fullStopMark().isNotEmpty() -> {
                 // The language's own full stop ("。" with no space, "। "), and none in Thai, where two Spaces stay spaces.
                 // Two spaces after a sentence give a full stop with a space two spaces as well.
                 val mark = fullStopMark()
@@ -1424,7 +1433,9 @@ class Composer(
             if (actual == null || !sameField) {
                 selection = Selection(-1, -1)
                 selectionConfirmed = false
+                val pending = fullStop.takeIf { sameField }
                 reset(predicts = !waitAfterPick)
+                fullStop = pending
                 if (notifyExternal) externalChange()
                 // A box that gives no full state (no text after the cursor) still shows its text before it, which has caught up
                 // by now: its waiting words go on from that.
@@ -1443,7 +1454,9 @@ class Composer(
                     selection = Selection(-1, -1)
                     selectionConfirmed = false
                 }
+                val pending = fullStop?.takeIf { it.matches(actual) }
                 reset(predicts = !waitAfterPick)
+                fullStop = pending
                 if (notifyExternal) externalChange()
                 result(false)
                 return@state

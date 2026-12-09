@@ -118,6 +118,13 @@ private fun aRealFlickFromSpaceWinsOverAWordSwipe() {
     off.swipes = Contact.Swipes.DeletesOnly
     same((off.lift(flick(.52f, .84f, .5f, .1f, 140, 5_000))!!.outcome(off) as? Contact.Outcome.Swipe)?.picks, 1,
         "With swiping off, the flick from Space picks as well")
+    // #213 (owner, 2026-12-08: much more generous): a flick that leans or takes its time still picks, with swiping on and off.
+    for (c in listOf(Contact().apply { pickFlicks = true }, off)) {
+        val leaning = c.lift(flick(.45f, .84f, .58f, .3f, 140, 30_000))!!
+        same((leaning.outcome(c) as? Contact.Outcome.Swipe)?.picks, 1, "A flick up that leans about 30 degrees picks")
+        val relaxed = c.lift(flick(.5f, .84f, .5f, .35f, 300, 33_000))!!
+        same((relaxed.outcome(c) as? Contact.Outcome.Swipe)?.picks, 1, "A flick up in 300 ms picks")
+    }
 }
 
 /** #118: a flick up glows under the word it would pick, growing as it goes and full once it counts; a stroke that turns isn't one. */
@@ -175,11 +182,11 @@ private fun missedFlicksSayWhy() {
     val off = Contact()
     off.pickFlicks = true
     off.swipes = Contact.Swipes.DeletesOnly
-    val slow = off.lift(flick(.5f, .84f, .5f, .4f, 400, 10_000))!!
+    val slow = off.lift(flick(.5f, .84f, .5f, .4f, 700, 10_000))!!
     same(slow.miss?.reason, GestureMiss.TOO_SLOW, "A slow flick up is too slow")
     same(slow.miss?.asWord, false, "and with swiping off it's counted")
     val short = off.lift(flick(.5f, .5f, .5f, .33f, 80, 12_000))!!
-    same(short.miss?.reason, GestureMiss.TOO_SHORT, "Under .8 rows up is too short")
+    same(short.miss?.reason, GestureMiss.TOO_SHORT, "Under .7 rows up is too short")
     same(off.lift(flick(.2f, .4f, .6f, .4f, 120, 14_000))!!.miss, null, "A stroke across is no try at either flick")
     // Delete flicks: too short, too slow.
     val shortDelete = off.lift(flick(.95f, .4f, .88f, .4f, 80, 16_000))!!

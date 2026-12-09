@@ -579,6 +579,8 @@ class Strip(
     private val inside = FixedScale.fixedPx(context, StripFit.INSIDE_DP)
     /** How far the Shift, Alt and Ctrl chips, and the automatic capital's arrow in their place, keep from each side: see [chipBox]. */
     private var chipSide = 0
+    /** In a number box with a clip to paste, the Num chip's width at the start of the bar, kept clear at its end too: see render. */
+    private var numberClipReserve = 0
 
     init {
         // Every place in the bar is the bar's height and puts its own text on the line, so none is moved to another's baseline.
@@ -714,6 +716,22 @@ class Strip(
         modifierRow.visibility = if (bar != null) VISIBLE else GONE
         // The chips start further in than the words, as their boxes reach lower, and each box has its text on the line.
         modifierRow.setPadding(chipSide - side, 0, 0, 0)
+        // A number box's paste sits where it sits in any box, the middle of the bar (owner, 2026-12-08, #194): the Num chip keeps only
+        // its own width at the start, and the clip, which takes the rest, keeps as far from the end, so its middle is the bar's.
+        numberClipReserve = if (numberBar && offer != null) chips.getValue(ModifierBar.NUM).let {
+            it.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            it.measuredWidth + dp(CHIP_GAP) + (chipSide - side).coerceAtLeast(0)
+        } else 0
+        (modifierRow.layoutParams as LayoutParams).let { params ->
+            val width = if (numberClipReserve > 0) numberClipReserve else 0
+            val weight = if (numberClipReserve > 0) 0f else 1f
+            if (params.width != width || params.weight != weight) {
+                params.width = width
+                params.weight = weight
+                modifierRow.layoutParams = params
+            }
+        }
+        hint.visibility = if (numberClipReserve > 0) GONE else VISIBLE
         for ((name, chip) in chips) {
             (chip.layoutParams as LayoutParams).let { params ->
                 if (params.topMargin != chipTop.toInt()) {
@@ -741,10 +759,10 @@ class Strip(
         // While the automatic capital's arrow shows, the clip keeps out of the arrow's place at the left, which is in as far as the
         // chips are.
         val reserve = if (autoCapital && showSuggestions) Math.round(capitalWidth()) + dp(CAPITAL_CLEAR) + dp(4) + chipSide - side else 0
-        clipView.setPadding(dp(6) + reserve, 0, dp(6), 0)
+        clipView.setPadding(dp(6) + reserve, 0, dp(6) + numberClipReserve, 0)
         val preview = offer?.let { ClipboardHistory.preview(it, CLIP_PREVIEW_LENGTH) }.orEmpty()
         val icon = Math.round(wordPixels() * CLIP_ICON_SCALE)
-        val clipRoom = ((width - paddingLeft - paddingRight) / (if (bar != null) 2 else 1) - clipView.paddingLeft - clipView.paddingRight - icon - clipText.compoundDrawablePadding).toFloat()
+        val clipRoom = (width - paddingLeft - paddingRight - numberClipReserve - clipView.paddingLeft - clipView.paddingRight - icon - clipText.compoundDrawablePadding).toFloat()
         val clipFit = if (clipRoom > 0 && preview.isNotEmpty()) StripFit.fit(listOf(preview), clipRoom, 0f, ::measureWord).single() else null
         val clipScale = clipFit?.scale ?: 1f
         clipText.text = if (clipFit == null) preview else ClipboardHistory.ends(preview, clipRoom) { measureWord(it) * clipScale }

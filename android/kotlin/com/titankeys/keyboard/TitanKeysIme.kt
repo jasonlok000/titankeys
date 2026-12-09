@@ -2769,8 +2769,14 @@ class TitanKeysIme : InputMethodService() {
         panel?.render()
     }
 
-    /** Right after a copy, the strip shows the newest clip until you paste it or type on. */
+    /**
+     * Right after a copy, the strip shows the newest clip until you paste it, copy again or [CLIP_OFFER_MILLIS] runs out. Typing
+     * only hides it while the bar has words to show ([hideClipOffer]); it comes back where the bar has nothing else to offer, an
+     * empty box or just after a space ([clipOfferBack]). The touchpad's taps and cursor moves leave it be (owner, 2026-12-08, #214:
+     * "the paste gets removed too easily from the bar").
+     */
     private fun offerClip() {
+        clipOfferHidden = false
         val newest = clipHistory.clips.firstOrNull()
         val age = newest?.let { System.currentTimeMillis() - it.time }
         if (newest == null || age == null || newest.time == clipOfferDone || age !in 0 until CLIP_OFFER_MILLIS || field.secret) {
@@ -2788,7 +2794,28 @@ class TitanKeysIme : InputMethodService() {
         main.postDelayed(endClipOffer, CLIP_OFFER_MILLIS - age)
     }
 
+    /** The clip offer hid for typing, and comes back at [clipOfferBack] until its time runs out (#214). */
+    private var clipOfferHidden = false
+
+    /** Typing hides the clip offer while the bar shows words, without ending it (#214). */
+    private fun hideClipOffer() {
+        if (strip?.clip == null) return
+        clipOfferHidden = true
+        strip?.clip = null
+        strip?.clipHint = false
+    }
+
+    /** A hidden clip offer comes back once the bar has nothing else to show: an empty box, or just after a space (#214). */
+    private fun clipOfferBack() {
+        if (!clipOfferHidden || !editing || menuOpen) return
+        // One character read, only while an offer hides: within a minute of a copy.
+        val before = currentInputConnection?.getTextBeforeCursor(1, 0) ?: return
+        if (before.isNotEmpty() && !before.last().isWhitespace()) return
+        offerClip()
+    }
+
     private fun dismissClipOffer() {
+        clipOfferHidden = false
         main.removeCallbacks(endClipOffer)
         if (strip?.clip == null) return
         clipOfferDone = clipHistory.clips.firstOrNull()?.time ?: -1L
@@ -4517,7 +4544,11 @@ class TitanKeysIme : InputMethodService() {
         // The word menu keeps the touchpad for itself: a finger there only marks its buttons, and nothing types.
         if (menuOpen && !altOrPanel) return
         if (!altOrPanel) {
-            dismissClipOffer()
+            // A swipe types (a word, a pick, a delete): the clip offer hides as for a key. Taps and cursor moves leave it (#214).
+            if (outcome is Contact.Outcome.Swipe && !outcome.forPaging) {
+                hideClipOffer()
+                if (clipOfferHidden) main.post { clipOfferBack() }
+            }
             closeMenu()
         }
         when (outcome) {
@@ -5931,10 +5962,12 @@ class TitanKeysIme : InputMethodService() {
             if (event.repeatCount == 0) KeyboardEvents.publish { KeyboardEvent.MenuMissed }
             return true
         }
-        // Typing on closes the menu, and the strip shows words again. The newest clip goes from the strip too.
+        // Typing on closes the menu, and the strip shows words again. The newest clip hides from the strip until the bar has no
+        // words for it, after a space or in an empty box (#214).
         if (!event.isSystem && !Modifiers.isModifier(keyCode)) {
             closeMenu()
-            dismissClipOffer()
+            hideClipOffer()
+            if (clipOfferHidden) main.post { clipOfferBack() }
         }
         // The touchpad hears the physical press now, before the key is typed.
         contact.key(keyCode, true, event.eventTime, event.downTime)

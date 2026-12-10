@@ -54,7 +54,8 @@
         "label": "Open Google Play",
         "url": "https://play.google.com/store/apps/details?id=com.titankeys"
       },
-      "from": "2099-01-01T00:00:00Z",
+      "from": "2026-12-10T14:26:36Z",
+      "until": "2027-01-09T14:26:36Z",
       "minVersion": "3.0.0",
       "maxVersion": "3.0.4",
       "builds": [
@@ -70,7 +71,8 @@
         "label": "Leave a review",
         "url": "https://play.google.com/store/apps/details?id=com.titankeys"
       },
-      "from": "2099-01-01T00:00:00Z",
+      "from": "2026-12-10T14:26:36Z",
+      "until": "2027-01-09T14:26:36Z",
       "builds": [
         "play"
       ],
@@ -84,7 +86,8 @@
         "label": "Join the test",
         "url": "https://everyones-niche.com/titankeys/test/"
       },
-      "from": "2099-01-01T00:00:00Z",
+      "from": "2026-12-10T14:26:36Z",
+      "until": "2027-01-09T14:26:36Z",
       "builds": [
         "github",
         "play"

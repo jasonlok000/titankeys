@@ -77,9 +77,11 @@ h2 { font-weight: 700; font-size: clamp(32px, 4.4vw, 52px); line-height: 1.08; l
 .play-badge { display: inline-block; border-radius: 18px; transition: transform .15s ease, filter .15s ease; }
 .play-badge img { display: block; width: min(420px, 86vw); height: auto; }
 .play-badge:hover, .play-badge:focus-visible { transform: translateY(-2px) scale(1.02); filter: drop-shadow(0 12px 28px rgba(239,128,78,.45)); }
-.get-points { list-style: none; padding: 0; margin: 28px 0 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px 28px;
-  color: var(--cream); font-size: 16px; }
-.get-points li::before { content: "✓"; color: var(--orange); font-weight: 700; margin-right: 8px; }
+.get-points { list-style: none; padding: 0; margin: 28px auto 0; max-width: 36em; display: grid; gap: 14px;
+  color: var(--cream); font-size: 16px; text-align: center; }
+.get-points q { quotes: "“" "”"; font-style: italic; }
+.get-points q::before, .get-points q::after { color: var(--orange); font-weight: 700; font-style: normal; }
+.get-points cite { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-style: normal; }
 .apk-more { max-width: 44em; margin: 28px auto 0; color: var(--muted); font-size: 15px; }
 .apk-more summary { cursor: pointer; text-align: center; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .apk-more summary:hover { color: var(--cream); }

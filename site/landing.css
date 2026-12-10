@@ -74,7 +74,8 @@ h2 { font-weight: 700; font-size: clamp(32px, 4.4vw, 52px); line-height: 1.08; l
   padding: 16px 18px; border-radius: 18px; background: #160A04; }
 .get li span::before { content: counter(step); display: inline-grid; place-items: center; width: 30px; height: 30px; margin-right: 12px;
   border-radius: 50%; background: var(--orange); color: var(--black); font-weight: 700; }
-.get li .button { background: var(--orange); color: var(--black); padding: 12px 22px; }
+.get li .button, .get > .actions .button { background: var(--orange); color: var(--black); padding: 12px 22px; }
+.get > .actions { margin: 0 0 28px; }
 /* Step 3's wait (#161): its own line under the step, marked in orange, so it's seen before anyone gives up. */
 .get li .wait { flex-basis: 100%; margin: 0; padding: 10px 14px; border-left: 4px solid var(--orange); border-radius: 0 10px 10px 0;
   background: #2A1408; color: var(--cream); font-size: 16px; line-height: 1.45; }

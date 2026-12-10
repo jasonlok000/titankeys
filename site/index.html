@@ -55,7 +55,7 @@
   "isBasedOn": "https://github.com/juleshall4/atlas"
 }
 </script>
-<link rel="stylesheet" href="landing.css?v=16">
+<link rel="stylesheet" href="landing.css?v=18">
 </head>
 <body>
 <!-- The launch page (#58). Same look as the app, the store graphics and the trailer: Inter, cream on near-black, the Titan
@@ -154,19 +154,26 @@
 
   <!-- Public on Google Play since the production approval (owner, 2026-12-09): no tester steps any more. -->
   <section id="get" class="get wrap">
-    <h2>Get it on Google <span class="box">Play</span></h2>
-    <p>TitanKeys is free on Google Play, with updates that arrive by themselves.</p>
-    <p class="actions"><a class="button" data-visit="play" href="https://play.google.com/store/apps/details?id=com.titankeys">Open Google Play</a></p>
-    <div class="stuck">
-      <p><strong>Can't install it?</strong></p>
-      <ul>
-        <li><strong>"Can't download TitanKeys Keyboard":</strong> uninstall any TitanKeys you got from GitHub first (2.0.0 was signed with another key), and keep about 1 GB free.</li>
-        <li><strong>Nothing works?</strong> The APK below is the same app, signed with the same key.</li>
+    <div class="get-card">
+      <p class="eyebrow">Now on Google Play</p>
+      <h2>Get TitanKeys <span class="box">free</span></h2>
+      <p class="get-lead">One tap to install. Updates arrive by themselves.</p>
+      <a class="play-badge" data-visit="play" href="https://play.google.com/store/apps/details?id=com.titankeys">
+        <img src="assets/google-play-badge.png" width="646" height="250" alt="Get it on Google Play"></a>
+      <ul class="get-points">
+        <li>Free, with no ads</li>
+        <li>Delivered and signed by Google Play</li>
+        <li>Built for the Titan 2 Elite</li>
       </ul>
     </div>
-    <p class="apk"><a class="button ghost small" data-visit="apk" href="https://github.com/jasonlok000/titankeys/releases/latest/download/titankeys.apk">Download TitanKeys <span data-version="titankeys">3.0.4</span> (APK)</a>
-      <span class="fine">No Google Play? Same app, same key. <a href="https://github.com/jasonlok000/titankeys/releases/latest">All releases</a></span>
-      <span class="fine" style="flex-basis:100%"><strong>"App blocked to protect your device"?</strong> Google Play Protect blocks some keyboards installed from outside Play because they use Accessibility. TitanKeys uses it only to send Back and to watch keys while the symbol panel is open, and it can't read your screen. Get it from Google Play above, or in the Play Store tap your picture → Play Protect → ⚙️, turn off "Scan apps with Play Protect", install, then turn it back on.</span></p>
+    <!-- The APK is for phones without Google Play only, so it stays folded away (owner, 2026-12-09). -->
+    <details class="apk-more">
+      <summary>No Google Play? Install the APK instead</summary>
+      <p><a class="button ghost small" data-visit="apk" href="https://github.com/jasonlok000/titankeys/releases/latest/download/titankeys.apk">Download TitanKeys <span data-version="titankeys">3.0.5</span> (APK)</a>
+        <a href="https://github.com/jasonlok000/titankeys/releases/latest">All releases</a></p>
+      <p class="fine">The same app, signed with the same key. <strong>"App blocked to protect your device"?</strong> Google Play Protect blocks some keyboards installed from outside Play because they use Accessibility. TitanKeys uses it only to send Back and to watch keys while the symbol panel is open, and it can't read your screen. In the Play Store tap your picture → Play Protect → ⚙️, turn off "Scan apps with Play Protect", install, then turn it back on.</p>
+    </details>
+    <p class="legal">Google Play and the Google Play logo are trademarks of Google LLC.</p>
   </section>
   <section id="tools" class="tools wrap" data-bar="tools">
     <article class="feature">

@@ -62,8 +62,8 @@ private fun eachNoticeOnceADay() {
     same(NoticeBoard.bubble(all, emptySet(), today, null, day)!!.text, "Swiping is off in LINE. Open TitanKeys.", "One due: its own words")
     same(NoticeBoard.bubble(all, emptySet(), today, null, day)!!.named, listOf(line.id), "And only it counts as seen")
     same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day) }, null, day), null, "Each at most once a day")
-    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day - 1) }, null, day)!!.named.size, 4,
-        "A new day, each is due again")
+    same(NoticeBoard.bubble(all, emptySet(), all.associate { it.id to listOf(day - 1) }, null, day)!!.named,
+        listOf(whatsapp.id, line.id, update.id), "A new day, each is due again, but not one that needs nothing (#221)")
     // Seen on three days, it drops out of the bubble.
     val seen = mapOf(whatsapp.id to listOf(day - 3, day - 2, day - 1))
     same(NoticeBoard.bubble(all, emptySet(), seen, null, day)!!.text, "3 TitanKeys notifications. Open TitanKeys.",

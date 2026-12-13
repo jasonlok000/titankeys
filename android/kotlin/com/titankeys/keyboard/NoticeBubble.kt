@@ -10,6 +10,10 @@ package com.titankeys.keyboard
  *   word, which counts as all of them); then it goes (owner, 2026-12-02 night: 5 characters, not 5 words). A Chinese or Japanese composing bubble takes the spot while it's needed (the bar draws that first), and
  *   the note shows again after.
  * - It counts as seen after [SEEN_MILLIS] up; one taken down sooner, by the box closing, counts the next time it's up that long.
+ * - A bubble that needs nothing from the user ([NoticeBoard.Bubble.once], #221) doesn't wait for the next box once it was up: gone from
+ *   view, it's done, or comes back later the same day as [NoticeBoard.bubble] allows.
+ * - Microsoft Teams' hide and show (TitanKeysIme.recycle) is the same box: the bubble stays, and so does its time to count as seen
+ *   (#221). Each such hide took it down before it counted, so it came back on every box.
  * - It never shows in TitanKeys' own fields, where "Open TitanKeys." would make no sense, nor in exact typing apps (AnyDesk,
  *   terminals), where it covered the remote screen (owner, 2026-12-02 night): it waits for the next ordinary box.
  * It's read-only: drawn above the keyboard's touchable area, so touches go straight to the app.
@@ -29,6 +33,8 @@ internal class NoticeBubble(
     private val cancel: (Runnable) -> Unit,
     /** Whether every notice a bubble stands for is still current and not dismissed. */
     private val stillDue: (NoticeBoard.Bubble) -> Boolean = { true },
+    /** The bubble naming this notice came up, whether or not it goes on to count as seen. */
+    private val shown: (String) -> Unit = {},
 ) {
     /** The bubble picked and not yet done with: shown or waiting for the bar, until [CHARACTERS] characters. */
     private var pending: NoticeBoard.Bubble? = null
@@ -36,10 +42,17 @@ internal class NoticeBubble(
     private var characters = 0
     private var up = false
     private var boxOpen = false
+    /** The keyboard hid itself and comes back to the same box at once; [countsOnReturn]: the time to count as seen passed meanwhile. */
+    private var away = false
+    private var countsOnReturn = false
 
-    private val countSeen = Runnable {
+    private val countSeen: Runnable = Runnable {
         val bubble = pending ?: return@Runnable
         if (counted) return@Runnable
+        if (away) {
+            countsOnReturn = true
+            return@Runnable
+        }
         counted = true
         bubble.named.forEach(seen)
     }
@@ -54,14 +67,24 @@ internal class NoticeBubble(
         if (!visible()) return
         up = true
         show(bubble.text)
+        bubble.named.forEach(shown)
         if (!counted) post(countSeen, SEEN_MILLIS)
     }
 
     /**
      * A box opened: the bubble shows a moment later ([SETTLE_MILLIS]), once the keyboard's window is up. [quiet] is a box where it
-     * never shows: TitanKeys' own, such as the playground, or an exact typing app's.
+     * never shows: TitanKeys' own, such as the playground, or an exact typing app's. [returning] is the same box after the
+     * keyboard's own hide and show, so the bubble goes on as it was.
      */
-    fun boxOpened(quiet: Boolean) {
+    fun boxOpened(quiet: Boolean, returning: Boolean = false) {
+        if (returning && boxOpen && !quiet) {
+            back()
+            if (!up) {
+                cancel(open)
+                post(open, SETTLE_MILLIS)
+            }
+            return
+        }
         takeDown()
         if (pending?.let(stillDue) == false) pending = null
         boxOpen = !quiet
@@ -70,6 +93,7 @@ internal class NoticeBubble(
 
     /** The keyboard's window or its bar just showed: a bubble waiting for it shows a moment later. */
     fun barShown() {
+        back()
         if (!boxOpen || up || pending == null) return
         cancel(open)
         post(open, SETTLE_MILLIS)
@@ -84,18 +108,36 @@ internal class NoticeBubble(
         pending = null
     }
 
-    /** The box closed, or the keyboard went away: the bubble goes from view, and waits for the next box if it isn't done. */
-    fun boxClosed() {
+    /**
+     * The box closed, or the keyboard went away: the bubble goes from view, and waits for the next box if it isn't done. [returning]:
+     * the keyboard hid itself and comes straight back to this box, so nothing changes.
+     */
+    fun boxClosed(returning: Boolean = false) {
+        if (returning && boxOpen) {
+            away = true
+            return
+        }
         boxOpen = false
         takeDown()
+    }
+
+    /** The keyboard is back after its own hide. */
+    private fun back() {
+        away = false
+        if (!countsOnReturn) return
+        countsOnReturn = false
+        countSeen.run()
     }
 
     private fun takeDown() {
         cancel(open)
         cancel(countSeen)
+        away = false
+        countsOnReturn = false
         if (!up) return
         up = false
         show(null)
+        if (pending?.once == true) pending = null
     }
 
     companion object {

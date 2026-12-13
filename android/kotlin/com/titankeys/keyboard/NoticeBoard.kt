@@ -15,6 +15,8 @@ import com.titankeys.connected.Feed
  * - An update and its new settings are one notice, "Updated to 3.0.4 with 4 new settings" (owner, 2026-12-02).
  * - It counts as seen only after about 3 seconds up; one cut short comes back the next time a box opens.
  * - A notice drops out of the bubble after being seen on 3 days (some on 1); its row stays until it's fixed or left.
+ * - One that needs nothing from the user ([Notice.needsNothing]) bubbles once (#221, owner). Cut short before it counted as seen, it
+ *   may come back later the same day, [RETRIES] more times at most and [RETRY_GAP_MILLIS] apart, and never the next day.
  * - A notice left with "Leave it" never shows in the bubble again.
  * - Importance: 1 things that break typing, 2 an update (critical first), 3 things that limit a feature, 4 good news, 5 requests.
  *   lib/notices.ts sorts the rows by the same numbers (tools/checks/notices.test.ts keeps them the same).
@@ -35,9 +37,9 @@ internal object NoticeBoard {
         /** Swiping types English only for now, and a language without it is on (#142). Said once. */
         EnglishOnly(3, 1),
         /** TitanKeys was just updated (#121). [Notice.subject] is the new version. */
-        Updated(4, 3),
+        Updated(4, 1),
         /** Settings added since the version someone came from (#146). [Notice.count] is how many. */
-        NewSettings(4, 3),
+        NewSettings(4, 1),
         /** Something we'd like you to do, such as becoming a tester. [Notice.subject] is the bubble's words. */
         Request(5, 3),
         ;
@@ -49,10 +51,36 @@ internal object NoticeBoard {
     /** A notice that's current now: [id] is stable across days, such as "swiping:com.whatsapp" or "update:3.0.5". */
     data class Notice(val id: String, val kind: Kind, val subject: String = "", val critical: Boolean = false, val count: Int = 0,
         /** An update's one-line summary from its notes, said after "Updated to" (owner, 2026-12-08: say it works now). */
-        val summary: String = "")
+        val summary: String = "",
+        /** An update Google Play installs by itself. */
+        val installsItself: Boolean = false) {
+        /** Nothing for the user to do or fix, so its bubble shows once (#221). */
+        val needsNothing get() = when (kind) {
+            Kind.Updated, Kind.NewSettings, Kind.EnglishOnly -> true
+            Kind.Update -> installsItself
+            else -> false
+        }
+    }
 
-    /** What the bubble says, and the notices it stands for, which all count as seen once it was up long enough. */
-    data class Bubble(val text: String, val named: List<String>)
+    /**
+     * What the bubble says, and the notices it stands for, which all count as seen once it was up long enough. [once]: none of them
+     * needs anything from the user, so once it goes from view it doesn't wait for the next box (#221).
+     */
+    data class Bubble(val text: String, val named: List<String>, val once: Boolean = false)
+
+    /** The times a notice's bubble came up on [day], and when it last did, in wall clock milliseconds. */
+    data class Shown(val day: Long, val times: Int, val at: Long)
+
+    /** A bubble that needs nothing and was cut short comes back at most this many times, the same day, this far apart (#221). */
+    const val RETRIES = 2
+    const val RETRY_GAP_MILLIS = 5 * 60 * 1000L
+
+    /** Whether a notice that needs nothing may bubble, after it came up as [shown] says without counting as seen. */
+    private fun mayRetry(shown: Shown?, today: Long, now: Long): Boolean =
+        shown == null || shown.day == today && shown.times <= RETRIES && now - shown.at !in 0 until RETRY_GAP_MILLIS
+
+    /** [shown] with one more time, at [now] on [today]. */
+    fun shownAgain(shown: Shown?, today: Long, now: Long) = Shown(today, if (shown?.day == today) shown.times + 1 else 1, now)
 
     const val OPEN = "Open TitanKeys."
 
@@ -90,18 +118,22 @@ internal object NoticeBoard {
     /**
      * The bubble for a box opening on [today] (days since 1970), or null. [seenDays] holds, by id, the days each notice counted
      * as seen in the bubble. A notice is due unless it was left, was seen today, or was seen on its kind's [Kind.bubbleDays].
+     * [shown] holds the times each came up, by id: one that needs nothing comes back only as [mayRetry] allows at [now].
      */
-    fun bubble(current: List<Notice>, left: Set<String>, seenDays: Map<String, List<Long>>, lastDay: Long?, today: Long): Bubble? {
+    fun bubble(current: List<Notice>, left: Set<String>, seenDays: Map<String, List<Long>>, lastDay: Long?, today: Long,
+        shown: Map<String, Shown> = emptyMap(), now: Long = 0L): Bubble? {
         val due = sorted(current).filter { notice ->
             val days = seenDays[notice.id].orEmpty()
-            notice.id !in left && today !in days && days.distinct().size < notice.kind.bubbleDays &&
+            notice.id !in left && today !in days && days.distinct().size < (if (notice.needsNothing) 1 else notice.kind.bubbleDays) &&
+                (!notice.needsNothing || mayRetry(shown[notice.id], today, now)) &&
                 // At most one bubble a day in total ([lastDay] is the day one last counted as seen); only what stops typing may
                 // bubble again the same day (owner, 2026-12-02).
                 // An update starts the count again: its first bubble shows even on a day that had one (owner, 2026-12-08).
                 (lastDay != today || notice.kind.stopsTyping || notice.kind == Kind.Updated && days.isEmpty())
         }
         val first = due.firstOrNull() ?: return null
-        return if (due.size == 1) Bubble(text(first), listOf(first.id)) else Bubble(count(due.size), due.map { it.id })
+        val once = due.all { it.needsNothing }
+        return if (due.size == 1) Bubble(text(first), listOf(first.id), once) else Bubble(count(due.size), due.map { it.id }, once)
     }
 
     /** [days] with [today] added, keeping the last three distinct days: all the bubble needs. */
@@ -135,4 +167,11 @@ internal object NoticeBoard {
     /** Seen days as kept in preferences, "20423,20424", and back. Anything unreadable counts as never seen. */
     fun readDays(text: String?): List<Long> = text.orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }
     fun writeDays(days: List<Long>): String = days.joinToString(",")
+
+    /** [Shown] as kept in preferences, "20423,2,1765500000000", and back. Anything unreadable counts as never shown. */
+    fun readShown(text: String?): Shown? {
+        val parts = text.orEmpty().split(',').map { it.toLongOrNull() ?: return null }
+        return if (parts.size == 3) Shown(parts[0], parts[1].toInt(), parts[2]) else null
+    }
+    fun writeShown(shown: Shown): String = "${shown.day},${shown.times},${shown.at}"
 }

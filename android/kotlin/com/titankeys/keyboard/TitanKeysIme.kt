@@ -395,7 +395,7 @@ class TitanKeysIme : InputMethodService() {
     private val noticeBubble by lazy {
         NoticeBubble({ Notices.bubble(this) }, { editing && strip?.isShown == true && TypingSettings.suggestionBar(this) },
             { Notices.seen(this, it) }, { strip?.bubble = it }, main::postDelayed, main::removeCallbacks,
-            stillDue = { Notices.stillDue(this, it.named) })
+            stillDue = { Notices.stillDue(this, it.named) }, shown = { Notices.shown(this, it) })
     }
 
     /** Android's boot count, where an app can read it, and the time this boot started. Neither changes when TitanKeys restarts. */
@@ -2536,10 +2536,12 @@ class TitanKeysIme : InputMethodService() {
         // Sym or fn not set to Programmable key: the bar says so once, where people type, not only in Settings > Setup (#116).
         if (!heldOnly) main.post { if (editing) warnKeysOff() }
         // A new version, swiping off in this app and the rest: the notice bubble, as a box opens (#174). Not on a restart.
+        // Back from Teams' hide and show ([recycle]), it's still the same box (#221): read now, as the window showing clears it.
+        val returning = recycling
         if (!restarting && !heldOnly) main.post {
             if (!editing) return@post
             if (::languages.isInitialized) Notices.languageInUse(this, languages.current.isEnglish)
-            noticeBubble.boxOpened(info.packageName == packageName || field.exact)
+            noticeBubble.boxOpened(info.packageName == packageName || field.exact, returning)
         }
         if (!heldOnly) offerClip()
         // Settings > Setup lists the apps whose Scroll assistant isn't in Sliding Mode 1. The system sets the touchpad's mode
@@ -3366,7 +3368,7 @@ class TitanKeysIme : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         noteLeftBox()
         windowShown = false
-        noticeBubble.boxClosed()
+        noticeBubble.boxClosed(returning = recycling && !finishingInput)
         super.onFinishInputView(finishingInput)
     }
 

@@ -10,7 +10,9 @@ import com.titankeys.keyboard.NoticeBoard.Notice
 fun main() {
     words()
     eachNoticeOnceADay()
+    onceWhenNothingIsNeeded()
     bubbleTiming()
+    onceInTheBox()
     newSettings()
     println("Notice checks passed")
 }
@@ -104,6 +106,41 @@ private fun eachNoticeOnceADay() {
     same(NoticeBoard.seen(listOf(3, 4), 4), listOf(3L, 4L), "Today once")
     same(NoticeBoard.readDays(NoticeBoard.writeDays(listOf(5, 6))), listOf(5L, 6L), "Days round trip")
     same(NoticeBoard.readDays("x,7"), listOf(7L), "A bad day is skipped")
+}
+
+/** #221 (owner): a notice that needs nothing bubbles once; cut short, at most 2 more times the same day, minutes apart. */
+private fun onceWhenNothingIsNeeded() {
+    val day = 20_424L
+    val at = 1_000_000_000L
+    val gap = NoticeBoard.RETRY_GAP_MILLIS
+    fun due(notice: Notice, shown: NoticeBoard.Shown?, today: Long, now: Long, seen: List<Long> = emptyList()) =
+        NoticeBoard.bubble(listOf(notice), emptySet(), mapOf(notice.id to seen), null, today,
+            listOfNotNull(shown?.let { notice.id to it }).toMap(), now) != null
+    val playUpdate = update.copy(installsItself = true)
+    for (notice in listOf(updated, fresh, english, playUpdate)) {
+        val what = notice.kind.name
+        same(due(notice, null, day, at), true, "$what: its bubble")
+        same(due(notice, null, day + 1, at, listOf(day)), false, "$what: seen once, never again")
+        var shown = NoticeBoard.shownAgain(null, day, at)
+        same(due(notice, shown, day, at + gap - 1), false, "$what: cut short, not on the next box")
+        same(due(notice, shown, day, at + gap), true, "$what: back a few minutes later")
+        same(due(notice, shown, day + 1, at + gap), false, "$what: never the next day")
+        shown = NoticeBoard.shownAgain(shown, day, at + gap)
+        same(due(notice, shown, day, at + 2 * gap), true, "$what: back a second time")
+        shown = NoticeBoard.shownAgain(shown, day, at + 2 * gap)
+        same(due(notice, shown, day, at + 9 * gap), false, "$what: not a third")
+    }
+    // What asks something of the user keeps its rules: the next box, and 3 days.
+    for (notice in listOf(whatsapp, update, Notice("enter:a", Kind.EnterBlocked, "Reddit"))) {
+        val shown = NoticeBoard.Shown(day, 5, at)
+        same(due(notice, shown, day, at + 1), true, "${notice.kind}: still on the next box")
+        same(due(notice, shown, day + 1, at, listOf(day - 1, day)), true, "${notice.kind}: still a third day")
+    }
+    same(NoticeBoard.bubble(listOf(updated, english), emptySet(), emptyMap(), null, day)!!.once, true, "Nothing needed: once")
+    same(NoticeBoard.bubble(listOf(updated, whatsapp), emptySet(), emptyMap(), null, day)!!.once, false, "One needs a fix: as before")
+    val shown = NoticeBoard.Shown(day, 2, 1_765_500_000_000L)
+    same(NoticeBoard.readShown(NoticeBoard.writeShown(shown)), shown, "Shown round trip")
+    same(listOf(null, "", "x,1,2", "1,2").map(NoticeBoard::readShown), listOf(null, null, null, null), "Unreadable: never shown")
 }
 
 /** A pretend clock: runnables run when [advance] passes their time. */
@@ -224,6 +261,57 @@ private fun bubbleTiming() {
     same(shown, null, "Nothing due, nothing shows")
     bubble.typed()
     same(shown, null, "Typing with nothing up does nothing")
+}
+
+/** #221: a bubble that needs nothing doesn't wait for the next box, and Teams' hide and show is the same box. */
+private fun onceInTheBox() {
+    val clock = Clock()
+    var words: String? = null
+    val seen = mutableListOf<String>()
+    var shows = 0
+    var due: NoticeBoard.Bubble? = NoticeBoard.Bubble("Updated to 3.1.", listOf("updated:3.1"), once = true)
+    val bubble = NoticeBubble({ due }, { true }, { seen += it }, { words = it }, clock::post, clock::cancel, shown = { shows++ })
+    bubble.boxOpened(quiet = false)
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
+    same(words to shows, "Updated to 3.1." to 1, "It comes up, and that's kept")
+    clock.advance(1_000)
+    bubble.boxClosed()
+    due = null
+    bubble.boxOpened(quiet = false)
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
+    same(words, null, "Cut short, the next box doesn't have it")
+    bubble.boxClosed()
+
+    for (once in listOf(true, false)) {
+        seen.clear()
+        shows = 0
+        due = NoticeBoard.Bubble("Teams", listOf("teams"), once)
+        bubble.boxOpened(quiet = false)
+        clock.advance(NoticeBubble.SETTLE_MILLIS + 2_500)
+        // Teams' hide and show, with the 3 seconds passing while the keyboard is away.
+        bubble.boxClosed(returning = true)
+        clock.advance(1_000)
+        same(seen, emptyList<String>(), "Not counted while it's away")
+        bubble.barShown()
+        bubble.boxOpened(quiet = false, returning = true)
+        clock.advance(NoticeBubble.SETTLE_MILLIS)
+        same(words, "Teams", "Still up after the hide and show")
+        same(seen to shows, listOf("teams") to 1, "Its seen time went on, as one show")
+        bubble.typed(NoticeBubble.CHARACTERS)
+        same(words, null, "Typing takes it down as ever")
+        due = null
+    }
+    // The show never came: the next box is a new one, and nothing counted.
+    seen.clear()
+    due = NoticeBoard.Bubble("Teams", listOf("teams"), once = true)
+    bubble.boxOpened(quiet = false)
+    clock.advance(NoticeBubble.SETTLE_MILLIS)
+    bubble.boxClosed(returning = true)
+    clock.advance(10_000)
+    due = null
+    bubble.boxOpened(quiet = false)
+    clock.advance(10_000)
+    same(words to seen, null to emptyList<String>(), "Never back: cut short")
 }
 
 private fun newSettings() {

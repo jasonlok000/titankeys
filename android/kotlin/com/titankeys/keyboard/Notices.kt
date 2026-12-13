@@ -16,6 +16,8 @@ internal object Notices {
     private const val PREFERENCES = "notices"
     private const val LEFT = "left"
     private const val SEEN = "seen_"
+    /** The times a notice's bubble came up today, seen or cut short ([NoticeBoard.Shown]), by id (#221). */
+    private const val SHOWN = "shown_"
     /** The day a bubble last counted as seen: one a day in total, except what stops typing. */
     private const val LAST_DAY = "bubble_day"
     /** A box opened in a language without swiping, with swiping on (#142): the notice that swiping is English only, once. */
@@ -37,7 +39,8 @@ internal object Notices {
                 notices += NoticeBoard.Notice(ENGLISH_ONLY_ID, NoticeBoard.Kind.EnglishOnly)
         }
         Announcements.latest(context)?.let { latest ->
-            notices += NoticeBoard.Notice("update:${latest.version}", NoticeBoard.Kind.Update, latest.version, latest.critical)
+            notices += NoticeBoard.Notice("update:${latest.version}", NoticeBoard.Kind.Update, latest.version, latest.critical,
+                installsItself = AppBuild.play(context))
         }
         // The update and its new settings are one notice (owner, 2026-12-02), counting what What's new lists: the settings this
         // update added that show in this setup ([NewSettings.added]), one count from one source everywhere.
@@ -64,7 +67,10 @@ internal object Notices {
             notice.id to if (notice.id == ON_SCREEN_KEYBOARD_ID && keyboardOffDue) days.filter { it != today() } else days
         }
         val lastDay = preferences.getLong(LAST_DAY, -1L).takeIf { it >= 0 }
-        return NoticeBoard.bubble(current, left(context), seen, lastDay, today()).also { if (it == null) quietUntil = now + QUIET_MILLIS }
+        val shown = current.mapNotNull { notice ->
+            NoticeBoard.readShown(preferences.getString(SHOWN + notice.id, null))?.let { notice.id to it }
+        }.toMap()
+        return NoticeBoard.bubble(current, left(context), seen, lastDay, today(), shown, System.currentTimeMillis()).also { if (it == null) quietUntil = now + QUIET_MILLIS }
     }
 
     /**
@@ -77,6 +83,14 @@ internal object Notices {
     /** Nothing was due: boxes opening before this ([android.os.SystemClock.uptimeMillis]) don't look again. */
     private var quietUntil = 0L
     private const val QUIET_MILLIS = 5 * 60 * 1000L
+
+    /** The bubble naming [id] came up: one that needs nothing comes back only a few times, and only today (#221). */
+    fun shown(context: Context, id: String) {
+        val preferences = preferences(context)
+        val before = NoticeBoard.readShown(preferences.getString(SHOWN + id, null))
+        preferences.edit()
+            .putString(SHOWN + id, NoticeBoard.writeShown(NoticeBoard.shownAgain(before, today(), System.currentTimeMillis()))).apply()
+    }
 
     /** The bubble naming [id] stayed up long enough to count: seen today, and today has had its bubble. */
     fun seen(context: Context, id: String) {
@@ -96,13 +110,15 @@ internal object Notices {
 
     /**
      * Forgets what was dismissed or seen for notices that aren't current any more, so a cause that comes back, such as an app
-     * going off Sliding Mode 1 again, shows again as new. English only is said once ever, so its seen day stays.
+     * going off Sliding Mode 1 again, shows again as new. English only is said once ever, so its days stay.
      */
     private fun prune(context: Context, current: Set<String>) {
         val preferences = preferences(context)
         val left = left(context)
         val keep = left.filterTo(mutableSetOf()) { it in current }
-        val stale = preferences.all.keys.filter { it.startsWith(SEEN) && it.removePrefix(SEEN) !in current && it != SEEN + ENGLISH_ONLY_ID }
+        val stale = preferences.all.keys.filter { key ->
+            listOf(SEEN, SHOWN).any { key.startsWith(it) && key.removePrefix(it) !in current && key != it + ENGLISH_ONLY_ID }
+        }
         if (keep.size == left.size && stale.isEmpty()) return
         preferences.edit().apply {
             if (keep.size != left.size) putStringSet(LEFT, keep)

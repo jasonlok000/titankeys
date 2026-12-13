@@ -10,7 +10,7 @@ import kotlin.math.sin
 
 /**
  * Draws [IdlePlayer]'s game on the bar: the letters in the words' own look and typeface, the figure, the rope, the sparks and the
- * finish line in thin lines, and the Christmas tree's snow, trunk and star's rays, and the fairy lights' wire. The game is in the bar's own units, 88 high, which [scale] turns into the bar's pixels. Nothing here
+ * finish line in thin lines, and the Christmas tree's snow, trunk and star's rays, the fairy lights' wire, and Confetti's fireworks. The game is in the bar's own units, 88 high, which [scale] turns into the bar's pixels. Nothing here
  * is made per frame. tests/idle-render draws the same in AWT, to check every frame against the screen's outline.
  */
 internal class IdleDrawing {
@@ -79,6 +79,20 @@ internal class IdleDrawing {
             }
             line.alpha = 255
         }
+        // The fireworks burst behind the letters.
+        if (game is Confetti) {
+            line.strokeWidth = Confetti.RAY_LINE
+            for (b in game.bursts) {
+                val a = game.shine(b)
+                if (a <= .01f) continue
+                line.color = if (b.accent) look.accent else look.ink; line.alpha = (a * 255).toInt()
+                for (k in 0 until Confetti.RAYS) {
+                    game.ray(b, k, ray)
+                    canvas.drawLine(ray[0], ray[1], ray[2], ray[3], line)
+                }
+            }
+            line.alpha = 255
+        }
         val rope = game as? JumpRope
         // The rope behind the letters while it swings at the back, and in front of them at the front.
         val behind = rope != null && sin(rope.ropeAngle) < 0
@@ -90,6 +104,7 @@ internal class IdleDrawing {
         } else {
             game.figure?.let { figure(canvas, it, look) }
             for (g in player.glyphs) glyph(canvas, g, look)
+            if (game is Confetti) for (g in game.greeting) glyph(canvas, g, look)
         }
         if (rope != null && !behind) rope(canvas, rope, look, false)
         if (tree != null && tree.rays > .01f) {

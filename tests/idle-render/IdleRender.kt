@@ -200,6 +200,9 @@ internal object IdleRender {
 
     // The sweep ------------------------------------------------------------------------------------------------------------------
 
+    /** Every letter there is: the bar's own, and Confetti's greeting. */
+    private fun letters(player: IdlePlayer) = player.glyphs + ((player.game as? Confetti)?.greeting ?: emptyList())
+
     /** What's wrong in one frame, if anything: what that shows is too near the screen's outline, cut by the bar's top, or off the side. */
     private fun problems(bar: Bar, player: IdlePlayer): List<String> {
         val found = ArrayList<String>()
@@ -250,7 +253,7 @@ internal object IdleRender {
                     found += "the figure stands past the line's end at (%.1f, %.1f)".format(x, f.feet * bar.scale)
             }
         }
-        for (g in player.glyphs) if (g.alpha >= SHOWS && g.scale > 0f) points("'${g.char}'", glyphShape(bar, g), 0f)
+        for (g in letters(player)) if (g.alpha >= SHOWS && g.scale > 0f) points("'${g.char}'", glyphShape(bar, g), 0f)
         game.figure?.let { f -> if (f.alpha >= SHOWS) for (s in figureStrokes(bar, f)) points(s.what, s.shape, s.half) }
         if (game is JumpRope && game.ropeAmount > 0 && ropeAlpha(game) >= SHOWS) points("the rope", ropeShape(bar, game), 1.5f * bar.scale)
         if (game is Firework) for (s in game.sparks) {
@@ -271,7 +274,18 @@ internal object IdleRender {
             if (game.trunk * 0x88 / 255f >= SHOWS) points("the trunk", trunkShape(bar, game), 0f)
             if (game.rays >= SHOWS) for (s in rayLines(bar, game)) points("a ray", s, Tree.RAY_LINE / 2 * bar.scale)
         }
+        if (game is Confetti) for (b in game.bursts) if (game.shine(b) >= SHOWS)
+            for (s in burstLines(bar, game, b)) points("a firework", s, Confetti.RAY_LINE / 2 * bar.scale)
         return found
+    }
+
+    /** A firework's rays behind Confetti's letters, in the strip's pixels. */
+    private fun burstLines(bar: Bar, game: Confetti, b: Confetti.Burst): List<Line2D.Float> {
+        val r = FloatArray(4)
+        return (0 until Confetti.RAYS).map { k ->
+            game.ray(b, k, r)
+            Line2D.Float(bar.edge + r[0] * bar.scale, r[1] * bar.scale, bar.edge + r[2] * bar.scale, r[3] * bar.scale)
+        }
     }
 
     /** The Christmas tree's trunk, from its top to the floor, in the strip's pixels. */
@@ -335,6 +349,10 @@ internal object IdleRender {
         Scenario("tree-alone", IdlePlayer.Kind.Tree, null, null),
         Scenario("lights", IdlePlayer.Kind.Lights, 6000f, null),
         Scenario("lights-alone", IdlePlayer.Kind.Lights, null, null),
+        // Confetti plays once. Coming back as the letters change, or while the greeting holds, sends them home.
+        Scenario("confetti", IdlePlayer.Kind.Confetti, null, null),
+        Scenario("confetti-changing", IdlePlayer.Kind.Confetti, 1150f, null),
+        Scenario("confetti-home", IdlePlayer.Kind.Confetti, 4000f, null),
     )
 
     /** Plays [scenario] on [bar] with [seed], calling [frame] with the time and the player before the first update and after each. */
@@ -376,7 +394,7 @@ internal object IdleRender {
                     frames++
                     floors += player.floor
                     glyphs = player.glyphs
-                    track += player.glyphs.map { Triple(bar.edge + it.x * bar.scale, it.y * bar.scale, it.alpha >= SHOWS) }
+                    track += letters(player).map { Triple(bar.edge + it.x * bar.scale, it.y * bar.scale, it.alpha >= SHOWS) }
                     times += t
                     for (p in problems(bar, player)) {
                         val key = "${size.name}, $words${if (arrow) " with the arrow" else ""}, ${scenario.name}: ${p.substringBefore(" at (")}"
@@ -402,11 +420,11 @@ internal object IdleRender {
                 }
                 fun move(f: Int, i: Int) = if (f < 1 || f >= track.size) 0f else
                     hypot(track[f][i].first - track[f - 1][i].first, track[f][i].second - track[f - 1][i].second)
-                for (f in 1 until track.size) for (i in glyphs.indices) {
+                for (f in 1 until track.size) for (i in track[f].indices) {
                     if (!track[f][i].third || !track[f - 1][i].third) continue
                     val d = move(f, i)
                     if (d > JUMP && d > 3 * move(f - 1, i) && d > 3 * move(f + 1, i)) {
-                        val key = "${size.name}, $words, ${scenario.name}: '${glyphs[i].char}' jumps"
+                        val key = "${size.name}, $words, ${scenario.name}: ${glyphs.getOrNull(i)?.let { "'${it.char}'" } ?: "the greeting"} jumps"
                         if (key !in problems) println("$key %.1f px at %.0f ms, seed $seed".format(d, times[f]))
                         problems[key] = (problems[key] ?: 0) + 1
                     }
@@ -458,6 +476,16 @@ internal object IdleRender {
                 g.fill(Rectangle2D.Float(game.trunkX - Tree.TRUNK_HALF, game.trunkTop, 2 * Tree.TRUNK_HALF, Idle.FLOOR - game.trunkTop))
             }
         }
+        if (game is Confetti) {
+            g.transform = saved
+            g.stroke = BasicStroke(Confetti.RAY_LINE * bar.scale, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+            for (b in game.bursts) if (game.shine(b) > .01f) {
+                g.color = withAlpha(if (b.accent) ACCENT else INK, game.shine(b))
+                for (l in burstLines(bar, game, b)) g.draw(l)
+            }
+            g.translate(bar.edge.toDouble(), 0.0)
+            g.scale(bar.scale.toDouble(), bar.scale.toDouble())
+        }
         val rope = game as? JumpRope
         val behind = rope != null && sin(rope.ropeAngle) < 0
         fun ropeNow() {
@@ -494,7 +522,7 @@ internal object IdleRender {
             game.balls.forEach { glyphNow(it) }
         } else {
             figureNow(game.figure)
-            player.glyphs.forEach { glyphNow(it) }
+            letters(player).forEach { glyphNow(it) }
         }
         if (!behind) ropeNow()
         if (game is Tree && game.rays > .01f) {
@@ -599,10 +627,10 @@ internal object IdleRender {
     private fun keyTimes(scenario: Scenario, end: Float, wayStart: Float?): List<Float> {
         val times = ArrayList<Float>()
         if (wayStart == null) {
-            val n = 10
+            val n = if (scenario.kind == IdlePlayer.Kind.Confetti) 19 else 10
             for (i in 0 until n) times += end * i / (n - 1)
         } else {
-            times += listOf(0f, 200f, 450f, 800f, 1500f, 3000f, 4500f, wayStart - FRAME)
+            times += listOf(0f, 200f, 450f, 800f, 1500f, 3000f, 4500f, wayStart - FRAME).filter { it < wayStart }
             val way = end - wayStart
             for (i in 1..4) times += wayStart + way * i / 4
         }

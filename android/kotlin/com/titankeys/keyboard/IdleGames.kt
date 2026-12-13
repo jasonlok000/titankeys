@@ -22,7 +22,7 @@ import kotlin.random.Random
  * back, the letters go home: quickly, or with a Shell game or a Firework on the way, and juggled letters are dropped and fall into
  * place. The moment you type or swipe, the bar cuts straight back to its words. Nothing just pops in: every game starts by moving
  * the letters out of the words. Nothing makes a sound, and no letter takes a touch. In their dates, seasonal games play too
- * ([Season]): a Christmas tree and fairy lights in December.
+ * ([Season]): a Christmas tree and fairy lights in December, and confetti at New Year.
  *
  * This is the motion only, in fixed steps, so it needs no Android and the checks can play it. [IdleDrawing] draws it, and [Strip]
  * runs it. Places are in the bar's own units: the bar is [H] high, as the real bar is 88 pixels, and [IdlePlayer.width] wide.
@@ -1388,6 +1388,226 @@ internal class Lights(glyphs: List<Glyph>, width: Float, random: Random, span: C
     }
 }
 
+/**
+ * 11. Confetti, the game of [Season.NewYear] (owner, 2026-12-09): the letters pop out of the words and tumble down like confetti,
+ * and as they land they have become "happy new year". Each letter changes while it tumbles; the spare ones fade, and the missing
+ * ones drop in from above. It holds a moment, then pops again, and the letters land back in the bar's words. Small fireworks of thin
+ * rays burst behind the letters all the while, dimmer than they are. It plays once; come back sooner, and the letters go home.
+ */
+internal class Confetti(glyphs: List<Glyph>, width: Float, random: Random, private val span: ClosedFloatingPointRange<Float> = 0f..width) :
+    IdleGame(glyphs, width, random), OwnWayHome {
+    /** One firework, for the drawing: where it bursts, and whether it's in the accent or the words' colour. */
+    class Burst {
+        var x = 0f; internal set
+        var y = 0f; internal set
+        var accent = false; internal set
+        internal var reach = 0f
+        internal var turn = 0f
+        internal var age = 0f
+        internal var wait = 0f
+    }
+
+    /** A piece of confetti: a bar's letter ([own]), the greeting's letter it becomes ([spot]), or only one of them. */
+    private class Piece(val own: Glyph?, val spot: Glyph?, random: Random) {
+        val delay = random.nextFloat() * STAGGER
+        /** Whole turns, so that it lands upright. */
+        val turns = (if (random.nextFloat() < .5f) -1 else 1) * (1 + random.nextInt(2))
+        val phase = random.nextFloat() * 2 * PI.toFloat()
+        val drift = (random.nextFloat() * 2 - 1) * DRIFT
+        /** How far under the highest it can go it turns to fall. */
+        val under = random.nextFloat() * UNDER
+        /** How much of the greeting's letter showed as you came back. */
+        var shown = 0f
+    }
+
+    /** The greeting's letters, for the drawing, besides the bar's own: each [Glyph]'s home is its place in the greeting. */
+    val greeting: List<Glyph>
+    private val pieces = ArrayList<Piece>()
+    val bursts = List(BURSTS) { Burst() }
+    /** Where along the line the last firework was, 0 to 1: the next is a golden step on, so they keep apart. */
+    private var along = random.nextFloat()
+    private var t = 0f
+    private var leaving = false
+    private var home: HomeTween? = null
+    private var homeT = 0f
+    override val returning get() = leaving
+
+    init {
+        // The greeting is as big as the words, on their baseline, in the middle of the bar.
+        val letters = glyphs.filter { !it.arrow }.ifEmpty { glyphs }.sortedBy { it.homeX }
+        val biggest = letters.maxBy { it.size }
+        val ems = TEXT.sumOf { em(it).toDouble() }.toFloat()
+        val size = min(biggest.size, (span.endInclusive - span.start) / ems)
+        val y = min(biggest.homeY + (biggest.size - size) * BASELINE, Idle.FLOOR - size * Idle.inkDown('p'))
+        var x = width / 2 - ems * size / 2
+        greeting = TEXT.mapNotNull { char ->
+            val advance = em(char) * size
+            x += advance
+            if (char == ' ') null else Glyph(char, 1, x - advance / 2, y, advance, size).also { it.alpha = 0f }
+        }
+        // Left to right, the bar's letters take the greeting's places, spread evenly over the longer of the two.
+        val few = min(letters.size, greeting.size)
+        fun pick(i: Int, of: Int) = if (few == 1) (of - 1) / 2 else i * (of - 1) / (few - 1)
+        val used = HashSet<Glyph>()
+        for (i in 0 until few) {
+            val own = letters[pick(i, letters.size)]
+            val spot = greeting[pick(i, greeting.size)]
+            used += own; used += spot
+            pieces += Piece(own, spot, random)
+        }
+        for (g in glyphs) if (g !in used) pieces += Piece(g, null, random)
+        for (g in greeting) if (g !in used) pieces += Piece(null, g, random)
+        for ((i, b) in bursts.withIndex()) { light(b); b.accent = i % 2 == 0; b.wait = i * BURST_LIFE / BURSTS }
+    }
+
+    /** You came back: the letters go home, still changing back on the way, and the fireworks fade. */
+    override fun leave() {
+        if (leaving) return
+        leaving = true
+        for (p in pieces) p.shown = p.spot?.alpha ?: 0f
+        home = HomeTween(glyphs, HOME, 10f)
+    }
+
+    private fun light(b: Burst) {
+        along = (along + .618f) % 1f
+        b.reach = REACH_LEAST + random.nextFloat() * (REACH_MOST - REACH_LEAST)
+        val room = b.reach + RAY_LINE
+        b.x = Idle.lerp(span.start + room, span.endInclusive - room, along)
+        b.y = Idle.lerp(Idle.TOP + room, Idle.FLOOR - room, random.nextFloat())
+        b.turn = random.nextFloat() * PI.toFloat()
+        b.age = 0f
+        b.wait = 100 + random.nextFloat() * 400
+    }
+
+    /** How much firework [b] shows now: never as much as a letter. */
+    fun shine(b: Burst): Float {
+        if (b.wait > 0) return 0f
+        val q = b.age / BURST_LIFE
+        return SHINE * Idle.smooth(q / .12f) * (1 - q * q) * (if (leaving) 1 - Idle.smooth(homeT / HOME) else 1f)
+    }
+
+    /** Ray [k] of [RAYS] of firework [b], from its inner end to its outer one, in [out]: x0, y0, x1, y1. Every other one is shorter. */
+    fun ray(b: Burst, k: Int, out: FloatArray) {
+        val q = b.age / BURST_LIFE
+        val a = b.turn + k * 2 * PI.toFloat() / RAYS
+        val outer = b.reach * Idle.easeOut(q) * (if (k % 2 == 0) 1f else .65f)
+        val inner = outer * Idle.lerp(.3f, .85f, q)
+        out[0] = b.x + cos(a) * inner; out[1] = b.y + sin(a) * inner
+        out[2] = b.x + cos(a) * outer; out[3] = b.y + sin(a) * outer
+    }
+
+    private fun fireworks(dt: Float) {
+        for (b in bursts) {
+            if (b.wait > 0) {
+                // None starts that couldn't burn out before the letters are home.
+                if (!leaving && t + b.wait < END - BURST_LIFE) b.wait = max(0f, b.wait - dt)
+                continue
+            }
+            b.age += dt
+            if (b.age >= BURST_LIFE) light(b)
+        }
+    }
+
+    /** [g] at [x], [y], turned by [rot], its text [size] big, and its ink inside the bar. */
+    private fun place(g: Glyph, x: Float, y: Float, rot: Float, size: Float) {
+        g.x = x; g.rot = rot; g.scale = size / g.size
+        g.y = max(y, Idle.TOP + g.above()); g.overFloor()
+    }
+
+    /**
+     * Puts [p]'s letters where they are at [u], 0 to 1, of a flight from [from] to [to]; of a drop from above if [from] is null; or
+     * of a pop that fades as it falls if [to] is. They stay together, so one can change into the other.
+     */
+    private fun fly(p: Piece, from: Glyph?, to: Glyph?, u: Float) {
+        val one = (from ?: to)!!
+        val size = Idle.lerp(one.size, (to ?: one).size, u) * (1 - SMALLER * sin(u * PI.toFloat()))
+        val reach = one.turning(size / one.size)
+        val top = Idle.TOP + reach
+        val endX = to?.homeX ?: Idle.clamp(one.homeX + p.drift, span.start + one.size, span.endInclusive - one.size)
+        val endY = to?.homeY ?: (Idle.FLOOR - reach)
+        val startX = from?.homeX ?: Idle.clamp(endX + p.drift, min(endX, one.size), max(endX, width - one.size))
+        val flutter = sin(u * 3 * PI.toFloat() + p.phase) * FLUTTER * sin(u * PI.toFloat()).pow(2)
+        val x = Idle.lerp(startX, endX, Idle.smooth(u)) + flutter
+        // Up quickly, then down like paper. One that drops in starts at the top.
+        val y = if (from == null) Idle.lerp(top, endY, Idle.smooth(u)) else {
+            val peak = min(top + p.under, from.homeY)
+            if (u < POP) Idle.lerp(from.homeY, peak, 1 - (1 - u / POP).pow(2)) else Idle.lerp(peak, endY, Idle.smooth((u - POP) / (1 - POP)))
+        }
+        val rot = p.turns * 2 * PI.toFloat() * Idle.smooth(u)
+        p.own?.let { place(it, x, y, rot, size) }
+        p.spot?.let { place(it, x, y, rot, size) }
+        if (from != null && to != null) {
+            val changed = Idle.smooth((u - CHANGE) / CHANGE_FOR)
+            from.alpha = 1 - changed; to.alpha = changed
+        } else one.alpha = if (from == null) Idle.smooth(u / .25f) else 1 - Idle.smooth((u - .4f) / .4f)
+        // Landed: exactly in its place, upright.
+        if (u >= 1f) to?.reset()
+    }
+
+    override fun update(dt: Float): Boolean {
+        t += dt
+        fireworks(dt)
+        if (leaving) {
+            homeT += dt
+            val done = home!!.update(dt)
+            for (p in pieces) {
+                val spot = p.spot ?: continue
+                val own = p.own
+                if (own == null) { spot.alpha = p.shown * (1 - Idle.smooth(homeT / FADE_OUT)); continue }
+                place(spot, own.x, own.y, own.rot, own.size * own.scale)
+                spot.alpha = min(p.shown, 1 - own.alpha)
+            }
+            return !done
+        }
+        if (t >= END) {
+            glyphs.forEach { it.reset() }
+            greeting.forEach { it.alpha = 0f }
+            return false
+        }
+        for (p in pieces) {
+            if (t < BACK) fly(p, p.own, p.spot, Idle.clamp((t - p.delay) / FLIGHT, 0f, 1f))
+            else fly(p, p.spot, p.own, Idle.clamp((t - BACK - p.delay) / FLIGHT, 0f, 1f))
+        }
+        return true
+    }
+
+    companion object {
+        const val TEXT = "happy new year"
+        /** How wide [TEXT]'s letters are in Inter Bold, the middle word's, as a share of their size. */
+        private fun em(char: Char) = when (char) {
+            'a' -> .581f; 'e' -> .596f; 'p' -> .63f; 'r' -> .407f; 'w' -> .85f; 'y' -> .602f; ' ' -> .3f; else -> .623f
+        }
+        /** How far Inter's baseline is under a letter's middle, as a share of its size. */
+        private const val BASELINE = (1984 - 494) / 2048f / 2
+        /** A letter's flight, how far apart they start, and how long the greeting holds once the last has landed. */
+        const val FLIGHT = 1800f
+        const val STAGGER = 400f
+        const val HOLD = 2800f
+        /** When the letters pop again, and when the last is home. */
+        const val BACK = FLIGHT + STAGGER + HOLD
+        const val END = BACK + FLIGHT + STAGGER
+        /** The share of a flight that goes up; when the letter changes, and for how long, as shares of it. */
+        private const val POP = .28f
+        private const val CHANGE = .42f
+        private const val CHANGE_FOR = .14f
+        /** How much smaller a letter is halfway, so that it has room to turn; how far it drifts and flutters; and how uneven the tops are. */
+        private const val SMALLER = .25f
+        private const val DRIFT = 40f
+        private const val FLUTTER = 9f
+        private const val UNDER = 10f
+        private const val HOME = 700f
+        private const val FADE_OUT = 250f
+        /** The fireworks: how many at most, each one's rays, how long it lasts, how far it reaches, and the most it shows. */
+        private const val BURSTS = 4
+        const val RAYS = 10
+        const val RAY_LINE = 1.5f
+        private const val BURST_LIFE = 1200f
+        private const val REACH_LEAST = 20f
+        private const val REACH_MOST = 34f
+        const val SHINE = .5f
+    }
+}
+
 // The ways home, when you come back.
 
 /** The quick way home: from wherever each letter is, back to its word in about 300 ms, a little staggered; the figure drops out. */
@@ -1703,7 +1923,7 @@ internal class IdlePlayer(val glyphs: List<Glyph>, val width: Float, private val
     enum class Kind(val number: Int, val weight: Int, val loops: Boolean, val season: Season? = null) {
         Bowling(3, COMMON, false), Race(7, COMMON, false), Firework(6, COMMON, false),
         Drift(1, RARE, true), Pong(2, RARE, true), JumpRope(5, RARE, true), Juggle(8, RARE, true),
-        Tree(9, 0, true, Season.Christmas), Lights(10, 0, true, Season.Christmas),
+        Tree(9, 0, true, Season.Christmas), Lights(10, 0, true, Season.Christmas), Confetti(11, 0, false, Season.NewYear),
     }
     /** The ways home, for the debug build's trigger; normally [comeBack] picks one. */
     enum class Way(val number: Int) { Shell(4), Firework(6), Drop(0), Exit(0) }
@@ -1730,6 +1950,7 @@ internal class IdlePlayer(val glyphs: List<Glyph>, val width: Float, private val
         Kind.Firework -> Firework(glyphs, width, random, span, asReturn = false)
         Kind.Tree -> Tree(glyphs, width, random, span)
         Kind.Lights -> Lights(glyphs, width, random, span)
+        Kind.Confetti -> Confetti(glyphs, width, random, span)
     }
 
     /**
@@ -1788,11 +2009,6 @@ internal class IdlePlayer(val glyphs: List<Glyph>, val width: Float, private val
          */
         const val PLAY_CHANCE = 1f / 50
         /**
-         * In season, while one of the season's games hasn't been seen yet, a roll plays this often instead (owner, 2026-12-08: "make
-         * sure the user sees the christmas egg"): 1 in 5, so it comes in the first few minutes of pauses.
-         */
-        const val UNSEEN_CHANCE = 1f / 5
-        /**
          * How often a game that plays in a season is one of the season's games, when one may play: always (owner, 2026-12-08: in
          * season the seasonal games are prioritized over the normal ones). The one not seen yet goes first.
          */
@@ -1823,11 +2039,12 @@ internal class IdlePlayer(val glyphs: List<Glyph>, val width: Float, private val
             Kind.Juggle -> word(glyphs, 1).size == 3
             Kind.Tree -> glyphs.size >= 6
             Kind.Lights -> glyphs.size >= 4
+            Kind.Confetti -> glyphs.any { !it.arrow }
         }
 
         /**
          * A game for these letters, or null if none fits. In [season], one of its games plays [SEASON_CHANCE] of the time, if the
-         * letters fit it and [allowed] lets it (never twice running), the ones [first] says first (those not seen yet); otherwise one
+         * letters fit it and [allowed] lets it, the first of those [first] says (not seen yet) before any other; otherwise one
          * picked by rarity among the everyday games they fit. A seasonal game never plays out of its season.
          */
         fun choose(glyphs: List<Glyph>, random: Random, season: Season? = null, first: (Kind) -> Boolean = { false },
@@ -1835,7 +2052,7 @@ internal class IdlePlayer(val glyphs: List<Glyph>, val width: Float, private val
             if (season != null) {
                 val seasonal = Kind.entries.filter { it.season == season && allowed(it) && fits(it, glyphs) }
                 val unseen = seasonal.filter(first)
-                if (unseen.isNotEmpty()) return unseen[random.nextInt(unseen.size)]
+                if (unseen.isNotEmpty()) return unseen.first()
                 if (seasonal.isNotEmpty() && random.nextFloat() < SEASON_CHANCE) return seasonal[random.nextInt(seasonal.size)]
             }
             val fitting = Kind.entries.filter { it.season == null && allowed(it) && fits(it, glyphs) }
@@ -1893,11 +2110,12 @@ internal class IdleClock {
  * The idle periods that reached their roll, so that games stay a rare surprise (owner, 2026-11-13 and 2026-12-08): each such
  * period rolls once; the one after a period that played a game never plays ("no two triggers in a row"); a game is never the kind
  * that played last ("no two same animations in a row"); and once a game was seen, nothing more plays that day ("once per day at
- * most"). In season, a seasonal game not yet seen this season rolls at [IdlePlayer.UNSEEN_CHANCE] and goes first, until it's seen.
+ * most"). In season, a seasonal game not yet seen this season plays at every roll instead, the period after a game included, until
+ * it's seen once (owner, 2026-12-09); then it's as rare as the others. Each year it's new again.
  *
  * A game counts as seen only if the screen stayed on and you came back while it played or within [SEEN_AFTER_MILLIS] after it
  * ended: a key, a touch, the bar, a new field (owner: "like if he interrupts or touches his phone"). One that ran out unwatched,
- * or with the screen going off, doesn't count: it doesn't use up the day, and a seasonal one tries again. A period that input ends
+ * or with the screen going off, or that was cut before it played [SEEN_PLAYED_MILLIS], doesn't count: it doesn't use up the day, and a seasonal one tries again. A period that input ends
  * before its roll doesn't count either. Only the real idle periods count, not the debug build's trigger. [memory] keeps the seen
  * day and the seen seasonal games across restarts.
  */
@@ -1918,7 +2136,10 @@ internal class IdleSchedule(private val memory: Memory = Memory()) {
     /** The game that played and isn't known to be seen yet, and when it ended, if it has (uptime millis). */
     private var pending: IdlePlayer.Kind? = null
     private var pendingDate: java.time.LocalDate = date
+    private var startedAt = 0L
     private var endedAt: Long? = null
+    /** Whether the last roll won at the usual chance. If not, it plays only a seasonal game not seen yet: see [allows]. */
+    private var usual = true
 
     /** Whether [kind] is a seasonal game in season on the last roll's date that hasn't been seen this season. */
     fun unseen(kind: IdlePlayer.Kind): Boolean {
@@ -1928,27 +2149,28 @@ internal class IdleSchedule(private val memory: Memory = Memory()) {
 
     /**
      * An idle period reaches its roll, its only one, on [today]. Returns whether it plays a game: never in the period right after
-     * one that played, nor on a day a game was seen; else at [IdlePlayer.UNSEEN_CHANCE] while a seasonal game in season is unseen,
-     * or at [IdlePlayer.PLAY_CHANCE].
+     * one that played, nor on a day a game was seen; else at [IdlePlayer.PLAY_CHANCE]. While a seasonal game in season is unseen, every
+     * roll plays it, except on a day a game was seen; if the bar's letters don't fit it, [allows] keeps the others as rare as ever.
      */
     fun trigger(random: Random, today: java.time.LocalDate): Boolean {
         date = today
         val after = lastPlayed
         lastPlayed = false
-        if (after || memory.seenDay == today.toEpochDay()) return false
-        val chance = if (IdlePlayer.Kind.entries.any { unseen(it) }) IdlePlayer.UNSEEN_CHANCE else IdlePlayer.PLAY_CHANCE
-        return IdlePlayer.shouldPlay(random, chance)
+        if (memory.seenDay == today.toEpochDay()) return false
+        usual = !after && IdlePlayer.shouldPlay(random)
+        return usual || IdlePlayer.Kind.entries.any { unseen(it) }
     }
 
-    /** Whether [kind] may play now: any kind but the one that played last. */
-    fun allows(kind: IdlePlayer.Kind) = kind != lastKind
+    /** Whether [kind] may play at the last roll: a seasonal game not seen yet always, and, if it won, any but the one that played last. */
+    fun allows(kind: IdlePlayer.Kind) = unseen(kind) || usual && kind != lastKind
 
-    /** [kind] plays in this period: it waits to be seen. */
-    fun played(kind: IdlePlayer.Kind) {
+    /** [kind] starts in this period, at [now] (uptime millis, the clock Android's nanoTime reads too): it waits to be seen. */
+    fun played(kind: IdlePlayer.Kind, now: Long = System.nanoTime() / 1_000_000) {
         lastPlayed = true
         lastKind = kind
         pending = kind
         pendingDate = date
+        startedAt = now
         endedAt = null
     }
 
@@ -1962,7 +2184,7 @@ internal class IdleSchedule(private val memory: Memory = Memory()) {
         val kind = pending ?: return
         val end = endedAt
         pending = null
-        if (end != null && now - end > SEEN_AFTER_MILLIS) return
+        if (end != null && now - end > SEEN_AFTER_MILLIS || (end ?: now) - startedAt < SEEN_PLAYED_MILLIS) return
         memory.seenDay = pendingDate.toEpochDay()
         kind.season?.let { memory.seenSeasonal += it.key(kind, pendingDate) }
         memory.save()
@@ -1976,5 +2198,7 @@ internal class IdleSchedule(private val memory: Memory = Memory()) {
     companion object {
         /** How long after a game ends coming back still counts as having seen it. */
         const val SEEN_AFTER_MILLIS = 10_000L
+        /** How long a game must have played to count as seen: one cut as it starts showed nothing yet. */
+        const val SEEN_PLAYED_MILLIS = 1_000L
     }
 }

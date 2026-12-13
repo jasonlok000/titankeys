@@ -48,7 +48,7 @@ fun main() {
     val random = Random(11)
     val plays = (1..50_000).count { IdlePlayer.shouldPlay(random) }
     check(plays in 880..1_120, "About one idle time in 50 starts a game, not $plays in 50000")
-    check(IdlePlayer.PLAY_CHANCE == 1f / 50 && IdlePlayer.UNSEEN_CHANCE == 1f / 5, "1 in 50, and 1 in 5 for a seasonal game not seen yet")
+    check(IdlePlayer.PLAY_CHANCE == 1f / 50, "1 in 50")
 
     // The rarity: common, uncommon and rare, as the weights in one table say. Out of season no seasonal game plays.
     val everyday = IdlePlayer.Kind.entries.filter { it.season == null }
@@ -119,25 +119,33 @@ fun main() {
     val memory = IdleSchedule.Memory()
     val daily = IdleSchedule(memory)
     check(daily.trigger(sure, day), "A winning roll plays")
-    daily.played(IdlePlayer.Kind.Race)
+    daily.played(IdlePlayer.Kind.Race, 0)
     daily.activity(5_000)
     check(memory.seenDay == day.toEpochDay(), "Coming back while it played: seen")
     check(!daily.trigger(sure, day) && !daily.trigger(sure, day) && !daily.trigger(sure, day), "Seen once, nothing more plays that day")
     check(daily.trigger(sure, day.plusDays(1)), "The next day it may again")
     // Unseen: ran out with no touch for 10 s, or the screen went off. It doesn't use up the day.
     val unwatched = IdleSchedule(IdleSchedule.Memory())
-    check(unwatched.trigger(sure, day)); unwatched.played(IdlePlayer.Kind.Race)
+    check(unwatched.trigger(sure, day)); unwatched.played(IdlePlayer.Kind.Race, 70_000)
     unwatched.ended(100_000); unwatched.activity(100_000 + IdleSchedule.SEEN_AFTER_MILLIS + 1)
     unwatched.trigger(sure, day)
     check(unwatched.trigger(sure, day), "A game that ran out unwatched doesn't use up the day")
-    unwatched.played(IdlePlayer.Kind.Bowling)
+    unwatched.played(IdlePlayer.Kind.Bowling, 170_000)
     unwatched.ended(200_000); unwatched.activity(200_000 + IdleSchedule.SEEN_AFTER_MILLIS)
     unwatched.trigger(sure, day)
     check(!unwatched.trigger(sure, day), "Coming back within 10 s after it ended: seen")
     val dark = IdleSchedule(IdleSchedule.Memory())
-    check(dark.trigger(sure, day)); dark.played(IdlePlayer.Kind.Race); dark.screenOff(); dark.activity(1_000)
+    check(dark.trigger(sure, day)); dark.played(IdlePlayer.Kind.Race, 0); dark.screenOff(); dark.activity(5_000)
     dark.trigger(sure, day)
     check(dark.trigger(sure, day), "A game with the screen going off wasn't seen, even if a key comes after")
+    // Cut as it starts, by a key or by turning Android's animations off, it showed nothing yet: not seen either.
+    val cut = IdleSchedule(IdleSchedule.Memory())
+    check(cut.trigger(sure, day)); cut.played(IdlePlayer.Kind.Race, 10_000); cut.activity(10_000 + IdleSchedule.SEEN_PLAYED_MILLIS - 1)
+    cut.trigger(sure, day)
+    check(cut.trigger(sure, day), "A game cut as it starts wasn't seen")
+    cut.played(IdlePlayer.Kind.Bowling, 50_000); cut.ended(50_010); cut.activity(55_000)
+    cut.trigger(sure, day)
+    check(cut.trigger(sure, day), "A game that ended as it started wasn't seen")
     // The keyboard tells the schedule: a key or touch, the screen off, a game over by itself, the window hidden with the screen on.
     val imeText = java.io.File("android/kotlin/com/titankeys/keyboard/TitanKeysIme.kt").readText()
     for (line in listOf("idleSchedule.activity(SystemClock.uptimeMillis())", "idleSchedule.screenOff()",
@@ -168,7 +176,7 @@ fun main() {
     }
     check(!fits(IdlePlayer.Kind.Tree, "hi", "ok", "a") && fits(IdlePlayer.Kind.Tree, "hi", "ok", "as"), "The tree needs six letters")
     check(!fits(IdlePlayer.Kind.Lights, "hi", "a") && fits(IdlePlayer.Kind.Lights, "hi", "ok"), "The lights need four letters")
-    // A December: unseen Christmas games roll at 1 in 5 and come first, until each is seen once; then the rare rate. Seen at most
+    // A December: an unseen Christmas game plays at every idle, until each is seen once; then the rare rate. Seen at most
     // once a day. Every play here is watched.
     val december = IdleSchedule(IdleSchedule.Memory())
     val decemberRolls = Random(21)
@@ -180,16 +188,77 @@ fun main() {
         val now = (d * 100L + n) * 60_000
         if (!december.trigger(decemberRolls, date)) return@repeat
         val kind = IdlePlayer.choose(all, decemberRolls, Season.Christmas, { december.unseen(it) }) { december.allows(it) }!!
-        december.played(kind); december.activity(now)
+        december.played(kind, now); december.activity(now + 5_000)
         decemberGames += kind; perDay[d - 1]++
         firstSeen.putIfAbsent(kind, d)
     }
     check(perDay.all { it <= 1 }, "At most one seen game a day: ${perDay.toList()}")
-    check(firstSeen[IdlePlayer.Kind.Tree] != null && firstSeen[IdlePlayer.Kind.Lights] != null && maxOf(firstSeen[IdlePlayer.Kind.Tree]!!, firstSeen[IdlePlayer.Kind.Lights]!!) <= 2,
-        "Both Christmas games are seen on the first two days: $firstSeen")
+    check(firstSeen[IdlePlayer.Kind.Tree] == 1 && firstSeen[IdlePlayer.Kind.Lights] == 2, "The tree on the first day, the lights the day after: $firstSeen")
     check(decemberGames.all { it in christmasKinds }, "In December every game is a Christmas one")
     for (i in 1 until decemberGames.size) check(decemberGames[i] != decemberGames[i - 1], "December game $i: never the same game twice running")
     check(decemberGames.size in 4..20, "After both are seen, the rare rate: ${decemberGames.size} games in December's 26 days")
+    // New Year (owner, 2026-12-09): Confetti plays at every idle until it's seen once, then it's as rare as the rest, and the next
+    // year it's new again. Picked isn't seen: it must have played with the screen on, and you come back.
+    val never = object : Random() { override fun nextBits(bitCount: Int) = -1 ushr (32 - bitCount) }
+    check(!IdlePlayer.shouldPlay(never), "A losing roll")
+    val newYearMemory = IdleSchedule.Memory()
+    var newYear = IdleSchedule(newYearMemory)
+    fun idle(date: java.time.LocalDate, roll: Random, letters: List<Glyph> = all): IdlePlayer.Kind? =
+        if (!newYear.trigger(roll, date)) null
+        else IdlePlayer.choose(letters, roll, Season.on(date.monthValue, date.dayOfMonth), { newYear.unseen(it) }) { newYear.allows(it) }
+    val eve = java.time.LocalDate.of(2026, 12, 31)
+    check(idle(eve.minusDays(1), never) == null, "Nothing is sure to play the day before")
+    val unseenWays = listOf<(Long) -> Unit>({ newYear.ended(it + 9_000); newYear.activity(it + 60_000) }, { newYear.screenOff(); newYear.activity(it + 5_000) },
+        { newYear.activity(it + 200) }, { newYear.ended(it + 9_000); newYear.screenOff(); newYear.activity(it + 12_000) })
+    for (unseen in unseenWays) for (n in 1..3) {
+        check(idle(eve, never) == IdlePlayer.Kind.Confetti, "Until it's seen, Confetti plays at every idle")
+        newYear.played(IdlePlayer.Kind.Confetti, n * 100_000L)
+        unseen(n * 100_000L)
+        check(newYearMemory.seenSeasonal.isEmpty(), "Run out, cut as it starts or with the screen off: not seen")
+    }
+    // Still unseen after midnight and after a restart; then you touch the phone while it plays.
+    newYear = IdleSchedule(newYearMemory)
+    check(idle(eve.plusDays(1), never) == IdlePlayer.Kind.Confetti, "New Year's Day, after a restart: still")
+    newYear.played(IdlePlayer.Kind.Confetti, 900_000); newYear.activity(904_000)
+    check(newYearMemory.seenSeasonal == setOf("Confetti-2026"), "Seen: ${newYearMemory.seenSeasonal}")
+    check(idle(eve.plusDays(1), sure) == null, "Seen, nothing more plays that day")
+    newYear = IdleSchedule(newYearMemory)
+    for (d in 2L..6L) check(idle(eve.plusDays(d), never) == null, "Seen, it's no longer sure to play")
+    check(idle(eve.plusDays(3), sure) == IdlePlayer.Kind.Confetti, "Seen, a winning roll still plays it")
+    check(idle(eve.plusDays(7), sure).let { it != null && it.season == null }, "7 January: no Confetti")
+    check(idle(java.time.LocalDate.of(2027, 12, 31), never) == IdlePlayer.Kind.Confetti, "The next New Year it's new again")
+    // While a seasonal game waits but the bar's letters don't fit it, the other games stay as rare as ever.
+    newYear = IdleSchedule(IdleSchedule.Memory())
+    val third = java.time.LocalDate.of(2026, 12, 3)
+    check(idle(third, never, bar("I", "a")) == null && idle(third, sure, bar("I", "a")) != null, "Two letters: no Christmas game, and the others by the usual roll")
+    // It needs only a letter, plays once, and shows the greeting in full, in order, over fireworks dimmer than it.
+    for (s in sizes) for (seed in 1..10) for (words in listOf(listOf("I"), listOf("hi", "a"), listOf("going", "the", "jumpy"), listOf("wonderful", "something", "different"))) {
+        size = s
+        val what = "Confetti, seed $seed, $words at $s"
+        val letters = bar(*words.toTypedArray())
+        val player = IdlePlayer(letters, width, Random(seed), IdlePlayer.Kind.Confetti)
+        val game = player.game as Confetti
+        var still = 0f
+        var lit = 0
+        var time = 0f
+        while (player.update(16f)) {
+            time += 16f
+            check(time <= Confetti.END, "$what: ends")
+            if (game.bursts.any { b -> game.shine(b) > .05f }) lit++
+            check(game.bursts.all { b -> game.shine(b) <= Confetti.SHINE }, "$what: the fireworks are dimmer than the letters")
+            for (g in game.greeting) if (g.alpha > .16f) check(g.y + g.below() <= Idle.FLOOR + .01f && g.y - g.above() >= Idle.TOP - .01f,
+                "$what: the greeting's ${g.char} stays inside the bar")
+            if (game.greeting.all { it.alpha == 1f && it.x == it.homeX && it.y == it.homeY && it.rot == 0f && it.scale == 1f }) {
+                still += 16f
+                check(time > Confetti.BACK || letters.all { it.alpha == 0f }, "$what: only the greeting shows while it holds")
+            }
+        }
+        check(game.greeting.joinToString("") { it.char.toString() } == "happynewyear" && game.greeting.zipWithNext().all { (l, r) -> l.homeX < r.homeX },
+            "$what: happy new year, in order")
+        check(still >= Confetti.HOLD - 50, "$what: it holds, not for $still ms")
+        check(lit * 16 > time * .8f, "$what: fireworks nearly all the while")
+    }
+    size = 37.5f
     // The period after a game is held back whatever the roll: it never even rolls.
     val held = IdleSchedule(IdleSchedule.Memory())
     held.played(IdlePlayer.Kind.Race)

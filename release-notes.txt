@@ -9,5 +9,5 @@
 
 ## Fixed in 3.0.6
 
-- Double Space keeps its full stop in Gmail, and flicking up to pick a word is easier.
+- Double Space keeps its full stop in Gmail, and flick to pick a word is easier to do.
 - Paste sits in the middle of the bar in number boxes too, and typing hides it only until the bar has room again.

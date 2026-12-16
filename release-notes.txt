@@ -1,8 +1,13 @@
 # 3.0.6
 
-> Merry Christmas and Happy New Year!
+> Merry Christmas and Happy New Year! Plus a few small fixes.
 
 ## New in 3.0.6
 
 - While you're idle, the bar plays two Christmas games in December, a tree and fairy lights, and confetti at New Year.
 - The idle games wait 30 seconds before playing, and play less often.
+
+## Fixed in 3.0.6
+
+- Double Space keeps its full stop in Gmail, and flicking up to pick a word is easier.
+- Paste sits in the middle of the bar in number boxes too, and typing hides it only until the bar has room again.

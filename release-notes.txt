@@ -11,3 +11,7 @@
 
 - Double Space keeps its full stop in Gmail, and flick to pick a word is easier to do.
 - Paste sits in the middle of the bar in number boxes too, and typing hides it only until the bar has room again.
+
+## Coming next
+
+- More languages and voice typing are still in the works. They need a bit more time, as I'm travelling.

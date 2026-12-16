@@ -45,8 +45,9 @@ internal object Notices {
         // The update and its new settings are one notice (owner, 2026-12-02), counting what What's new lists: the settings this
         // update added that show in this setup ([NewSettings.added]), one count from one source everywhere.
         UpdateNote.due(context)?.let { update ->
-            notices += NoticeBoard.Notice("updated:${update.to}", NoticeBoard.Kind.Updated, update.to, count = NewSettings.added(context).size,
-                summary = update.summary)
+            // The bubble says only "Updated to 3.0.6. Open TitanKeys."; the summary waits in What's new (owner, 2026-12-16: the bar's too
+            // short for it).
+            notices += NoticeBoard.Notice("updated:${update.to}", NoticeBoard.Kind.Updated, update.to, count = NewSettings.added(context).size)
         }
         prune(context, notices.mapTo(mutableSetOf()) { it.id })
         return NoticeBoard.sorted(notices)

@@ -1,8 +1,8 @@
-# 3.0.5
+# 3.0.6
 
-> Works on Android 17 now.
+> Christmas and New Year on the bar.
 
-## Fixed in 3.0.5
+## New in 3.0.6
 
-- Android 17: apps move up above the bar again, instead of sitting under it. This needs Android's "Use on-screen keyboard" on (Settings, Physical keyboard page), and if it's off, TitanKeys tells you and takes you straight there.
-- Android 17: with Scroll assistant off, scrolling on the keys no longer moves apps when no text box is open.
+- While you're idle, the bar plays two Christmas games in December, a tree and fairy lights, and confetti at New Year.
+- The idle games wait 30 seconds before playing, and play less often.

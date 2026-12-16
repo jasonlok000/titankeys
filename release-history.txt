@@ -1,5 +1,14 @@
 <!-- Earlier versions' notes, newest first. Preparing a release moves release-notes.txt here (#121). -->
 
+# 3.0.5 (2026-12-08)
+
+> Works on Android 17 now.
+
+## Fixed in 3.0.5
+
+- Android 17: apps move up above the bar again, instead of sitting under it. This needs Android's "Use on-screen keyboard" on (Settings, Physical keyboard page), and if it's off, TitanKeys tells you and takes you straight there.
+- Android 17: with Scroll assistant off, scrolling on the keys no longer moves apps when no text box is open.
+
 # 3.0.4 (2026-12-04)
 
 > TitanTools, lots of fixes, and some optimizations.

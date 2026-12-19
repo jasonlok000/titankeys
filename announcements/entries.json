@@ -8,27 +8,11 @@
         "label": "Open Play",
         "url": "https://play.google.com/store/apps/details?id=com.titankeys"
       },
-      "from": "2026-12-08T17:44:19Z",
-      "until": "2027-01-07T17:44:19Z",
+      "from": "2026-12-08T18:51:43Z",
+      "until": "2027-01-07T18:51:43Z",
       "maxVersion": "3.0.4",
       "builds": [
         "play"
-      ],
-      "notify": true
-    },
-    {
-      "id": "release-3-0-5-github",
-      "title": "TitanKeys 3.0.5 is out",
-      "text": "Works on Android 17 now. Get it from Google Play and updates come by themselves.",
-      "action": {
-        "label": "How to get it",
-        "url": "https://everyones-niche.com/titankeys/#get"
-      },
-      "from": "2026-12-08T17:44:19Z",
-      "until": "2027-01-07T17:44:19Z",
-      "maxVersion": "3.0.4",
-      "builds": [
-        "github"
       ],
       "notify": true
     },
@@ -61,6 +45,54 @@
         "play"
       ],
       "notify": true
+    },
+    {
+      "id": "play-launch-github",
+      "title": "TitanKeys is now officially on Google Play!",
+      "text": "Thanks for putting up with the hassle, so nobody else will have to in the future. Moving over is literally one tap: open it in Play and tap Update. Your words and settings stay. If you like it, please leave a review: it helps other Titan 2 Elite owners find it.",
+      "action": {
+        "label": "Open Google Play",
+        "url": "https://play.google.com/store/apps/details?id=com.titankeys"
+      },
+      "from": "2026-12-10T14:26:36Z",
+      "until": "2027-01-09T14:26:36Z",
+      "minVersion": "3.0.0",
+      "maxVersion": "3.0.4",
+      "builds": [
+        "github"
+      ],
+      "notify": true
+    },
+    {
+      "id": "play-launch-thanks",
+      "title": "TitanKeys is now officially on Google Play!",
+      "text": "Thanks for putting up with the tester hassle, so nobody else will have to in the future. If you like it, please leave a review: it helps other Titan 2 Elite owners find it.",
+      "action": {
+        "label": "Leave a review",
+        "url": "https://play.google.com/store/apps/details?id=com.titankeys"
+      },
+      "from": "2026-12-10T14:26:36Z",
+      "until": "2027-01-09T14:26:36Z",
+      "builds": [
+        "play"
+      ],
+      "notify": false
+    },
+    {
+      "id": "language-testers",
+      "title": "Test new languages early",
+      "text": "Help shape the next languages before anyone else gets them.",
+      "action": {
+        "label": "Join the test",
+        "url": "https://everyones-niche.com/titankeys/test/"
+      },
+      "from": "2026-12-10T14:26:36Z",
+      "until": "2027-01-09T14:26:36Z",
+      "builds": [
+        "github",
+        "play"
+      ],
+      "notify": false
     }
   ],
   "latest": {
@@ -69,7 +101,7 @@
       "url": "https://github.com/jasonlok000/titankeys/releases/tag/v3.0.5"
     },
     "play": {
-      "version": "3.0.4"
+      "version": "3.0.5"
     }
   }
 }

@@ -55,7 +55,7 @@
   "isBasedOn": "https://github.com/juleshall4/atlas"
 }
 </script>
-<link rel="stylesheet" href="landing.css?v=15">
+<link rel="stylesheet" href="landing.css?v=19">
 </head>
 <body>
 <!-- The launch page (#58). Same look as the app, the store graphics and the trailer: Inter, cream on near-black, the Titan
@@ -138,42 +138,28 @@
     </article>
   </section>
 
-  <section class="cta" data-bar="download">
-    <div class="wrap">
-      <div>
-      <h2>Works out of the box.<br>Tweak <span class="box dark">everything</span> if you like.</h2>
-      <p>A friendly guide sets you up in minutes. After that, nearly everything has its own switch, down to the haptics on flick to delete.</p>
-      <p class="actions">
-        <a class="button dark" href="#get">Download</a>
-        <a class="button ghost dark" href="https://github.com/jasonlok000/titankeys">Source code</a>
-      </p>
-      </div>
-      <img class="cta-shot" src="assets/06-made-for.webp?v=2" data-nobar="assets/06-made-for-nobar.webp?v=3" width="807" height="900" loading="lazy" alt="The Titan 2 Elite showing Made for the Titan 2 Elite">
-    </div>
-  </section>
 
-  <!-- On Google Play as a closed test until enough testers join (Play's rule): one extra step before installing. -->
-  <section id="get" class="get wrap">
-    <h2>Get it on Google <span class="box">Play</span></h2>
-    <p>TitanKeys is on Google Play as a test for now. It shows up in search once enough people join, so it takes one extra step today:</p>
-    <ol>
-      <li><span>Join the testers group.</span> <a class="button" data-visit="group" href="https://groups.google.com/g/titankeys-testers">Join the group</a></li>
-      <li><span>Become a tester, with the same Google account.</span> <a class="button" data-visit="tester" href="https://play.google.com/apps/testing/com.titankeys">Become a tester</a></li>
-      <li><span>Install it from Google Play.</span> <a class="button" data-visit="play" href="https://play.google.com/store/apps/details?id=com.titankeys">Open Google Play</a>
-        <!-- Play's own delay after joining (#161): said inside step 3, where people look when it fails. -->
-        <p class="wait"><strong>"Requested URL was not found" or error 1010?</strong> Play needs up to 30 minutes to unlock it after steps 1 and 2. Grab a coffee, then try again.</p></li>
-    </ol>
-    <div class="stuck">
-      <p><strong>Stuck on step 3?</strong></p>
-      <ul>
-        <li><strong>Still not there?</strong> Check that Play uses the same Google account as steps 1 and 2. It's your picture at the top right of the Play Store.</li>
-        <li><strong>"Can't download TitanKeys Keyboard":</strong> uninstall any TitanKeys you got from GitHub first (2.0.0 was signed with another key), and keep about 1 GB free.</li>
-        <li><strong>Nothing works?</strong> The APK below is the same app, signed with the same key.</li>
+  <!-- Public on Google Play since the production approval (owner, 2026-12-09): no tester steps any more. -->
+  <section id="get" class="get wrap" data-bar="download">
+    <div class="get-card">
+      <h2>Go on, <span class="box">try it</span></h2>
+      <p class="get-lead">Made by a Titan 2 Elite owner who got fed up with the keyboard.</p>
+      <a class="play-badge" data-visit="play" href="https://play.google.com/store/apps/details?id=com.titankeys">
+        <img src="assets/google-play-badge.png" width="646" height="250" alt="Get it on Google Play"></a>
+      <ul class="get-points">
+        <li><q>I honestly thought I'd hate it. but this is good!!</q> <cite>u/shahriyarali</cite></li>
+        <li><q>I love how simple it is, it isn't giant and bulky and ugly.</q> <cite>u/memiorsofaweeaboo</cite></li>
+        <li><q>Okay genius. This is fantastic</q> <cite>u/Shallamanenasty</cite></li>
       </ul>
     </div>
-    <p class="apk"><a class="button ghost small" data-visit="apk" href="https://github.com/jasonlok000/titankeys/releases/latest/download/titankeys.apk">Download TitanKeys <span data-version="titankeys">3.0.4</span> (APK)</a>
-      <span class="fine">No Google Play? Same app, same key. <a href="https://github.com/jasonlok000/titankeys/releases/latest">All releases</a></span>
-      <span class="fine" style="flex-basis:100%"><strong>"App blocked to protect your device"?</strong> Google Play Protect blocks some keyboards installed from outside Play because they use Accessibility. TitanKeys uses it only to send Back and to watch keys while the symbol panel is open, and it can't read your screen. Get it from Google Play above, or in the Play Store tap your picture → Play Protect → ⚙️, turn off "Scan apps with Play Protect", install, then turn it back on.</span></p>
+    <!-- The APK is for phones without Google Play only, so it stays folded away (owner, 2026-12-09). -->
+    <details class="apk-more">
+      <summary>No Google Play? Install the APK instead</summary>
+      <p><a class="button ghost small" data-visit="apk" href="https://github.com/jasonlok000/titankeys/releases/latest/download/titankeys.apk">Download TitanKeys <span data-version="titankeys">3.0.5</span> (APK)</a>
+        <a href="https://github.com/jasonlok000/titankeys/releases/latest">All releases</a></p>
+      <p class="fine">The same app, signed with the same key. <strong>"App blocked to protect your device"?</strong> Google Play Protect blocks some keyboards installed from outside Play because they use Accessibility. TitanKeys uses it only to send Back and to watch keys while the symbol panel is open, and it can't read your screen. In the Play Store tap your picture → Play Protect → ⚙️, turn off "Scan apps with Play Protect", install, then turn it back on.</p>
+    </details>
+    <p class="legal">Google Play and the Google Play logo are trademarks of Google LLC.</p>
   </section>
   <section id="tools" class="tools wrap" data-bar="tools">
     <article class="feature">
@@ -202,7 +188,7 @@
 </main>
 
 <footer class="wrap">
-  <p><a href="#tools">TitanTools</a> · <a href="privacy/">Privacy policy</a> · <a href="https://everyones-niche.com/">Everyone’s Niche ↗</a></p>
+  <p><a href="#tools">TitanTools</a> · <a href="https://github.com/jasonlok000/titankeys">Source code</a> · <a href="privacy/">Privacy policy</a> · <a href="https://everyones-niche.com/">Everyone’s Niche ↗</a></p>
   <p class="fine">TitanKeys is a modified version of <a href="https://github.com/juleshall4/atlas">Atlas</a> by Julian Hall, under the GPL-3.0. It is not made by, affiliated with, or endorsed by Atlas, FUTO, or Unihertz. "Titan 2 Elite" is a product of Unihertz.</p>
 </footer>
 <div class="phone-bar" id="phone-bar" aria-hidden="true"></div>

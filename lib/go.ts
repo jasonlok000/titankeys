@@ -12,10 +12,9 @@ export const GO_BASE = "https://everyones-niche.com/titankeys/go/";
 export const goURL = (id: string, version: string) =>
   `${GO_BASE}?to=${encodeURIComponent(id)}&v=${encodeURIComponent(version)}`;
 
-/** The rows at the end of What's new, under Full release notes. The owner's words (2026-12-03). */
+/** The rows at the end of What's new, under Full release notes. The owner's words (2026-12-03); 3.0.6 swaps Reddit and Facebook for the language test (owner, 2026-12-19). */
 export const GO = {
   whatsNew: [
-    { id: "wn-reddit", label: "Tell me what's next on Reddit" },
-    { id: "wn-facebook", label: "Tell me what's next on Facebook" },
+    { id: "wn-test", label: "Test new languages early, once they're ready" },
   ],
 } as const;

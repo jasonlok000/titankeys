@@ -1,7 +1,7 @@
 name = "TitanKeys Keyboard"
 package = "com.titankeys"
 version = "3.0.6"
-version_code = 99
+version_code = 101
 # Row images need native decoding; Ink's detection misses them with preserved symlinks.
 capabilities = ["image"]
 

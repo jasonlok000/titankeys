@@ -16,26 +16,39 @@ jobs:
     env:
       INK_SKIP_SETUP: '1'
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout TitanKeys
+        uses: actions/checkout@v7
         with:
+          path: titankeys
           fetch-depth: 1
+      - name: Checkout Ink (pinned to 8a833ad)
+        uses: actions/checkout@v7
+        with:
+          repository: No-Scrolling/ink
+          ref: 8a833adfc84e185f618497928309d2ea38954119
+          path: ink
+          fetch-depth: 1
+      - name: Apply TitanKeys Ink patch
+        run: |
+          git -C ink apply --check "$GITHUB_WORKSPACE/titankeys/tools/ink/titankeys.patch"
+          git -C ink apply "$GITHUB_WORKSPACE/titankeys/tools/ink/titankeys.patch"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.2'
-      - name: Install the latest published Ink release
-        env:
-          INK_HOME: ${{ runner.temp }}/ink
-          INK_BIN_DIR: ${{ runner.temp }}/ink-bin
-        run: |
-          curl -fsSL https://ink.noscroll.ing/install.sh -o "$RUNNER_TEMP/install-ink.sh"
-          sh "$RUNNER_TEMP/install-ink.sh"
-          echo "INK_HOME=$INK_HOME" >> "$GITHUB_ENV"
-          echo "INK_BIN_DIR=$INK_BIN_DIR" >> "$GITHUB_ENV"
-          echo "$INK_BIN_DIR" >> "$GITHUB_PATH"
-          echo "$INK_HOME/current/bin" >> "$GITHUB_PATH"
       - id: tools
         name: Read Ink build requirements
-        run: bun .github/ink-release.mjs toolchain
+        run: |
+          bun -e '
+            const fs = require("fs");
+            const sdk = JSON.parse(fs.readFileSync("ink/sdk.json", "utf8"));
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `rust=${sdk.rust}\n`);
+            fs.appendFileSync(out, `java=${sdk.java}\n`);
+            fs.appendFileSync(out, `ndk=${sdk.androidNdk}\n`);
+            fs.appendFileSync(out, `platform=${sdk.androidPlatform}\n`);
+            fs.appendFileSync(out, `build_tools=${sdk.androidBuildTools}\n`);
+            fs.appendFileSync(out, `cargo_ndk=${sdk.cargoNdk}\n`);
+          '
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -53,7 +66,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             platform-tools "platforms;android-$PLATFORM_VERSION" \
             "build-tools;$BUILD_TOOLS_VERSION" "ndk;$NDK_VERSION"
-          ink doctor
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
       - name: Generate ephemeral debug keystore
         run: |
           keytool -genkeypair -v \
@@ -62,22 +75,12 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass android -keypass android \
             -dname "CN=TitanKeys VI, O=Local, C=VN"
-      - name: Pin published Ink in CI package.json and check
+      - name: Install deps and check the app
         run: |
-          INK_VER=$(bun -e 'const s = await Bun.file(process.env.INK_HOME + "/current/sdk.json").json(); console.log(s.version);')
-          bun -e '
-            const fs = require("fs");
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            if (pkg.dependencies?.ink?.startsWith("file:")) {
-              pkg.dependencies.ink = "npm:ink-framework@" + process.argv[1];
-              fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
-            }
-          ' "$INK_VER"
-          echo "Using ink-framework@$INK_VER"
-          bun install
-          ink install
-          bun run check
+          (cd ink && bun install)
+          (cd titankeys && bun install && bun run check)
       - name: Build installable APK
+        working-directory: titankeys
         env:
           INK_KEYSTORE_PASSWORD: android
           INK_KEY_PASSWORD: android
@@ -85,7 +88,7 @@ jobs:
           BUILD_TOOLS_VERSION: ${{ steps.tools.outputs.build_tools }}
         run: |
           bun .github/ink-release.mjs signing
-          ink build
+          ../ink/scripts/ink build
           mkdir -p out
           cp dist/*.apk out/titankeys-vi.apk
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --verbose out/titankeys-vi.apk
@@ -93,5 +96,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: titankeys-vi-apk
-          path: out/
+          path: titankeys/out/
           if-no-files-found: error

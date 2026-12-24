@@ -5176,12 +5176,16 @@ class TitanKeysIme : InputMethodService() {
      * read across the engine's pages, the letters as an English word when [EnglishOffer] says so, and the input method's mark
      * over Q (docs/languages.md, "Chinese on the bar").
      */
+    private fun usesInlineComposition(): Boolean =
+        languages.current.engine == "telex"
+
     private fun engineState(result: EngineState) {
         val state = if (result.handled && !result.composing && result.commit.isEmpty() && result.choices.isEmpty() &&
             !field.exact && !choicesMenuOpen && !composer.hasPendingInput && ChineseKeys.isChinese(languages.current)) {
             val before = (openPicker() as? LanguagePicker.Choices)?.state
             languages.engine?.restoreOffersAfterCode(before, result, barWords) ?: result
         } else result
+        val inline = usesInlineComposition() && !field.exact
         if (state.commit.isNotEmpty()) {
             val text = state.commit
             rawLog?.committed(languages.current.engine, text)
@@ -5198,6 +5202,15 @@ class TitanKeysIme : InputMethodService() {
             else composer.paste(text, engineWord = true)
             // What was picked stays one word for every gesture and the bar ([PickedWords]).
             pickedWords.picked(text)
+        } else if (inline) {
+            // Update the live composing word right inside the text field (instead of only on the bar).
+            val ic = currentInputConnection
+            if (state.composing) {
+                ic?.setComposingText(state.code, 1)
+            } else {
+                ic?.setComposingText("", 1)
+                ic?.finishComposingText()
+            }
         }
         if (state.composing || state.choices.isNotEmpty()) {
             val listed = languages.engine?.choices(0, ChineseRow.ASK + 1).orEmpty().ifEmpty { state.choices }

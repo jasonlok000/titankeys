@@ -20,6 +20,7 @@ open class TelexComposer(protected var words: WordList? = null) : InputEngine {
     /** The keys typed for the word being built, as typed. */
     private val typed = StringBuilder()
     private var choices: List<String> = emptyList()
+    private var modernToneStyle = false
 
     override fun start(method: InputMethod, dataDir: java.io.File): Boolean = true
 
@@ -76,14 +77,16 @@ open class TelexComposer(protected var words: WordList? = null) : InputEngine {
         return EngineState()
     }
 
-    override fun option(name: String, on: Boolean) {}
+    override fun option(name: String, on: Boolean) {
+        if (name == "vi_modern_tone") modernToneStyle = on
+    }
 
     override fun stop() {
         reset()
     }
 
     /** The word being built, as it shows. */
-    fun code(): String = spell(typed)
+    fun code(): String = spell(typed, modernToneStyle)
 
     private fun state(): EngineState {
         val code = code()
@@ -92,7 +95,7 @@ open class TelexComposer(protected var words: WordList? = null) : InputEngine {
     }
 
     /** The word [keys] spell, as Space writes it. */
-    private fun spoken(keys: String) = spell(keys)
+    private fun spoken(keys: String) = spell(keys, modernToneStyle)
 
     /**
      * The word list's words that start with [code], up to [limit]; where none does and [code] is no word either, the word one slip
@@ -139,7 +142,7 @@ open class TelexComposer(protected var words: WordList? = null) : InputEngine {
         private fun withCase(c: Char, like: Char) = if (like.isUpperCase()) c.uppercaseChar() else c
 
         /** The word Telex keys [keys] spell. */
-        fun spell(keys: CharSequence): String {
+        fun spell(keys: CharSequence, modernToneStyle: Boolean = false): String {
             val out = StringBuilder()
             var tone: Char? = null
             // A key that just undid its own mark types itself from then on, as "ass" leaves "as" and a third s stays an s.
@@ -169,12 +172,15 @@ open class TelexComposer(protected var words: WordList? = null) : InputEngine {
                         Horn.ADDED -> {}
                         Horn.TAKEN_OFF -> {
                             undone += 'w'
-                            out.append(key)
+                            // Undo a lone initial w -> ư back to plain w (instead of "uw").
+                            if (out.length == 1 && base(out[0]) == 'u') out[0] = withCase(key, out[0])
+                            else out.append(key)
                         }
                         Horn.NONE -> out.append(if (hasVowel) key else withCase('ư', key))
                     }
-                    k == 'd' && 'd' !in undone && out.isNotEmpty() && base(out.last()) == 'd' -> out[out.lastIndex] = withCase('đ', out.last())
-                    k == 'd' && 'd' !in undone && out.isNotEmpty() && base(out.last()) == 'đ' -> {
+                    // dd -> đ only before any vowel so English words like add, odd, reddit, address stay intact.
+                    k == 'd' && 'd' !in undone && !hasVowel && out.isNotEmpty() && base(out.last()) == 'd' -> out[out.lastIndex] = withCase('đ', out.last())
+                    k == 'd' && 'd' !in undone && !hasVowel && out.isNotEmpty() && base(out.last()) == 'đ' -> {
                         out[out.lastIndex] = withCase('d', out.last())
                         undone += 'd'
                         out.append(key)
@@ -189,7 +195,7 @@ open class TelexComposer(protected var words: WordList? = null) : InputEngine {
             }
             val word = out.toString()
             val mark = tone ?: return word
-            val at = toneAt(word)
+            val at = toneAt(word, modernToneStyle)
             if (at < 0) return word
             return Normalizer.normalize(word.substring(0, at + 1) + mark + word.substring(at + 1), Normalizer.Form.NFC)
         }
@@ -233,7 +239,7 @@ open class TelexComposer(protected var words: WordList? = null) : InputEngine {
          * older style that most Vietnamese write (hòa, thúy). The u of qu and the i of gi before another vowel are the
          * consonant's. -1 with no vowel.
          */
-        fun toneAt(word: String): Int {
+        fun toneAt(word: String, modern: Boolean = false): Int {
             val lower = word.lowercase(VI)
             var start = lower.indexOfFirst { it in VOWELS }
             if (start < 0) return -1
@@ -246,6 +252,9 @@ open class TelexComposer(protected var words: WordList? = null) : InputEngine {
             if (start == end) return start
             val closed = end + 1 < lower.length
             if (closed) return end
+            if (modern && end - start == 1 && (lower[start] == 'o' && (lower[end] == 'a' || lower[end] == 'e') || lower[start] == 'u' && lower[end] == 'y')) {
+                return end
+            }
             return if (end - start >= 2) start + 1 else start
         }
     }

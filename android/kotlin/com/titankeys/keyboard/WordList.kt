@@ -136,8 +136,12 @@ class WordList private constructor(
          * A word without its accents, in lower case: café and CAFE both fold to cafe. ß stays ß. Only the combining accents
          * (U+0300 to U+036F) go: Thai's vowels and tones and Devanagari's signs are letters of the word, not accents.
          */
-        fun fold(word: String, locale: Locale): String =
-            Normalizer.normalize(word.lowercase(locale), Normalizer.Form.NFD).filter { it !in '̀'..'ͯ' }
+        fun fold(word: String, locale: Locale): String {
+            val base = Normalizer.normalize(word.lowercase(locale), Normalizer.Form.NFD).filter { it !in '̀'..'ͯ' }
+            // In Unicode NFD, đ (U+0111) does not decompose into d + mark. Fold it for Vietnamese so
+            // typing plain "d" (duoc, di, da, de, do) finds all đ-words in suggestions.
+            return if (locale.language == "vi") base.replace('đ', 'd') else base
+        }
 
         /** Reads a `.combined` word list. Words marked not_a_word, and next-word lines, are skipped. */
         fun read(lines: Sequence<String>, locale: Locale): WordList {

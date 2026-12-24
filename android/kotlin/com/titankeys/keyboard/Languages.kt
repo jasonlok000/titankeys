@@ -483,12 +483,13 @@ internal sealed interface LanguagePicker {
      * are the engine's first choices, across its pages; [english] is the letters offered as an English word, second
      * ([EnglishOffer]), or null. Space picks the first; a tap, Shift + key, a hold or a flick picks the one over a key.
      */
-    class Choices(val state: EngineState, listed: List<String>, val english: String? = null, mark: String = "") : LanguagePicker {
+    class Choices(val state: EngineState, listed: List<String>, val english: String? = null, mark: String = "",
+                  showLead: Boolean = true) : LanguagePicker {
         private val row = ChineseRow.Choices(listed, english)
         val items get() = row.items
         val more get() = row.more
         override val notice = Strip.Notice.Picker(row.shown.map { items[it] }, row.shown.map { row.columns[it]!! },
-            lead = state.code, mark = mark, more = more)
+            lead = if (showLead) state.code else "", mark = mark, more = more)
         /** The row's item over key [column], or -1. */
         fun choiceAt(column: Int) = ChineseRow.choiceAt(column, row.columns)
         /** The item at [position] in the row as drawn, as a tap on the screen finds it. */

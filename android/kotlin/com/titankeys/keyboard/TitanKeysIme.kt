@@ -5218,7 +5218,7 @@ class TitanKeysIme : InputMethodService() {
         }
         if (state.composing || state.choices.isNotEmpty()) {
             val listed = languages.engine?.choices(0, ChineseRow.ASK + 1).orEmpty().ifEmpty { state.choices }
-            showPicker(LanguagePicker.Choices(state, listed, englishFor(state, listed), markLabel()))
+            showPicker(LanguagePicker.Choices(state, listed, englishFor(state, listed), markLabel(), showLead = !inline))
         } else closePicker()
     }
 

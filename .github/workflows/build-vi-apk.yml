@@ -75,10 +75,10 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass android -keypass android \
             -dname "CN=TitanKeys VI, O=Local, C=VN"
-      - name: Install deps and check the app
+      - name: Install deps and typecheck the app
         run: |
           (cd ink && bun install)
-          (cd titankeys && bun install && bun run check)
+          (cd titankeys && bun install && bun run typecheck)
       - name: Build installable APK
         working-directory: titankeys
         env:

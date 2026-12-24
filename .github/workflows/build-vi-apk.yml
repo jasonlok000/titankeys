@@ -22,14 +22,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.2'
-      - id: app
-        name: Read app and Ink versions
+      - name: Install the latest published Ink release
         env:
-          EVENT: workflow_dispatch
-        run: bun .github/ink-release.mjs metadata
-      - name: Install the pinned Ink release
-        env:
-          INK_VERSION: ${{ steps.app.outputs.ink }}
           INK_HOME: ${{ runner.temp }}/ink
           INK_BIN_DIR: ${{ runner.temp }}/ink-bin
         run: |
@@ -68,9 +62,19 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass android -keypass android \
             -dname "CN=TitanKeys VI, O=Local, C=VN"
-      - name: Install and check the app
+      - name: Pin published Ink in CI package.json and check
         run: |
-          bun install --frozen-lockfile
+          INK_VER=$(bun -e 'const s = await Bun.file(process.env.INK_HOME + "/current/sdk.json").json(); console.log(s.version);')
+          bun -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            if (pkg.dependencies?.ink?.startsWith("file:")) {
+              pkg.dependencies.ink = "npm:ink-framework@" + process.argv[1];
+              fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+            }
+          ' "$INK_VER"
+          echo "Using ink-framework@$INK_VER"
+          bun install
           ink install
           bun run check
       - name: Build installable APK

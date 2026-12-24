@@ -10,7 +10,7 @@ export default function About() {
   const result = useSnapshot(state);
   return <Screen title="About">
     <Stack justify="space-between" align="stretch">
-      <Stack gap="content">
+      <Stack gap={24}>
         <Row image={icon} title="TitanKeys" subtitle={result.status === "ready" ? `Version ${versionWithDate(result.data.version)}` : undefined} />
         {result.status === "ready" && hasReleaseNotes(result.data.version)
           && <Row title="What's new" endIcon={chevronRight} href="/settings/whats-new" />}

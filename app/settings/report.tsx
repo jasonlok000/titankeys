@@ -53,7 +53,8 @@ function ReportForm({ start, recording: hasRecording, video: hasVideo, crash: ha
   const [outcome, setOutcome] = useState<"sent" | "kept" | "large" | null>(null);
   const [noMail, setNoMail] = useState(false);
   const [copied, setCopied] = useState(false);
-  useEffect(() => setRecording(hasRecording), [hasRecording]);
+  // Never on by itself: only a recording gone from the phone turns it off.
+  useEffect(() => { if (!hasRecording) setRecording(false); }, [hasRecording]);
   // Never on by itself: only a video gone from the phone turns it off.
   useEffect(() => { if (!hasVideo) setVideo(false); }, [hasVideo]);
   const idea = kind === "idea";

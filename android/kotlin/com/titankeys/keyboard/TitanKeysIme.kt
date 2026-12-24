@@ -4643,7 +4643,7 @@ class TitanKeysIme : InputMethodService() {
                 // A Space touch never picks: only a press does, so the taps of a steer or a select leave the code on the bar (owner,
                 // 2026-11-17). A later pick goes in at the cursor, over a selection if there is one.
                 if (key == " " && engine != null && (openPicker() as? LanguagePicker.Choices)?.state?.composing == true) return
-                if (engine != null) {
+                if (engine != null && !field.secret && field.words) {
                     // A tap goes to the engine as a key would: Space picks, a letter builds the code. Chinese has no capitals.
                     val shifted = modifiers.shift != Modifiers.Level.Off && !ChineseKeys.usesBar(languages.current)
                     val state = if (key == " ") engine.space() else engine.key(languages.current.letter(key[0], shifted)?.first() ?: if (shifted) key[0] else key[0].lowercaseChar())
@@ -5132,6 +5132,10 @@ class TitanKeysIme : InputMethodService() {
      * to it.
      */
     private fun engineKey(engine: InputEngine, event: KeyEvent): Boolean {
+        // Never route secret/password or non-word fields (e.g. email/PIN) through composing engines (Rime, Mozc, Telex).
+        // Note: upstream Rime (rime_jni.cc) and Mozc (tk_core.cc) native bindings open persistent user dirs without an
+        // ephemeral/incognito toggle, so blocking secret/!words fields here prevents keystrokes reaching them.
+        if (field.secret || !field.words) return false
         val meta = event.metaState or modifiers.metaState
         if (meta and (KeyEvent.META_CTRL_MASK or KeyEvent.META_META_MASK) != 0) return false
         val chinese = ChineseKeys.usesBar(languages.current)

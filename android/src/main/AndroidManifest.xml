@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Announcements and data contributions only, as the privacy policy says. Nothing that you type is sent. -->
@@ -33,7 +34,10 @@
         <package android:name="com.agui.shortcutsettings" />
     </queries>
     <!-- Opted in, apps play their own keyboard-dismiss animation on back and never pass back on. -->
-    <application android:enableOnBackInvokedCallback="false">
+    <application
+        android:allowBackup="false"
+        tools:replace="android:allowBackup"
+        android:enableOnBackInvokedCallback="false">
         <activity
             android:name="com.vandam.ink.BackupActivity"
             android:exported="false"

@@ -40,8 +40,12 @@ data class Field(
         val Exact = None.copy(exact = true)
 
         fun of(inputType: Int, imeOptions: Int): Field {
-            if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return None
+            val kind = inputType and InputType.TYPE_MASK_CLASS
             val variation = inputType and InputType.TYPE_MASK_VARIATION
+            if (kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) {
+                return None.copy(secret = true)
+            }
+            if (kind != InputType.TYPE_CLASS_TEXT) return None
             val password = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
@@ -50,18 +54,19 @@ data class Field(
                 || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
             val address = url || email
             val private = imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+            val noSuggestions = inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
             // Browsers often give search bars the URL type. Keep their distinction between search and address bars.
-            val search = if (url) inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
+            val search = if (url) !noSuggestions
                 else !password && !email && (imeOptions and EditorInfo.IME_MASK_ACTION == EditorInfo.IME_ACTION_SEARCH ||
                     inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE != 0)
             val exact = variation == InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS
                 || variation == InputType.TYPE_TEXT_VARIATION_PERSON_NAME
                 || variation == InputType.TYPE_TEXT_VARIATION_FILTER
-            return Field(words = !password && !email, learning = !password && !address && !private,
+            return Field(words = !password && !email, learning = !password && !address && !private && !noSuggestions,
                 fullStops = !password && !address, starters = search,
                 sentenceCapitalisation = !password && !address && inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0,
-                autocorrect = !password && !address && !exact,
-                suggestions = !password && !email, secret = password)
+                autocorrect = !password && !address && !exact && !noSuggestions,
+                suggestions = !password && !email && !noSuggestions, secret = password)
         }
 
         /**

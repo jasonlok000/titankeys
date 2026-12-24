@@ -17,12 +17,12 @@ jobs:
       INK_SKIP_SETUP: '1'
     steps:
       - name: Checkout TitanKeys
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: titankeys
           fetch-depth: 1
       - name: Checkout Ink (pinned to 8a833ad)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: No-Scrolling/ink
           ref: 8a833adfc84e185f618497928309d2ea38954119
@@ -32,7 +32,7 @@ jobs:
         run: |
           git -C ink apply --check "$GITHUB_WORKSPACE/titankeys/tools/ink/titankeys.patch"
           git -C ink apply "$GITHUB_WORKSPACE/titankeys/tools/ink/titankeys.patch"
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: '1.4.2'
       - id: tools
@@ -49,7 +49,7 @@ jobs:
             fs.appendFileSync(out, `build_tools=${sdk.androidBuildTools}\n`);
             fs.appendFileSync(out, `cargo_ndk=${sdk.cargoNdk}\n`);
           '
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: ${{ steps.tools.outputs.java }}
@@ -75,10 +75,10 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass android -keypass android \
             -dname "CN=TitanKeys VI, O=Local, C=VN"
-      - name: Install deps and typecheck the app
+      - name: Install deps, typecheck, and run integrity checks
         run: |
-          (cd ink && bun install)
-          (cd titankeys && bun install && bun run typecheck)
+          (cd ink && if [ -f bun.lock ] || [ -f bun.lockb ]; then bun install --frozen-lockfile; else bun install; fi)
+          (cd titankeys && bun install --frozen-lockfile && bun run typecheck && bun test tools/checks/model-manifests.test.ts tools/checks/mozc.test.ts tools/checks/rime.test.ts)
       - name: Build installable APK
         working-directory: titankeys
         env:
@@ -93,8 +93,11 @@ jobs:
           cp dist/*.apk out/titankeys-vi.apk
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --verbose out/titankeys-vi.apk
           cd out && sha256sum titankeys-vi.apk > SHA256SUMS
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: titankeys-vi-apk
           path: titankeys/out/
           if-no-files-found: error
+      - name: Clean up ephemeral keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ink-release.jks"
